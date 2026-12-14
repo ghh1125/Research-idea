@@ -148,7 +148,7 @@
               <label class="choice" title="选择思考强度"><svg class="icon" aria-hidden="true"><use href="#i-level"/></svg><select id="effort" aria-label="思考强度"><option value="">沿用配置</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></label>
               <span class="agent-control" id="agent-control">
                 <button id="quick-agents" class="tool-button" aria-label="多 Agent 复核" title="选题多 Agent 复核" type="button" aria-pressed="false" aria-describedby="agent-tip"><svg class="icon" aria-hidden="true"><use href="#i-group"/></svg><span>多 Agent 复核</span><i></i></button>
-                <span id="agent-tip" role="tooltip">方向讨论后，当前模型分两次核对已有工作和线索来源。通常多 2 次调用。</span>
+                <span id="agent-tip" role="tooltip">选题时从四个角度复核，写完后单独给 Idea 打分。通常多 5 次调用。</span>
               </span>
               <button id="send" class="icon-button" type="submit" disabled aria-label="发送消息" title="发送消息 (Enter)"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
             </div>
@@ -177,7 +177,7 @@
       <div id="settings-body" class="modal-body">
         <section data-settings-panel="general">
           <label class="option"><span><b>自动检索文献</b><small>调研时查找相关论文，并尝试获取正文。</small></span><input name="auto_search" type="checkbox"></label>
-          <label class="option"><span><b>选题多 Agent 复核</b><small id="agent-setting-help">方向讨论后，当前模型分两次核对已有工作和线索来源。通常多 2 次调用。</small></span><input name="multi_agent" type="checkbox"></label>
+          <label class="option"><span><b>选题多 Agent 复核</b><small id="agent-setting-help">用当前模型复核已有工作、证据来源、研究价值和其他解释，写完后单独评分。通常多 5 次调用。</small></span><input name="multi_agent" type="checkbox"></label>
           <label class="field-label">资源与研究约束<textarea name="constraints" rows="3" placeholder="例如，可用算力、研究周期、已有数据。可以留空。"></textarea></label>
           <div class="settings-actions"><button id="refresh-models" type="button" class="button secondary">刷新模型</button><button id="account-open" type="button" class="button secondary">查看登录方式</button></div>
           <p id="model-note" role="status" class="muted small">在输入框下方切换模型与思考强度，选择后自动保存。</p>
@@ -212,8 +212,8 @@
     <div class="modal-heading"><h2 id="guide-title">使用指南</h2><button class="icon-button" data-close="help-dialog" aria-label="关闭使用指南"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="modal-body">
       <div class="guide-step"><b>1</b><div><h3>先讨论你想研究什么</h3><p>输入方向或具体问题，发送后可以反复追问。想好后点“开始文献调研”。</p></div></div>
-      <div class="guide-step"><b>2</b><div><h3>讨论方向，再讨论问题</h3><p>调研会暂停两次。发消息可以纠正、补充当前这一步。点“继续”才进入下一步。</p><p>第一次继续前可选多 Agent 复核。同一个模型会分别核对已有工作的回应、辨别不同解释所需的线索，通常多 2 次调用。</p></div></div>
-      <div class="guide-step"><b>3</b><div><h3>查看研究主张</h3><p>从“研究主张”查看背景、现有方法、问题和动机，或导出完整 Markdown 报告。回到讨论可以继续提意见。</p></div></div>
+      <div class="guide-step"><b>2</b><div><h3>讨论方向，再讨论问题</h3><p>调研会暂停两次。发消息可以纠正、补充当前这一步。点“继续”才进入下一步。</p><p>第一次继续前可开启多 Agent 复核。当前模型分别评阅已有工作、证据来源和研究价值，再用其他解释检验判断。打开“复核意见”可查看取舍，把异议带回输入框。</p></div></div>
+      <div class="guide-step"><b>3</b><div><h3>查看研究主张和评分</h3><p>从“研究主张”查看背景、现有方法、问题和动机，或导出完整报告。开启多 Agent 后会自动评分，连同复核通常多 5 次调用。也可在写完后单独点“给 Idea 打分”。查看已保存的分数不消耗调用。</p></div></div>
       <details class="settings-section"><summary>如何找论文、查记录和改设置？</summary>
         <p>输入框旁的“＋”可添加论文或研究说明。下方可选模型、思考强度。右上角设置里可以刷新模型，调整预算、文献日期和会议。</p>
         <p>点击讨论中的过程记录可看检索词、使用的 skill 和分析详情。“文献”可以按标题、作者或笔记搜索，点开查看依据和原文链接。</p>

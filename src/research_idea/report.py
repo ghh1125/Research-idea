@@ -212,12 +212,13 @@ def export_report(store: Store, output_dir: Path | None = None):
     target.mkdir(parents=True, exist_ok=True)
     candidates = [] if store.get("workflow") == "question" else store.rows("candidates")
     from .landscape import reference_papers
+    from .idea_score import current_score, score_markdown
     papers = reference_papers(store)
     evidence = store.rows("evidence")
     citations = Citations(papers, evidence)
     demo = store.get("demo", False)
     cards = current_cards(papers, evidence, store.get("paper_cards", {}), store.get("paper_readings", {}))
-    data = {"schema_version": 19, "generated_at": now(), "demo": demo, "topic": store.get("topic"), "status": store.get("status", "initialized"),
+    data = {"schema_version": 20, "generated_at": now(), "demo": demo, "topic": store.get("topic"), "status": store.get("status", "initialized"),
         "problem_response_analyses": store.get("problem_response_analyses", {}),
         "cross_paper_synthesis": store.get("cross_paper_synthesis", []),
         "problem_explanations": store.get("problem_explanations", {}),
@@ -236,6 +237,7 @@ def export_report(store: Store, output_dir: Path | None = None):
         "discussion_checkpoints": store.get("discussion_checkpoints", []),
         "literature_landscape": store.get("literature_landscape"),
         "research_brief": store.get("research_brief"), "workflow": store.get("workflow"),
+        "idea_score": current_score(store),
         "question_brief_provenance": store.get("question_brief_provenance"),
         "problem_research_ledger": store.get("problem_research_ledger", {}),
         "conversation_memory": store.get("conversation_memory", []),
@@ -276,6 +278,8 @@ def export_report(store: Store, output_dir: Path | None = None):
     elif data['workflow'] == 'question' and data['research_brief']:
         from .presentation import research_brief_markdown
         lines.extend([research_brief_markdown(data['research_brief'], citations), ''])
+        if data['idea_score']:
+            lines.extend([score_markdown(data['idea_score'], citations, short=True), ''])
     elif candidates:
         lines.extend(["## 研究 Idea", ""])
         for candidate in candidates:
@@ -302,6 +306,8 @@ def export_report(store: Store, output_dir: Path | None = None):
     if data['workflow'] == 'question' and data['problem_checkpoint']:
         from .problem_dialogue import problem_text
         lines.extend(['## 完整问题推导', '', problem_text(store, detail=True), ''])
+    if data['idea_score']:
+        lines.extend(['## Idea 独立评分', '', score_markdown(data['idea_score'], citations), ''])
     if data['quote_gaps']:
         lines.extend(['## 未采用的引用', '', '下列引用未通过来源定位，未进入证据库；对应结论保持未知。', ''])
         for task_id, gap in data['quote_gaps'].items():
@@ -313,8 +319,12 @@ def export_report(store: Store, output_dir: Path | None = None):
     problem = data["problem_model"]
     if data['problem_reviews']:
         from .presentation import stage_label
+        from .problem_reviews import REVIEW_STAGES
         lines.extend(['## 选题复核记录', '', '以下是补读和讨论之前的意见，后续修订见当前问题推导。', ''])
-        for stage, review in data['problem_reviews'].items():
+        for stage in REVIEW_STAGES:
+            review = data['problem_reviews'].get(stage)
+            if not review:
+                continue
             lines.extend([f"### {stage_label(stage)[1]}", '', activity_summary(stage, review, citations), ''])
     if data['problem_cases']:
         lines.extend(['## 各问题的独立分析', ''])

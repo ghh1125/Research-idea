@@ -8,10 +8,12 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 
+from .problem_reviews import REVIEW_STAGES
+
 
 COMPACT_TASK_STAGES = frozenset({
     'explore_problems', 'plan_problem_reading', 'deepen_problem', 'reconsider_problems',
-    'review_prior_work', 'review_tractability',
+    *REVIEW_STAGES, 'score_idea',
     'map', 'discuss_direction', 'discuss_question', 'frame_question',
 })
 

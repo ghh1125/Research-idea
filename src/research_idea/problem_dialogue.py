@@ -7,7 +7,7 @@ from .store import digest, now
 WAITING = 'awaiting_problem_discussion'
 WAITING_BY_KIND = {'direction': 'awaiting_direction_discussion', 'problem': WAITING}
 DISCUSSION_INSTRUCTIONS = """
-研究停在问题讨论阶段，尚未提出 idea。围绕用户本轮消息，结合当前问题、已有方法和原文资料进行讨论。
+研究停在问题讨论阶段。围绕用户本轮消息，结合当前问题、已有方法和原文资料进行讨论。若提供上一版研究主张，用户正在就它继续讨论。
 先直接解释用户困惑的地方：到底什么事情做不到，为什么重要，现有方法正常发挥以后为什么仍可能留下它。
 支持纠正原因、重新选择问题、提出新切口。只问问题不代表用户同意你的建议；保留其他候选的原论证。
 合理猜想可以大胆推进，区分来源报告和推演。不能把“让模型准确判断/发现问题”当作解决难点的理由。
@@ -117,6 +117,12 @@ def problem_text(store, detail=False):
             remaining = comparisons.get(case['id'], {}).get('if_resolved')
             if remaining:
                 lines += ['', '**有了答案之后**  ' + remaining]
+        decision = comparisons.get(case['id'], {}).get('review_decision')
+        if decision and (detail or case['id'] in chosen):
+            lines += ['', '**关键争议**  ' + decision['issue'], '', '**取舍理由**  ' + decision['judgment'],
+                      '', '**什么会改变判断**  ' + decision['revisit_if']]
+            if decision['evidence_ids']:
+                lines += ['', '**取舍依据**  ' + '、'.join(citations.reference(eid) for eid in decision['evidence_ids'])]
         related = [pid for pid in case.get('closest_work_ids', []) if pid not in compared]
         if related:
             lines += ['', '**相关论文：** ' + '；'.join(citations.paper(pid) for pid in related)]
@@ -288,6 +294,7 @@ def apply_discussion(controller, checkpoint, result, context):
 
 
 def discuss(controller, message):
+    from .idea_score import delivery_for_discussion
     from .reasoning_memory import revised_reasoning
     from .research_intent import revised_intent
     from .landscape import research_mode
@@ -302,6 +309,7 @@ def discuss(controller, message):
     kind = checkpoint.get('kind', 'problem')
     stage = 'discuss_direction' if kind == 'direction' else 'discuss_question'
     memory = memory_context(store, message['content'])
+    memory.update(delivery_for_discussion(store, checkpoint))
     supplied = supplied_user_ids(memory)
     context = controller.ideation_context(focus=message['content'])
     pending = store.get('pending_discussion') or {}

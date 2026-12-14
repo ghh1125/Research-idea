@@ -1,4 +1,4 @@
-# 架构与当前范围 · v1.1.0
+# 架构与当前范围 · v1.5.0
 
 [![English](https://img.shields.io/badge/Language-English-blue)](architecture.md) | **简体中文**
 
@@ -13,7 +13,8 @@ Python CLI 组织检索、阅读、问题分析和讨论。SQLite 保存项目�
 | `problem_discovery.py` | 方向探索、独立深入与比较交接 |
 | `problem_dialogue.py` | 方向/问题讨论、增量修订、原子保存对话与研究版本 |
 | `problem_revision.py` | 追踪受纠正影响的论证，同步更新当前理由、判断记录及报告数据 |
-| `problem_reviews.py` | 生成可对照的问题卡，将可选复核意见交给对应问题的补读规划 |
+| `problem_reviews.py` | 整理三份独立意见和一次交叉复核，按问题和来源对齐 |
+| `idea_score.py` | 单独评阅写好的研究主张，把评分与该版本关联 |
 | `discussion_sources.py` | 具体问题触发的有界检索/补读、选择记录与恢复 |
 | `focused_reading.py` | 当前问题与指定编号优先的正文定位，保留连续原文及位置 |
 | `research_context.py` | 来源视图、运行记录压缩与模型输入的可还原去重 |
@@ -78,9 +79,9 @@ flowchart TD
 - checkpoint 保存 `kind/state/revision/original/current/revisions/source_key/confirmed_revision`。
 - `question_cycle` 保存步骤及互动模式；`question_brief_provenance` 记录整理正文使用的版本、确认来源与缓存标识。
 - 用户更改来源或研究范围使讨论失效并重开；控制器自己补查的来源更新保留在同一阶段。模型/思考强度更改保留选择，但影响后续任务缓存。
-- 新报告使用 `schema_version: 19`，包含当前研究主张、问题分析、检索记录、完整会话和记忆。可选的补读前问题卡、复核意见与当前判断分开保存。缺少这些字段的旧报告仍可显示。
+- 新报告使用 `schema_version: 20`，包含当前研究主张、问题分析、检索记录、完整会话和记忆。`idea_score` 存当前评分，未评分时为 null。补读前的问题卡和复核意见与当前判断分开保存。旧报告仍可显示。
 
-引用校验检查 ID、原文位置、论文归属和实际引文；论文卡区分作者主张、结果及分析。模型可大胆推演新的困难，但不得把推演写成论文已经证明的结果。没有额外科学打分或发表保证门槛。
+引用校验检查 ID、原文位置、论文归属和实际引文；论文卡区分作者主张、结果及分析。模型可大胆推演新的困难，但不得把推演写成论文已经证明的结果。评分供参考，不影响选题。
 
 ## 预算与恢复
 
@@ -117,7 +118,9 @@ flowchart TD
 
 `contrast.entry` 保存关键线索、获取途径和时机、区分解释的理由、最脆弱的假设与关联依据。选择原问题时沿用该记录，综合或重构问题时针对新关系重新推导。`frame_question.why_tractable` 在主张中简短解释当前切入点。
 
-启用 `multi_agent=true` 后，`review_prior_work` 和 `review_tractability` 用项目配置的后端顺序运行。两次调用共用补读前的同一份材料和项目预算，分别缓存。`problem_review_cards` 保存当时的问题卡。`problem_reviews` 按复核任务保存意见，关联初始问题 ID。补读规划只接收对应问题的意见。补读后修订与选题比较使用整组意见，并按问题 ID 追踪合并和替换。后续讨论和成文使用当前论证，初始意见作为历史记录保留。
+启用 `multi_agent=true` 后，`review_prior_work`、`review_tractability` 和 `review_significance` 分别阅读同一组 `problem_review_cards`，各自缓存。`review_alternatives` 按问题 ID 阅读精简意见，指明主要回应哪一方。所有任务共用项目的模型、调用和时间预算。`problem_reviews` 保留最初的意见，每个问题的补读规划只拿到对应内容。拆分或合并后，`review_routes` 将来源问题与当前问题对应起来，新加入的无关问题不继承以前的意见。
+
+`map` 在复核过的每项对比中记录 `review_decision`，将取舍和改变判断的条件随对应论证传给 `frame_question`。讨论后失效的对比会清除。主张保存后，`score_idea` 使用单独整理的材料，排除选题理由、先前复核意见及旧评分。主张内容和来源版本共同决定评分能否复用，也可手动补评，不重跑选题或改写主张。
 
 `deepen_problem` 为每个候选返回 `contrast`。控制器核对依据是否属于所引论文，在 `problem_contrasts` 中标明来源类型。只有标题时保留线索，移除推测的解决范围。`map` 用 `if_resolved` 比较得到答案后还会影响什么。综合或重述问题时，`argument_handoff.member_arguments` 分别保留各来源问题的依据。
 

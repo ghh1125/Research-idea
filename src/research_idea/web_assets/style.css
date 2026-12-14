@@ -446,7 +446,16 @@ details[open] > summary { margin-bottom: 9px; }
 .guide-step h3 { font-size: 15px; }
 .guide-step p { margin-top: 6px; color: var(--muted); }
 .result-modal { width: min(800px,calc(100% - 36px)); }
-.review-nav { margin: -10px 0 14px; padding: 10px 0 0; position: sticky; top: -21px; background: white; }
+.review-nav { margin: -10px 0 14px; padding: 10px 0 0; position: sticky; top: -21px; background: white; z-index: 1; flex-wrap: wrap; }
+.review-items summary { color: var(--ink); cursor: pointer; font-weight: 640; line-height: 1.65; }
+.muted + .review-items { margin-top: 16px; }
+.review-items .actions { margin: 14px 0 18px; }
+.score-total { display: flex; align-items: center; gap: 18px; background: var(--tint); border-radius: 12px; padding: 16px 20px; }
+.score-total > strong { color: var(--forest); font-size: 32px; white-space: nowrap; }
+.score-total small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.actions .score-link, .score-part span { color: var(--green); }
+.score-part h4 { display: flex; justify-content: space-between; }
+.score-part progress { display: block; width: 100%; height: 6px; margin: 6px 0 8px; accent-color: var(--green); }
 #history-form { display: flex; align-items: flex-end; gap: 10px; }
 #history-form .field-label { flex: 1; }
 #attachment-form button { margin-top: 17px; }
@@ -553,7 +562,10 @@ input[type=file]::file-selector-button { background: var(--tint); color: var(--f
   .modal-heading, .modal-footer { padding: 12px 16px; }
   .modal-body { padding: 16px 17px; }
   .review-nav { top: -16px; }
-  .review-nav button, .settings-nav button { padding: 7px; font-size: 13px; }
+  .settings-nav button { padding: 7px; font-size: 13px; }
+  .review-nav { gap: 2px; }
+  .review-nav button { padding: 9px 1px; font-size: clamp(11px,3.45vw,13px); white-space: nowrap; }
+  .score-total { flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; }
   .settings-nav { padding: 0 10px; gap: 2px; }
   .modal-footer small { display: none; }
   .settings-grid { grid-template-columns: 1fr; }

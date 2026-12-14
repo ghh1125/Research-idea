@@ -1,11 +1,79 @@
-"""Two isolated readings of an entire question pool before source acquisition."""
+"""Three independent readings and a cross-examination of the same questions."""
 from __future__ import annotations
 
 from copy import deepcopy
+from typing import NamedTuple
+
 from .store import digest
 
 
-REVIEW_STAGES = ('review_prior_work', 'review_tractability')
+class ReviewRole(NamedTuple):
+    label: str
+    task: str
+    upside: str
+    challenge: str
+    implication: str
+
+
+REVIEW_ROLES = {
+    'review_prior_work': ReviewRole('已有工作', '已有工作回答到哪一步',
+                                    '值得弄清的地方', '最强的已有回应', '还剩什么问题'),
+    'review_tractability': ReviewRole('证据来源', '关键线索能否取得',
+                                     '能从哪里入手', '最可能卡在哪一步', '更可靠的线索'),
+    'review_significance': ReviewRole('研究价值', '为什么优先研究这个问题',
+                                     '答案会改变什么', '什么时候影响有限', '为什么值得优先追问'),
+    'review_alternatives': ReviewRole('竞争解释', '换一种解释，判断还成立吗',
+                                     '值得保留的判断', '另一种可能的原因', '两种解释在哪一点上不同'),
+}
+INDEPENDENT_STAGES = tuple(s for s in REVIEW_ROLES if s != 'review_alternatives')
+REVIEW_STAGES = (*INDEPENDENT_STAGES, 'review_alternatives')
+
+
+def _finding_note(finding):
+    return {key: finding[key] for key in ('upside', 'challenge', 'implication', 'sources', 'responds_to')
+            if key in finding}
+
+
+def peer_findings(cards, reviews):
+    """Join by case ID, even when the readers returned different orderings.
+
+    The last reader sees arguments with their source limits, not a ranked
+    shortlist, a recommendation or another reader's search plan.
+    """
+    by_id = {stage: {f['opportunity_id']: f for f in reviews[stage]['findings']}
+             for stage in INDEPENDENT_STAGES}
+    return [{'opportunity_id': card['id'],
+             'opinions': {stage: _finding_note(rows[card['id']])
+                          for stage, rows in by_id.items()}} for card in cards]
+
+
+def review_handoff(reviews, cases, changes=()):
+    """Route each prior opinion once, following explicit revision links only.
+
+    Reading questions have already served their purpose. A split can share one
+    old note, a merge can have several, and an unrelated new case has none.
+    """
+    if not reviews:
+        return {}
+    original = {f['opportunity_id'] for f in next(iter(reviews.values()))['findings']}
+    links = {}
+    for change in changes:
+        for pid in change['current_ids']:
+            links.setdefault(pid, []).extend(change['previous_ids'])
+    routes = []
+    for case in cases:
+        pid = case['id']
+        before = [i for i in dict.fromkeys(links.get(pid, [pid])) if i in original]
+        routes.append({'current_id': pid, 'previous_ids': before})
+    relevant = {pid for route in routes for pid in route['previous_ids']}
+    notes = {}
+    for stage, review in reviews.items():
+        notes[stage] = {
+            'findings': [{'opportunity_id': f['opportunity_id'], **_finding_note(f)}
+                         for f in review['findings'] if f['opportunity_id'] in relevant],
+            'cross_case_insight': review['cross_case_insight'] if relevant == original else '',
+        }
+    return {'independent_reviews': notes, 'review_routes': routes}
 
 
 def comparison_cards(cases, contrasts):
@@ -29,7 +97,7 @@ def comparison_cards(cases, contrasts):
 
 
 def review_pool(controller, pool, context, analyses):
-    """Reviewers share the source snapshot, never each other's conclusions."""
+    """Preserve independent first opinions before testing a shared assumption."""
     from .controller import check_references
     from .problem_discovery import source_basis
 
@@ -48,9 +116,11 @@ def review_pool(controller, pool, context, analyses):
     ) if key in context}
     shared['user_objections'] = [n for n in context.get('reasoning_notes', [])
                                  if n.get('kind') == 'user_objection']
+    directions = {seed['id']: seed['question'] for seed in pool['problem_seeds']}
     payload = {**shared, 'background_logic': pool['background_logic'],
                'approach_landscape': pool['approach_landscape'],
                'cross_paper_synthesis': pool.get('cross_paper_synthesis', []),
+               'original_directions': [{'id': c['id'], 'question': directions[c['id']]} for c in cards],
                'comparison_cards': cards}
 
     def check(value):
@@ -59,15 +129,20 @@ def review_pool(controller, pool, context, analyses):
             raise ValueError('Review each provided problem ID exactly once')
         check_references(value, evidence, papers)
         for finding in value['findings']:
+            if not all(finding[key].strip() for key in ('upside', 'challenge', 'implication')):
+                raise ValueError('Describe the argument, its strongest challenge and what this changes')
             for source in finding['sources']:
                 source_basis(source, papers, evidence, notes)
 
     reviews = {}
-    for stage in REVIEW_STAGES:
-        # Controller.task caches each complete response separately, including
-        # when the second call or later reading is interrupted.
+    for index, stage in enumerate(REVIEW_STAGES, 1):
+        # The cross-examination cache key includes the opinions it actually saw.
+        task_data = payload
+        if stage == 'review_alternatives':
+            task_data = {**payload, 'peer_findings': peer_findings(cards, reviews)}
+        controller.progress(f'[analysis] 选题复核 {index}/{len(REVIEW_STAGES)} · {REVIEW_ROLES[stage].task}')
         before = controller.store.get('calls_used', 0)
-        result = deepcopy(controller.task(stage, payload, check, publish=False))
+        result = deepcopy(controller.task(stage, task_data, check, publish=False))
         for finding in result['findings']:
             finding['question'] = cases[finding['opportunity_id']]['question']
             for source in finding['sources']:

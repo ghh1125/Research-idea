@@ -95,6 +95,43 @@ assert(!reportText(p).includes('完整论证'));
 p.report='# 完整的原始报告'; assert.equal(reportText(p),p.report);
 ''')
 
+    def test_review_decisions_and_score_are_readable_and_draft_only(self):
+        self.run_ui(r'''
+const p=state.project={id:'test',status:'completed',brief:{title:'Topic',research_claim:'Claim',sources:[]},
+  discussion:{questions:[{question:'Original',decision:{issue:'Keep <original>?',judgment:'Read again',
+      included:true,revisit_if:'New fact',sources:['[Paper](https://example.org)']}}]},
+  review_notes:[{label:'已有工作',task:'Prior work',insight:'Check this',
+    findings:[{question:'Original',challenge:'Still "missing"?',body:'Check the strongest answer.'}]}]};
+let html,closed=false,tab='';
+openResult=(_,value)=>{html=value;};
+assert(scoreButton(p).includes('data-action="score"'));
+p.busy=true;
+assert(scoreButton(p).includes('disabled'));
+p.busy=false;
+showReviews(-1);
+assert(html.includes('New fact') && html.includes('href="https://example.org"'));
+assert(!html.includes('<original>'));
+showReviews(0);
+assert(html.includes('data-followup') && html.includes('&quot;missing&quot;'));
+p.brief.score={overall:7,rationale:'Useful',improvement:'One change',objection:'Other reason',
+  dimensions:[{score:6,label:'Novelty',reason:'Related work'}],comparisons:[
+  {citation:'[Other](https://example.com)',basis:'正文',difference:'Different goal',locations:[]}]};
+assert(scoreButton(p).includes('7/10') && !scoreButton(p).includes('data-action'));
+assert(renderReport(p).includes('data-show-score'));
+showScore();
+assert(html.includes('One change') && html.includes('Related work') && html.includes('Different goal'));
+const [change,draft]=Array.from(html.matchAll(/data-followup="([^"]+)"/g),m=>m[1]);
+assert(change.includes('One change') && change.includes('我原来的目标'));
+const input={value:'Existing text',focus(){},setSelectionRange(){}};
+globalThis.document={getElementById:id=>id==='composer'?input:{close(){closed=true;}}};
+setTab=t=>{tab=t;}; resizeComposer=()=>{}; saveDraft=()=>{};
+action=()=>{throw Error('should never send a follow-up');};
+useFollowup(draft); useFollowup(draft);
+assert(closed && tab==='discussion');
+assert.equal(input.value,'Existing text\n\n'+draft);
+assert(input.value.includes('Other reason'));
+''')
+
     def test_paper_filter_keeps_notes_and_evidence_on_the_right_source(self):
         self.run_ui(r'''
 const index = readingIndex({

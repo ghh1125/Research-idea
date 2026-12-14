@@ -12,6 +12,9 @@ Use the same topic, source material and constraints in both runs. In one project
 - Would the answer change a decision or explain a previously puzzling observation?
 - Can the proposed clue be obtained under the stated constraints? Could a simpler explanation produce the same clue?
 - Did any objection change what was read or which question was selected? If it did not, does the choice address the objection?
+- Does the final claim preserve the distinction that mattered during comparison? Can you say when two explanations would lead to different expectations?
+
+Read the briefs before opening **Idea score**. Compare your judgment with the objections and named papers afterwards. A higher score from the same model alone cannot show that the workflow improved.
 
 Record the initial preference and the reason for it before reading `report.json`. Check each decisive factual claim against its source. Repeat on different topics, including a specific user question. The same model can repeat a bias in both reviews. Stronger writing alone does not establish better selection.
 

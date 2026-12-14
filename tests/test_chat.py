@@ -118,6 +118,31 @@ raise SystemExit(worker.main())
         self.assertFalse(load_config(self.project)['multi_agent'])
         self.assertFalse(self.chat.busy)
 
+    async def test_score_command_only_runs_on_explicit_request_without_current_mark(self):
+        from research_idea.store import digest
+        from research_idea.idea_score import DIMENSIONS
+        store = Store(self.project)
+        self.addCleanup(store.close)
+        with patch.object(self.chat, 'start', new_callable=AsyncMock) as start:
+            await self.chat.handle('/score run')
+            start.assert_not_awaited()
+            brief = {'title': 'A', 'research_claim': 'Keep the whole claim.'}
+            store.set_many({'status': 'completed', 'research_brief': brief})
+            await self.chat.handle('/score')
+            self.assertIn('/score run', self.events[-1][1])
+            start.assert_not_awaited()
+            await self.chat.handle('/score run')
+            start.assert_awaited_once_with('score')
+            result = {'overall': 6, 'rationale': 'Because', 'comparisons': [],
+                      'objection': 'Strongest objection', 'improvement': 'One change',
+                      **{k: dict(score=6, reason='reason') for k in DIMENSIONS}}
+            store.set('idea_score', {'brief_version': digest([None, brief]), 'result': result})
+            for command in ('/score', '/score run'):
+                await self.chat.handle(command)
+                self.assertIn('6/10', self.events[-1][1])
+                self.assertIn('Strongest objection', self.events[-1][1])
+            start.assert_awaited_once_with('score')
+
     async def test_settings_persist_and_invalid_strength_preserves_config(self):
         await self.chat.handle('/model custom-model')
         await self.chat.handle('/reasoning high')

@@ -1,4 +1,4 @@
-# Research problem and motivation workflow · v1.1.0
+# Research problem and motivation workflow · v1.5.0
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](workflow.zh-CN.md)
 
@@ -34,11 +34,11 @@ During selection, `selection_focus` pairs each current direction with its first 
 
 For each question, ask which information could distinguish the competing explanations. Who would record it, when, and under what conditions? If it comes from different sources, can the records be matched to the same subject and time? Identify the single assumption most likely to break this reasoning. A theoretical question can use a property, construction or counterexample.
 
-Optional reviews run after this analysis and before targeted reading. Enable `/agents on` before continuing from the direction discussion. The controller builds a common card for each question, covering the question, the prior response, a possible cause, an alternative and how to tell them apart, the consequence of learning the answer, and a starting point. The two tasks see user constraints, corrections and prior results. They receive neither the author's original recommendation nor each other's answers. These are separate calls to the same model, so they can still share biases.
+Enter `/agents on` before leaving the direction discussion to review the entire pool. Each question is presented on the same terms, without the first writer’s ranking. Three calls to the same configured model use separate contexts. They check the strongest existing answer, whether a decisive clue is obtainable, and what knowing the answer would change. A fourth call sees these arguments with their sources and looks for a different explanation that could change the priority. The model can share a bias across roles.
 
-One reviewer accepts the best existing contribution on its own terms and identifies what remains. The other tries to explain how the available information could mislead us. A specific disagreement may guide the existing reading slots. Direct comparisons use the novelty window. Work on the same obstacle elsewhere, or on obtaining a critical signal, uses the strategy window. The abstract shortlist interleaves queries before semantic screening. The model can select either source, both, or neither.
+The reading planner sees only the findings for its question. A concrete disagreement can guide the existing reading slots. Direct comparisons use the novelty window. Work on a shared obstacle elsewhere or on acquiring the critical signal uses the strategy window. The shortlist interleaves queries before screening. The model can choose either source, both or neither.
 
-After reading, the main researcher explains how the strongest objection affected the choice. A valuable but risky question can remain the priority. The final text briefly identifies how to start and why the clue could be informative. It stops before detailed design or experiments.
+After reading, the main researcher explains the disagreement, the judgment and what would change it. A risky question with a high payoff can still come first. The final claim spells out a condition under which two explanations predict different outcomes, when the evidence supports that distinction. The workflow ends at a research claim without a technical or experimental plan.
 
 For each question, identify what the closest work achieved and what still needs explaining. Ask when a simpler explanation would lead to a different conclusion, or which meaningful boundary of an existing result is at stake. Then suppose the question has an answer. A second question might remain important in its own right, become a consequence of the first, or turn out to describe the same difficulty. The comparison informs the choice to select, reframe, or combine directions. It adds no separate approval step.
 
@@ -98,6 +98,14 @@ After `/continue`, `frame_question` uses the discussed problem, priority rationa
 - **One-sentence research idea:** the question and new understanding to pursue, without specifying a solution.
 
 The text is detailed and plain, with each section building on the previous one. Avoid jargon piles, local patches, generic trade-offs, and defensive disclaimers. The final report presents this argument and its paper evidence. Ordinary follow-up after completion returns to the current problem discussion; another `/continue` updates the report.
+
+### Reading the idea score
+
+A separate call evaluates the written claim against the user’s goal, constraints and paper evidence. It does not see the previous opinions, priorities or grades. It gives an overall mark and four reasons on a 1–10 scale. **Importance** asks who would change a decision. **Novelty** tests the actual difference from the closest answer under comparable conditions. **Reasoning** follows the link from background to motivation and claim. **Tractability** asks which observable clue or argument could separate competing explanations.
+
+A 5 means the central link still needs work. A 7 means the contribution and starting point are clear. A 9 or 10 calls for strong support for an insight that could change how the field understands the issue. The overall mark reflects the most consequential argument, with a strong objection and one concrete improvement. It never changes the selection. These are judgment calls, with no calibrated probability of publication.
+
+Use `/score` to read the result and `/score run` to assess a finished, unscored idea, including older projects. The usual cost is four reviews plus one assessment. A failed or interrupted assessment leaves the brief in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
 
 ## Original dialogue, active requirements, and research versions
 

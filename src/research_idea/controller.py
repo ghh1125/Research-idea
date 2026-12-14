@@ -10,7 +10,8 @@ from pathlib import Path
 from .backend_types import Backend, BackendError, TaskSpec
 from .evidence_matching import locate_quote, QuoteMatchError, repair_hint, current_quote_gaps
 from .prompts import make_prompt, PROMPT_VERSION, stage_version
-from .schema import SCHEMAS, validate
+from .schema import SCHEMAS, task_schema, validate
+from .problem_reviews import REVIEW_STAGES, review_handoff
 from .store import Store, digest, now
 from .novelty import assess_novelty, validate_comparisons
 from .feasibility import assess_feasibility
@@ -242,10 +243,10 @@ class Controller:
             raise BudgetExhausted("Wall-time budget exhausted. Increase max_seconds in research.toml to continue.")
         return self.config["max_seconds"] - elapsed
 
-    def generate(self, task_id, stage, prompt, repair=False):
+    def generate(self, task_id, stage, prompt, repair=False, *, output_schema=None):
         self.store.event('model_context', {'task_id': task_id, 'stage': stage,
             'characters': len(prompt), 'utf8_bytes': len(prompt.encode('utf-8'))})
-        if stage in {'explore_problems', 'deepen_problem', 'review_prior_work', 'review_tractability',
+        if stage in {'explore_problems', 'deepen_problem', *REVIEW_STAGES,
                      'map', 'propose', 'develop', 'refine', 'review'}:
             self.progress(f'[context] 本步输入 {len(prompt):,} 字符 · 包含研究要求、论文分析与原文依据')
         def invoke():
@@ -256,7 +257,7 @@ class Controller:
             self.progress(f"{stage} (call {self.store.get('calls_used')}/{self.config['max_calls']})" +
                           (' · 修正输出格式或引用' if repair else ''))
             spec = TaskSpec(task_id=task_id, stage=stage, prompt=prompt,
-                            output_schema=SCHEMAS[stage], workspace=self.store.project,
+                            output_schema=output_schema or SCHEMAS[stage], workspace=self.store.project,
                             timeout_s=min(float(self.config['timeout_s']), remaining),
                             model=self.config.get('model') or None)
             try:
@@ -282,6 +283,7 @@ class Controller:
     def task(self, stage, payload, checker=None, *, publish=True):
         from .local_skills import task_guidance
         guidance = task_guidance(self.skills, stage, payload)
+        schema = task_schema(stage, payload)
         manifest = [{k: s[k] for k in ("path", "sha256", "stages")} for s in guidance]
         fingerprint = [stage_version(stage), stage, payload, self.config["backend"], self.config.get("model"), self.config.get("api_provider"), self.config.get("base_url"), self.config.get("codex_bin"), self.config.get("codex_profile"), manifest]
         if self.config.get("reasoning_effort"):
@@ -293,7 +295,7 @@ class Controller:
             raise OutputValidationError(previous['error'])
         if previous and previous["status"] == "succeeded":
             result = json.loads(previous["output"])
-            validate(result, SCHEMAS[stage])
+            validate(result, schema)
             if checker:
                 checker(result)
             self.progress(f"cached {stage}")
@@ -310,11 +312,11 @@ class Controller:
         for attempt in range(2):
             result = None
             try:
-                result = self.generate(task_id, stage, prompt, repair=bool(attempt))
+                result = self.generate(task_id, stage, prompt, repair=bool(attempt), output_schema=schema)
                 attempts = result.usage.get("transport_attempts")
                 if isinstance(attempts, int):
                     self.store.set("known_http_attempts", self.store.get("known_http_attempts", 0) + attempts)
-                validate(result.output, SCHEMAS[stage])
+                validate(result.output, schema)
                 if checker:
                     checker(result.output)
                 self.store.finish_task(task_id, result.output, result.usage)
@@ -1217,6 +1219,9 @@ class Controller:
             if any(not item[key].strip() for item in comparisons for key in
                    ('strongest_case', 'remaining_obstacle', 'priority_reason')):
                 raise ValueError('Explain each problem on its merits and its relative priority')
+            if reviews and any(not item['review_decision'][key].strip() for item in comparisons
+                               for key in ('issue', 'judgment', 'revisit_if')):
+                raise ValueError('Explain the key assumption, your judgment and what could change it')
             # Preserve what each independent reading actually argued. Selection
             # cannot rewrite the alternatives to make its preferred case win.
             value['opportunities'] = opportunities = deepcopy(cases)
@@ -1254,11 +1259,12 @@ class Controller:
                     raise ValueError('Use actual research route IDs in the formulation')
         calls_before_map = self.store.get("calls_used", 0)
         reviews = self.store.get('problem_reviews', {})
+        changes = self.store.get('current_problem_changes', [])
         contrasts = self.store.get('problem_contrasts', {})
         focus = selection_focus(pool, cases, contrasts, self.store.get('research_intent'), user_goal)
         problem = self.task("map", {**context, "problem_cases": cases, "selection_focus": focus,
-            **({'independent_reviews': reviews, 'reading_changes': self.store.get('current_problem_changes', [])}
-               if reviews else {}),
+            **review_handoff(reviews, cases, changes),
+            **({'reading_changes': changes} if reviews else {}),
             "cross_paper_synthesis": pool.get('cross_paper_synthesis', []),
             "problem_contrasts": contrasts,
             "explanation_comparisons": self.store.get('problem_explanations', {}),

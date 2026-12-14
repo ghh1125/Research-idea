@@ -262,7 +262,8 @@ class Chat:
 
     def agents_status(self):
         return ('选题多 Agent 复核已' + ('开启' if self.cfg['multi_agent'] else '关闭')
-                + '。开启后，在方向讨论结束时分别核对已有回应和研究条件，整组通常多两次调用。不会重跑已完成的选题。')
+                + '。当前模型分工核对已有工作、证据来源、问题价值，交叉检查其他解释，最后独立评分。'
+                + '整组通常多 5 次调用。不会重跑已完成的选题。')
 
     def settings(self, **updates):
         self.idle_required()
@@ -339,7 +340,7 @@ class Chat:
             self.base_elapsed = store.get('elapsed_s', 0)
         finally:
             store.close()
-        self.started, self.state = time.monotonic(), '研究中' if mode in {'run', 'continue'} else '答复中'
+        self.started, self.state = time.monotonic(), {'chat': '答复中', 'score': '评分中'}.get(mode, '研究中')
         self.step_started = self.started
         self.job = asyncio.create_task(self.work(mode, message))
         # Let process creation begin before the next prompt or /stop.
@@ -575,6 +576,25 @@ class Chat:
                 finally:
                     store.close()
             self.show('paper', f'已导入 {len(records)} 条论文记录')
+        elif command == '/score':
+            from .idea_score import current_score, score_markdown
+            if value not in {'', 'run'}:
+                raise ValueError('用 /score 查看评分，/score run 可给完成的主张补评。')
+            store = Store(self.project, readonly=True)
+            try:
+                result = current_score(store)
+                if result:
+                    self.show('review', score_markdown(result, Citations.from_store(store)))
+                    return True
+                ready = store.get('status') == 'completed' and store.get('research_brief')
+            finally:
+                store.close()
+            if not ready:
+                self.show('system', '完成研究主张后可查看 Idea 评分。')
+            elif value == 'run':
+                await self.start('score')
+            else:
+                self.show('system', '这版主张还没有评分。用 /score run 单独评阅，通常调用 1 次模型。')
         elif command == '/report':
             from .chat_worker import idea_text
             self.show('idea', idea_text(self.project))

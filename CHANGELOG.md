@@ -2,6 +2,13 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](CHANGELOG.zh-CN.md)
 
+## v1.5.0 · Multi-agent discussion and idea scoring · 2026-12-14
+
+- Compare prior work, access to evidence and research value independently. A fourth reader looks for a rival explanation in the arguments and sources for each question.
+- Follow the disagreement through targeted reading, synthesis and selection. The Web review panel lets you bring an objection into an editable draft.
+- Score the finished idea separately. Read the four reasons, closest comparisons, strongest objection and one specific improvement with `/score`. Use `/score run` for completed projects without a score.
+- Preserve the research claim if the optional review runs out of budget. Report schema 20 adds the current assessment. Older projects remain readable.
+
 ## v1.1.0 question selection and discussion · 2026-12-14
 
 - Preserve the outcome the user wants to explain when the first observable signal can only answer part of the question.

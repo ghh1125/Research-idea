@@ -1,4 +1,4 @@
-# Research-idea · v1.1.0
+# Research-idea · v1.5.0
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](README.zh-CN.md)
 
@@ -24,7 +24,7 @@ The final output focuses on five things: **What does the field need? → What ha
 4. **Compare contributions in detail, rather than rejecting an idea because a title sounds similar.** Find the closest work and examine its question, conditions, available information, and actual progress. Similar methods can be useful building blocks. What matters is whether the proposed question, explanation, or capability is already covered, and why the difference is meaningful. Distinguish authors' claims from the conclusions their experiments support.
 5. **Allow bold, reasonable hypotheses and explain their reasoning.** A new difficulty need not already be documented in a paper. Derive when it might arise from existing mechanisms, explain why it matters, and develop a research proposition from it. Make the assumptions and supporting facts clear. Address foreseeable issues such as unavailable information or contradictory objectives during discussion; an instruction to “make the model identify it accurately” does not explain how the central difficulty can be overcome.
 
-The current workflow writes the background, existing approaches, problem, and motivation in **detailed, plain Chinese**. Readers should understand what cannot yet be done, why existing approaches may still encounter the difficulty, and why it deserves attention without opening every paper or repeatedly looking up terminology. These principles guide search, reading, independent analysis, and discussion directly; they do not add scorecards or approval gates.
+The current workflow writes the background, existing approaches, problem, and motivation in **detailed, plain Chinese**. Readers should understand what cannot yet be done, why existing approaches may still encounter the difficulty, and why it deserves attention without opening every paper or repeatedly looking up terminology. These principles guide search, reading, independent analysis and discussion. Researchers decide which questions to pursue.
 
 ## 3. Workflow
 
@@ -36,7 +36,7 @@ flowchart TD
     D["Direction discussion: question, correct, add, or remove directions"]
     C["Read details that could change the argument; revise affected problems"]
     X["Explore each problem: possible causes → existing responses → remaining difficulty → research value"]
-    V["Optional independent reviews of prior work and access to evidence"]
+    V["Optional reviews of prior work, available evidence, importance and competing explanations"]
     E["Select, synthesize, or reframe a question; explain its connection to the goal"]
     P["Problem discussion: clarify causes, revise priorities, and add evidence"]
     R["Targeted search and reading for specific questions"]
@@ -48,6 +48,7 @@ flowchart TD
     X --> C --> E --> P
     X -.-> V -.-> C
     P -->|/continue| O
+    O -.-> G["Optional independent assessment of the finished idea"]
     D -.clarify.-> R
     P -.clarify.-> R
     R -.bring findings back.-> D
@@ -58,13 +59,15 @@ flowchart TD
     M -.carry forward.-> O
     classDef work fill:#eff6ff,stroke:#93b4d6,color:#243c55
     classDef discuss fill:#f0f8f4,stroke:#9ac6af,color:#254b38
-    class I,A,B,C,X,V,E,R,O work
+    class I,A,B,C,X,V,E,R,O,G work
     class D,P,M discuss
 ```
 
 **What would change if we knew the answer?** Each candidate names the strongest existing response and a plausible competing explanation. The discussion identifies an observation or property that could tell them apart, how to obtain it, and the assumption most likely to fail. The final proposition briefly explains where to start and why it could work.
 
-**Optional multi-agent review.** Before you leave the direction discussion, type `/agents on` or turn on **多 Agent 复核** below the Web input. The same model reads the whole set twice in separate contexts. One reviewer asks what would remain even if prior work achieved everything it claimed. The other checks whether the information needed to tell explanations apart is obtainable. Their questions guide focused reading and the final choice. This normally costs two additional model calls for the whole set, with no extra pause or vote. See [workflow](docs/workflow.md) and [design sources](docs/sources.md).
+**Optional multi-agent review.** Before you leave the direction discussion, enter `/agents on` or enable **多 Agent 复核** below the Web input. Three separate calls to your chosen model ask what earlier work has answered, what evidence you can obtain and why the question matters. A fourth looks for a different explanation that could change the choice. Open **复核意见** to see the disagreement, the reasoning behind the choice and what would change it.
+
+**How strong is the idea?** Once you have a finished claim, a fifth agent evaluates it without seeing the selection rationale or earlier reviews. Open **Idea 评分** or enter `/score` to see a mark out of 10, reasons for each of four dimensions, the strongest objection and one change worth making. The score is advisory. You can bring an objection back to the discussion and edit it before sending. These five calls share the project budget and keep both existing discussion stops. See the [workflow](docs/workflow.md) and [design sources](docs/sources.md).
 
 **Different starting points need different reasoning.** A broad direction invites comparison of distinct important questions. An existing, coherent idea calls for refining its whole argument. A request to critique a problem calls for examining its premises and the strongest existing responses. The system makes this interpretation before search, shows it briefly, and lets you correct it in ordinary conversation.
 
@@ -172,7 +175,7 @@ research-idea doctor
 
 This is an editable installation from the local repository, so keep the repository directory. An existing working virtual environment or local launch command can still be used without reinstalling. For a development virtual environment, see [advanced usage](docs/advanced-usage.md#virtual-environment-installation).
 
-### Upgrade to v1.1.0
+### Upgrade to v1.5.0
 
 Close the running Research-idea window, then run these commands **inside your existing repository directory**.
 
@@ -192,7 +195,7 @@ py -3 -m pipx reinstall research-idea
 research-idea --version
 ```
 
-The version should show `1.1.0`. If you installed into a virtual environment, activate it and replace the pipx command with `python -m pip install -e .`. Launch `research-idea` again and use `/open PROJECT_DIR` to continue an existing discussion; your project stores its conversation, notes, and progress.
+The version should show `1.5.0`. If you installed into a virtual environment, activate it and replace the pipx command with `python -m pip install -e .`. Launch `research-idea` again and use `/open PROJECT_DIR` to continue an existing discussion; your project stores its conversation, notes, and progress.
 
 ### Launch the CLI: run real research in your terminal
 
@@ -292,7 +295,8 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/topic [direction]` | View or set the topic before research starts; use /new to change topics after tasks exist. | `/topic`<br>`/topic Multi-agent collaboration` |
 | `/input PATH` | Send a UTF-8 text file (up to 128 KiB) as one discussion message. Calls the model. | `/input ./brief.txt` |
 | `/constraints [text]` | View resource constraints, or replace them with new text for later research. | `/constraints One 24GB GPU, two weeks` |
-| `/agents [on\|off]` | Check or change independent reviews before leaving the direction discussion. Off by default. | `/agents`<br>`/agents on`<br>`/agents off` |
+| `/agents [on\|off]` | Check or change optional reviews and final scoring before leaving the direction discussion. Off by default. | `/agents`<br>`/agents on`<br>`/agents off` |
+| `/score [run]` | Read the saved assessment for free. Use `run` to score a completed, unscored idea once, even with reviews off. | `/score`<br>`/score run` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |
 | `/stop` | Stop the active task while keeping completed work. While input is hidden, press Ctrl+C instead. | `/stop` |
@@ -395,7 +399,7 @@ For **about 30–40 abstract readings, up to 6 representative background reads, 
 | Before the first direction discussion | **About 15–40 minutes and 12–20 main calls** |
 | Complete automated research and synthesis | **About 40–110 minutes** |
 | Total model calls | **About 27–55** |
-| Optional independent reviews | Usually 2 more calls for the entire pool, within the same budget |
+| Optional multi-agent review | Usually 4 extra calls per pool and 1 per new brief. Reading a saved score uses no calls. |
 
 These are planning estimates. Before the first discussion, the main steps are interpreting the research intent, search planning, batched abstract reading, landscape synthesis, optional coverage expansion, representative background reading, and direction exploration. Three problems typically involve six main analysis calls: one exploration, three individual deep dives, one comparison, and one final proposition, plus search planning and reading calls. Downloads, reasoning effort, model speed, additional reading, and retries can extend the total.
 
@@ -482,7 +486,7 @@ Every subcommand has a description, argument help, and examples. Use `research-i
 | Positional topic / `--topic-file ./brief.txt` | Supply a topic directly or through a UTF-8 file; choose one |
 | `--papers ./papers paper.pdf` | Import PDF, TXT, Markdown, paper JSON, or a directory |
 | `--constraints "Resource constraints"` | Record equipment, time, data, and other constraints |
-| `--multi-agent` / `--no-multi-agent` | Enable or disable the two independent reviews. Omitting the flag preserves the project setting. |
+| `--multi-agent` / `--no-multi-agent` | Turn the four reviews and final idea assessment on or off. Omitting the flag preserves the project setting. |
 | `--literature-preset ai-recent` | Use recent conferences and CS arXiv |
 | `--date-mode rolling --strategy-months 12 --novelty-months 6` | Set rolling arXiv windows; conference date policy is separate |
 | `--conference-policy latest` / `--conference-policy window` | Use the latest public conference edition or filter by the date window |

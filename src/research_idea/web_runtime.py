@@ -38,6 +38,8 @@ STEPS = ['明确方向', '文献调研', '方向讨论', '深入分析', '问题
 def reading_views(store, checkpoint, citations, completed):
     """Build the short Web views from saved results, including CLI-only projects."""
     from .presentation import activity_summary
+    from .problem_reviews import REVIEW_ROLES
+    from .idea_score import current_score, DIMENSIONS
 
     current = checkpoint.get('current') or {}
     direction = checkpoint.get('kind') == 'direction'
@@ -47,21 +49,31 @@ def reading_views(store, checkpoint, citations, completed):
     def render(text):
         return citations.text(text or '', compact=True)
 
-    def reason(case):
-        text = selected.get(case.get('id'), '')
+    def readable(text):
         return render(re.sub(r'(?<![a-zA-Z0-9_/.-])(?:seed_\d+|p\d+)(?![a-zA-Z0-9_/-])',
                              lambda match: names.get(match[0], match[0]), text))
 
     selected = {item['opportunity_id']: item['selection_reason']
                 for item in current.get('selected_problems', [])}
+    members = {pid for form in current.get('formulation', []) for pid in form.get('member_ids', [])}
+    decisions = {c['opportunity_id']: c['review_decision'] for c in current.get('problem_comparisons', [])
+                 if c.get('review_decision')}
     questions = []
     for case in cases:
-        questions.append({
+        question = {
             'question': render(case.get('question')),
             'reason': render(case.get('entry_reason' if direction else 'why_it_matters')),
-            'priority': reason(case),
+            'priority': readable(selected.get(case.get('id'), '')),
             'sources': [citations.paper(pid) for pid in case.get('closest_work_ids', [])],
-        })
+        }
+        decision = decisions.get(case.get('id'))
+        if decision:
+            question['decision'] = {
+                **{field: readable(decision[field]) for field in ('issue', 'judgment', 'revisit_if')},
+                'included': case.get('id') in members,
+                'sources': list(dict.fromkeys(citations.reference(e) for e in decision['evidence_ids'])),
+            }
+        questions.append(question)
     discussion = {
         'kind': checkpoint.get('kind'),
         'focused': research_mode(checkpoint.get('research_intent'))['kind'] == 'focused_question',
@@ -75,12 +87,18 @@ def reading_views(store, checkpoint, citations, completed):
     }
     notes = []
     reviews = store.get('problem_reviews') or {}
-    for key, label in (('review_prior_work', '已有工作回答了什么'),
-                       ('review_tractability', '关键线索能否取得')):
+    for key, role in REVIEW_ROLES.items():
         review = reviews.get(key)
         if review:
-            notes.append({'stage': key, 'label': label,
-                          'text': activity_summary(key, review, citations)})
+            notes.append({'stage': key, 'label': role.label, 'task': role.task,
+                          'text': readable(activity_summary(key, review, citations)),
+                          'insight': readable(review.get('cross_case_insight', '')),
+                          'findings': [{
+                              'question': readable(item.get('question', '')),
+                              'challenge': readable(item['challenge']),
+                              'body': readable(activity_summary(key, {'findings': [item], 'cross_case_insight': ''},
+                                                               citations, headings=False)),
+                          } for item in review['findings']]})
 
     brief = store.get('research_brief') if completed else None
     summary = None
@@ -92,7 +110,26 @@ def reading_views(store, checkpoint, citations, completed):
         ids.extend(citations.evidence[eid]['paper_id'] for eid in brief.get('evidence_ids', [])
                    if eid in citations.evidence)
         summary['sources'] = [citations.paper(pid) for pid in dict.fromkeys(ids)]
+        result = current_score(store)
+        if result:
+            summary['score'] = {
+                'overall': result['overall'],
+                **{field: render(result[field]) for field in ('rationale', 'objection', 'improvement')},
+                'dimensions': [{'label': label, 'score': result[key]['score'],
+                                'reason': render(result[key]['reason'])} for key, label in DIMENSIONS.items()],
+                'comparisons': [{'citation': citations.paper(ref['paper_id']),
+                                 'basis': {'lead': '检索线索', 'abstract': '摘要', 'notes': '笔记',
+                                           'full_text': '正文'}[ref['basis']],
+                                 'overlap': render(ref['overlap']), 'difference': render(ref['difference']),
+                                 'locations': list(dict.fromkeys(citations.location(citations.evidence[eid])
+                                     for eid in ref['evidence_ids'] if eid in citations.evidence))}
+                                for ref in result['comparisons']],
+            }
     return {'discussion': discussion, 'review_notes': notes, 'brief': summary}
+
+
+JOB_LABELS = {'chat': '正在回应你的想法', 'run': '开始调研文献', 'continue': '继续下一阶段',
+              'score': '正在独立评阅这版研究主张'}
 
 
 class WebWorkspace:
@@ -389,7 +426,7 @@ class WebWorkspace:
             store.close()
 
     def start(self, ident, mode, message=''):
-        if mode not in {'chat', 'run', 'continue'}:
+        if mode not in JOB_LABELS:
             raise ValueError('未知操作')
         if not isinstance(message, str) or len(message) > 32000 or '\x00' in message:
             raise ValueError('消息最多 32000 字，且不能包含空字符')
@@ -413,6 +450,8 @@ class WebWorkspace:
                         raise ValueError('目前不能推进；请先完成当前讨论，失败的消息可重新发送')
                     if mode == 'run' and checkpoint.get('state') == 'discussing':
                         raise ValueError('当前已暂停讨论，请发送意见或点击继续下一阶段')
+                    if mode == 'score' and (store.get('status') != 'completed' or not store.get('research_brief')):
+                        raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
                     if mode == 'chat' and not store.get('topic'):
                         store.set('topic', message.strip())
                     base = store.get('elapsed_s', 0)
@@ -433,7 +472,7 @@ class WebWorkspace:
         code = 1
         process = None
         try:
-            self.record(project, 'start', {'chat': '正在回应你的想法', 'run': '开始调研文献', 'continue': '继续下一阶段'}[job['mode']])
+            self.record(project, 'start', JOB_LABELS[job['mode']])
             env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
             options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
             process = subprocess.Popen([sys.executable, '-u', '-m', 'research_idea.chat_worker'],

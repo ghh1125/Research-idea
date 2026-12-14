@@ -5,6 +5,7 @@ import json
 from copy import deepcopy
 from dataclasses import replace
 from .backend_types import BackendResult
+from .problem_reviews import REVIEW_STAGES
 
 DEMO_TOPIC = "演示：长上下文中证据冲突的诊断实验（合成资料，不是研究结论）"
 DEMO_PAPERS = [
@@ -68,19 +69,43 @@ class DemoBackend:
                 why_tractable=' '.join(e['access'] + e['why_informative'] for e in entries),
                 why_priority='；'.join(c['selection_reason'] for c in model['selected_problems']),
                 closest_work_ids=papers, evidence_ids=refs)
-        elif task.stage in {'review_prior_work', 'review_tractability'}:
-            prior = task.stage == 'review_prior_work'
-            output = {'findings': [], 'cross_case_insight': (
-                '合成演示：拿到全部资料后，选择依据和受排列影响仍是两个不同问题。' if prior else
-                '合成演示：要区分两种解释，需要同时知道资料内容和实际呈现顺序。')}
+        elif task.stage == 'score_idea':
+            output = {
+                'overall': '6', 'rationale': '合成演示分数，仅用于展示如何阅读评分。',
+                'importance': dict(score='7', reason='知道答错的原因会改变补充资料的决定。'),
+                'novelty': dict(score='5', reason='合成材料不支持实际的新意判断。'),
+                'reasoning': dict(score='6', reason='需要分开证据可见和证据适用两件事。'),
+                'tractability': dict(score='6', reason='原始输入可供核对，但不能直接看到模型的判断。'),
+                'comparisons': [], 'objection': '资料齐全时答对，也可能只用了排列线索。',
+                'improvement': '把核心问题说成模型能否分清相反结论各自适用的条件。'}
+        elif task.stage in REVIEW_STAGES:
+            overview = {
+                'review_prior_work': '拿到全部资料后，选择依据和受排列影响仍是两个不同问题。',
+                'review_tractability': '要区分两种解释，需要同时知道资料内容和实际呈现顺序。',
+                'review_significance': '就算回答稳定了，采用的依据也可能一直不适用。',
+                'review_alternatives': '同样的顺序变化可能同时改变可见内容和阅读位置。',
+            }
+            output = {'findings': [], 'cross_case_insight': '合成演示：' + overview[task.stage]}
             for card in payload['comparison_cards']:
                 competing = card['competing_explanation']
-                output['findings'].append(dict(
-                    opportunity_id=card['id'],
-                    upside=card['what_changes'] if prior else card['entry']['signal'],
-                    challenge=competing['alternative'] if prior else card['entry']['fragile_assumption'],
-                    implication=competing['distinction'] if prior else card['entry']['why_informative'],
-                    reading_question='', sources=[]))
+                finding = dict(opportunity_id=card['id'], reading_question='', sources=[])
+                if task.stage == 'review_prior_work':
+                    finding.update(upside=card['what_changes'], challenge=competing['alternative'],
+                                   implication=competing['distinction'])
+                elif task.stage == 'review_tractability':
+                    finding.update(upside=card['entry']['signal'], challenge=card['entry']['fragile_assumption'],
+                                   implication=card['entry']['why_informative'])
+                elif task.stage == 'review_significance':
+                    finding.update(upside=card['what_changes'],
+                                   challenge='如果模型一直选错依据，单看回答稳定性就会误判。',
+                                   implication='先弄清依据是否适用，才能解释顺序变化造成的影响。')
+                else:
+                    peers = next(p['opinions'] for p in payload['peer_findings']
+                                 if p['opportunity_id'] == card['id'])
+                    finding.update(responds_to='review_tractability', upside=peers['review_tractability']['upside'],
+                                   challenge='顺序改变也可能让一条来源被截断，模型根本没看见它。',
+                                   implication='若实际输入仍然完整，截断就解释不了回答的变化。')
+                output['findings'].append(finding)
         elif task.stage == 'plan_problem_reading':
             output = {'reason': '合成演示不执行真实检索。', 'requests': [], 'citation_targets': []}
         elif task.stage == 'reconsider_problems':
@@ -179,6 +204,18 @@ class DemoBackend:
                              '即使顺序不影响结果，也可能稳定地选错依据。'),
                 priority_reason='合成比较：根据对可靠回答的影响与其他问题比较；不表示真实研究结论。')
                 for item in output['opportunities']]
+            if payload.get('independent_reviews'):
+                replies = {f['opportunity_id']: f for f in
+                           payload['independent_reviews']['review_alternatives']['findings']}
+                routes = {r['current_id']: r['previous_ids'] for r in payload['review_routes']}
+                for comparison in output['problem_comparisons']:
+                    ids = routes[comparison['opportunity_id']]
+                    reply = replies[ids[0]] if ids else {}
+                    comparison['review_decision'] = dict(
+                        issue=reply.get('challenge', comparison['remaining_obstacle']),
+                        judgment=reply.get('implication', comparison['strongest_case']),
+                        revisit_if='若实际输入中的来源不全，就先查清信息是在哪一步丢失的。',
+                        evidence_ids=[])
             output['selected_problems'] = [
                 {'opportunity_id': item['id'],
                  'selection_reason': '合成演示优先区分信息缺失与使用困难：这关系到已有资料能否支持可靠回答，单纯增加资料仍可能留下依据选择问题。'}

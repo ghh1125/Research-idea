@@ -67,12 +67,14 @@ def _fresh_cycle(controller, previous):
         store.event('question_cycle_archived', previous)
     brief = store.get('research_brief')
     if brief:
-        store.event('research_brief_archived', {
-            'research_brief': brief, 'provenance': store.get('question_brief_provenance')})
+        archive = {'research_brief': brief, 'provenance': store.get('question_brief_provenance')}
+        if store.get('idea_score'):
+            archive['idea_score'] = store.get('idea_score')
+        store.event('research_brief_archived', archive)
     from .problem_dialogue import source_key
     cycle = {'created_at': now(), 'source_key': source_key(controller),
              'stage': 'reading', 'confirmations': {}}
-    store.set_many({'question_cycle': cycle, 'research_brief': None,
+    store.set_many({'question_cycle': cycle, 'research_brief': None, 'idea_score': None,
                     'question_brief_provenance': None, 'problem_model': None,
                     'problem_exploration': None, 'problem_reviews': {},
                     'problem_review_cards': [], 'current_problem_changes': [], 'cohort': None})
@@ -226,7 +228,8 @@ def run_questions(controller, interactive=False, continue_problem=False):
                                 'backend', 'model', 'reasoning_effort', 'api_provider',
                                 'base_url', 'codex_bin', 'codex_profile')}])
         provenance = store.get('question_brief_provenance') or {}
-        if not store.get('research_brief') or provenance.get('key') != brief_key:
+        new_brief = not store.get('research_brief') or provenance.get('key') != brief_key
+        if new_brief:
             def check_brief(value):
                 # Identity and citation checks only; scientific judgments stay
                 # in the discussion and model task, not string-based gates.
@@ -240,7 +243,7 @@ def run_questions(controller, interactive=False, continue_problem=False):
             brief = controller.task('frame_question', {
                 **context, 'problem_model': problem, 'discussion_handoff': handoff,
                 'argument_handoff': argument_handoff(problem)}, check_brief)
-            store.set_many({'research_brief': brief, 'problem_model': problem,
+            store.set_many({'research_brief': brief, 'problem_model': problem, 'idea_score': None,
                 'question_brief_provenance': {'key': brief_key, 'created_at': now(),
                     'source_key': cycle['source_key'], 'confirmed_revision': checkpoint['confirmed_revision'],
                     'confirmed_by': checkpoint.get('confirmed_by'),
@@ -249,8 +252,16 @@ def run_questions(controller, interactive=False, continue_problem=False):
         cycle['stage'] = 'completed'
         store.set_many({'question_cycle': cycle, 'status': 'completed'})
         store.event('run_completed', {'workflow': 'question'})
+        if new_brief and controller.config.get('multi_agent'):
+            # Publish the actual claim before the optional assessment. Its
+            # verdict cannot change the selected problem or block delivery.
+            from .idea_score import score_after_writing
+            score_after_writing(controller, context)
     except KeyboardInterrupt:
         store.interrupt_running_tasks()
+        if store.get('status') == 'completed':
+            store.event('idea_score_interrupted', {})
+            raise
         store.set('status', 'interrupted')
         store.event('run_interrupted', {})
         raise

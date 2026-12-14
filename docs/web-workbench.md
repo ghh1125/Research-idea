@@ -16,8 +16,8 @@ The browser opens `http://127.0.0.1:8769/`. Keep the terminal running the servic
 2. Select the **model and reasoning effort** below the input, then send your message to discuss the research goal.
 3. Once the goal is clear, click **Start literature research** above the input. The six steps above the discussion show your progress.
 4. At **Direction discussion**, open the background and existing approaches, then expand individual questions. Ask for changes as often as you like. Click **Continue deeper analysis** when ready.
-5. At **Problem discussion**, open the priority questions to see the reasoning and the closest papers. If reviews are available, **复核意见** shows what earlier work established and whether the evidence can be obtained. Send corrections before you click **Continue to the research proposition**.
-6. **Research proposition** opens with the main claim. Read the supporting argument, open **Full report** for the complete record or click **Export Markdown** to download it. You can return to the discussion to request revisions.
+5. At **Problem discussion**, expand a priority question to see its rationale and closest papers. Open **复核意见** to inspect the decision, then switch among prior work, access to evidence, importance and rival explanations. **带回讨论，编辑后发送** appends an objection to your draft for you to edit. Only sending it starts a new turn.
+6. **Research proposition** opens with the main claim. **Idea 评分** shows an overall mark, four reasons, an objection, one improvement and paper links when available. **把修改建议带回草稿** drafts a request to check that suggestion against the sources and revise the argument if it holds up. Edit it before sending. Use **给 Idea 打分** to assess an unscored brief once. **Full report** opens the complete record. **Export Markdown** saves it locally.
 
 **Messages discuss and revise the current step. Click Continue to advance.** Send or clear any draft first. During a run, you can write your next message. Unsent drafts stay in this browser, separately for each project.
 
@@ -33,7 +33,8 @@ Open the top-right **? User guide** at any time for these instructions and the l
 | Change paper dates and venues | Settings → Literature scope and reading | Use rolling months or fixed dates; venues can independently use their latest public edition. |
 | Adjust paper and problem counts | Settings → Literature scope and reading | The first pass covers up to 40 abstracts. Full texts are read as needed, within the same budget. |
 | Specify hardware, data or time constraints | Settings → General → Resources and research constraints | Leave unknown conditions blank. |
-| Get two independent perspectives | **多 Agent 复核** below the input or Settings → General | Enable before continuing past direction discussion. The same model normally makes two additional calls. Opening reviews later uses the saved results. |
+| Review the questions and score the result | **多 Agent 复核** below the input or Settings → General | Enable before leaving direction discussion. Usually 4 calls for the pool and 1 for the final idea. |
+| Assess a completed idea | **给 Idea 打分**, then **Idea 评分** | Usually 1 call if unscored. Viewing a saved score is free. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |
 | Inspect search, skills and analysis | Process records in the discussion → Details | Search a group of records by keyword or category. Open any step to see the full entry. |

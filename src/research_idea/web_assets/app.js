@@ -128,7 +128,7 @@ function title(value) {
 function statusLabel(p) {
   if (p.stopping) return '正在停止';
   if (p.external) return 'CLI 运行中';
-  if (p.busy) return p.mode === 'chat' ? '正在讨论' : '研究进行中';
+  if (p.busy) return ({chat:'正在讨论',score:'正在评阅 Idea'})[p.mode] || '研究进行中';
   if (p.interrupted) return '可以恢复';
   if (p.pending_message) return '待重试';
   if (p.can_continue) return '等待讨论';
@@ -249,7 +249,12 @@ function activityGroup(group, index) {
 }
 function reviewButton(p) {
   return p.review_notes?.length ?
-    `<button class="button secondary" data-review="0">${icon('group')}<span>复核意见 · ${p.review_notes.length}</span></button>` : '';
+    `<button class="button secondary" data-review="-1">${icon('group')}<span>复核意见 · ${p.review_notes.length}</span></button>` : '';
+}
+function scoreButton(p) {
+  if (p.status !== 'completed' || !p.brief) return '';
+  if (p.brief.score) return `<button class="button secondary score-link" data-show-score>Idea 评分 · ${esc(p.brief.score.overall)}/10</button>`;
+  return `<button class="button secondary" data-action="score" ${p.busy ? 'disabled' : ''}>${p.busy ? '处理中…' : '给 Idea 打分 · 通常 1 次调用'}</button>`;
 }
 function sources(items) {
   return items?.length ? '<ul class="prose sources">'+items.map(s=>'<li>'+inline(s)+'</li>').join('')+'</ul>' : '';
@@ -271,6 +276,7 @@ function discussionCard(p) {
       <div class="prose">
         ${q.priority ? '<h4>为什么优先选它</h4>'+markdown(q.priority) : ''}
         ${q.reason ? '<h4>为什么值得研究</h4>'+markdown(q.reason) : ''}
+        ${q.decision ? '<h4>复核后的判断</h4>'+markdown(q.decision.judgment) : ''}
         ${q.sources?.length ? '<h4>最接近的工作</h4>'+sources(q.sources) : ''}
       </div>
     </details>`).join('')}
@@ -284,7 +290,7 @@ function messageCard(p, e, i) {
   if (e.current && e.tag === 'idea' && p.brief) {
     body = `<div class="discussion-card"><h2>${inline(p.brief.title)}</h2>
       <div class="prose">${markdown(p.brief.research_claim)}</div>
-      <div class="actions"><button class="button secondary" data-tab="report">${icon('doc')}查看完整主张</button>${reviewButton(p)}</div></div>`;
+      <div class="actions"><button class="button secondary" data-tab="report">${icon('doc')}查看完整主张</button>${scoreButton(p)}${reviewButton(p)}</div></div>`;
   } else if (e.current && e.tag !== 'idea' && p.discussion?.questions?.length) {
     body = discussionCard(p);
   } else if (e.tag && !e.current && e.text.length > 500) {
@@ -330,13 +336,67 @@ function filterActivity() {
   $('activity-list').innerHTML = events.map(activityEntry).join('') || '<p class="muted">没有匹配的记录。</p>';
   if (events.length === 1) $('activity-list').querySelector('details').open = true;
 }
+function followupButton(question, point, revise=false) {
+  if (!point || !(state.project.can_continue || state.project.status === 'completed')) return '';
+  const draft = revise
+    ? `关于「${question}」，评分中有一条建议「${point}」。请对照论文判断这条建议是否成立。若有帮助，请围绕我原来的目标修改问题和动机，并告诉我具体改了哪里。`
+    : `关于「${question}」，复核中有一条意见「${point}」。这点的依据是什么？它会怎样改变我们的问题或动机？`;
+  return `<div class="actions"><button class="button secondary" data-followup="${esc(draft)}">${revise ? '把修改建议带回草稿' : '带回讨论，编辑后发送'}</button></div>`;
+}
+function useFollowup(text) {
+  const input=$('composer'), draft=input.value.trimEnd();
+  if (draft.trimStart().startsWith('/')) return notify('输入框里有未发送的命令，请先处理。');
+  const combined=draft.endsWith(text) ? draft : [draft,text].filter(Boolean).join('\n\n');
+  if (combined.length>32000) return notify('草稿太长，请先缩短输入框里的内容。');
+  $('result-dialog').close();
+  input.value=combined; saveDraft(); setTab('discussion'); resizeComposer();
+  input.focus(); input.setSelectionRange(combined.length,combined.length);
+}
+function reviewItems(items, body) {
+  return items.map((item,i) => `<details class="report-detail" ${i===0?'open':''}>
+    <summary>${inline(item.question)}</summary>${body(item)}</details>`).join('');
+}
 function showReviews(index) {
-  const notes = state.project.review_notes || [];
-  if (!notes[index]) return;
+  const p = state.project, notes = p.review_notes || [];
+  const decisions = (p.discussion?.questions || []).filter(q=>q.decision)
+    .sort((a,b)=>Number(b.decision.included)-Number(a.decision.included));
+  const tabs = notes.map((n,i)=>({label:n.label,i}));
+  if (decisions.length) tabs.unshift({label:'取舍',i:-1});
+  if (!tabs.length) return;
+  if (!tabs.some(t=>t.i===index)) index=tabs[0].i;
+  const note=notes[index];
+  let body;
+  if (index===-1) {
+    body=reviewItems(decisions,({question,decision:d})=>`
+      <h4>争议在哪</h4>${markdown(d.issue)}
+      <h4>如何取舍</h4>${markdown(d.judgment)}
+      <h4>什么会改变判断</h4>${markdown(d.revisit_if)}
+      ${sources(d.sources)}${followupButton(question,d.issue)}`);
+  } else if (note.findings?.length) {
+    body=`<p class="muted">选题时的意见 · ${esc(note.task)}</p>${markdown(note.insight)}
+      ${reviewItems(note.findings,f=>markdown(f.body)+followupButton(f.question,f.challenge))}`;
+  } else body=markdown(note.text);
   openResult('选题复核',
-    `<div class="review-nav">${notes.map((n,i) =>
-      `<button data-review="${i}" aria-pressed="${index===i}">${esc(n.label)}</button>`).join('')}</div>
-      <div class="prose">${markdown(notes[index].text)}</div>`);
+    `<div class="review-nav">${tabs.map(t =>
+      `<button data-review="${t.i}" aria-pressed="${index===t.i}">${esc(t.label)}</button>`).join('')}</div>
+      <div class="prose review-items">${body}</div>`);
+}
+function showScore() {
+  const b=state.project.brief, s=b?.score;
+  if (!s) return;
+  openResult('Idea 评分',`<div class="score-total"><strong>${esc(s.overall)}<small> / 10</small></strong>
+    <div class="prose">${markdown(s.rationale)}</div></div>
+    <p class="muted">独立评阅这版主张。总分是综合判断，供讨论参考。</p>
+    <div class="prose review-items">
+      <h3>最值得改的一点</h3>${markdown(s.improvement)}${followupButton(b.title,s.improvement,true)}
+      <h3>最强异议</h3>${markdown(s.objection)}${followupButton(b.title,s.objection)}
+      ${s.dimensions.map(d=>`<section class="score-part"><h4>${esc(d.label)}<span>${esc(d.score)}/10</span></h4>
+        <progress aria-label="${esc(d.label)}" value="${esc(d.score)}" max="10"></progress>${markdown(d.reason)}</section>`).join('')}
+      ${s.comparisons.length ? '<h3>与最接近的工作对照</h3>' : ''}
+      ${s.comparisons.map(c=>`<p>${inline(c.citation)} · ${esc(c.basis)}</p>
+        ${c.overlap ? '<h4>已有进展</h4>'+markdown(c.overlap) : ''}
+        ${c.difference ? '<h4>具体差别</h4>'+markdown(c.difference) : ''}${sources(c.locations)}`).join('')}
+    </div>`);
 }
 
 
@@ -463,7 +523,7 @@ function renderReport(p) {
   </article>` : `<div class="prose report-prose">${markdown(body)}</div>`;
   return `<div class="panel-heading">
     <h2>${p.status === 'completed' ? '研究主张' : '当前讨论稿'}</h2>
-    <div class="actions report-tools">${reviewButton(p)}
+    <div class="actions report-tools">${scoreButton(p)}${reviewButton(p)}
       ${b && body ? '<button class="button secondary" data-full-report>完整报告</button>' : ''}
       ${body ? '<button class="button secondary" data-download="report">'+icon('save')+'导出 Markdown</button>' : ''}
     </div></div>${argument}<button class="button secondary" data-tab="discussion">回到讨论</button>`;
@@ -860,7 +920,7 @@ function bindEvents() {
   $('quick-agents').addEventListener('click',()=>{
     if (!canChooseReviews(state.project) || state.busy) return;
     const value=!state.project.config.multi_agent;
-    configure({multi_agent:value},value ? '已开启多 Agent 复核，通常多 2 次调用' : '已关闭多 Agent 复核').catch(handleError);
+    configure({multi_agent:value},value ? '已开启选题复核和 Idea 评分，通常多 5 次调用' : '已关闭多 Agent 复核').catch(handleError);
   });
   $('menu').addEventListener('click',()=>setSidebar($('sidebar').inert));
   $('sidebar-close').addEventListener('click',()=>{ setSidebar(false); $('menu').focus(); });
@@ -916,6 +976,8 @@ function bindEvents() {
     if(d.command) action('chat',d.command).catch(handleError);
     if(d.activity!==undefined) showActivity(Number(d.activity));
     if(d.review!==undefined) showReviews(Number(d.review));
+    if(d.showScore!==undefined) showScore();
+    if(d.followup) useFollowup(d.followup);
     if(d.discussion!==undefined) showDiscussion();
     if(d.fullReport!==undefined) showResult('完整报告',reportText(state.project));
     if(d.paper) showPaper(d.paper);

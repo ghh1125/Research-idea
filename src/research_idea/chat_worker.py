@@ -20,6 +20,7 @@ from .discussion_changes import changes_text
 from .problem_dialogue import WAITING, WAITING_BY_KIND, discuss, problem_text
 from .store import Store, now
 from .presentation import STAGE_LABELS, SOURCE_RELATION_LABELS, stage_label, activity_summary, skill_label, error_summary
+from .problem_reviews import REVIEW_ROLES
 from .citations import Citations
 from .output_paths import saved_report
 from .retries import with_retries
@@ -62,6 +63,8 @@ LABELS = {
     'bottleneck_hypothesis': '可能的根本原因', 'problem_origin': '问题来源',
     'feasibility_basis': '可行路径', 'basis': '问题依据',
     'findings': '逐项复核', 'upside': '值得研究的地方', 'challenge': '最强异议',
+    'responds_to': '重点回应', 'review_decision': '复核取舍', 'issue': '关键争议',
+    'revisit_if': '什么会改变判断', 'judgment': '取舍理由',
     'implication': '怎样影响判断', 'cross_case_insight': '综合判断',
     'sources': '相关来源', 'relation': '与当前问题的关系', 'reading_question': '补读要弄清什么',
     'contrast': '问题对照', 'closest_responses': '最接近的已有回应',
@@ -92,6 +95,8 @@ def outline(value, depth=0, citations=None):
                 item = [citations.paper(pid) for pid in item]
             elif key == 'relation' and isinstance(item, str):
                 item = SOURCE_RELATION_LABELS.get(item, item)
+            elif key == 'responds_to' and item in REVIEW_ROLES:
+                item = REVIEW_ROLES[item].task
             elif key == 'basis' and isinstance(item, str):
                 item = {'full_text': '正文', 'abstract': '摘要', 'lead': '待查原文',
                         'notes': '资料笔记', 'research_hypothesis': '研究假设',
@@ -115,6 +120,15 @@ def outline(value, depth=0, citations=None):
 
 def activity(stage, result, cached, phase='ideation', citations=None):
     tag, label = stage_label(stage, phase)
+    if stage in REVIEW_ROLES:
+        # Report the takeaway once. Per-question findings remain available in
+        # details, the Web review dialog and the report.
+        insight = result.get('cross_case_insight', '')
+        if citations:
+            insight = citations.text(insight, compact=True)
+        event(tag, label + (' · 已复用' if cached else '') + ('\n\n' + insight if insight else ''))
+        event('detail', label + '\n\n' + activity_summary(stage, result, citations))
+        return
     event(tag, label + ' · 已复用' if cached else label + '\n\n' + activity_summary(stage, result, citations))
     event('detail', label + '\n' + '\n'.join(outline(result, citations=citations)))
 
@@ -310,7 +324,33 @@ def research(project, *, continue_problem=False):
                 event('saved', f"问题与讨论进度已保存：{report.parent}")
             else:
                 event('idea', idea_text(project))
+                if store.get('idea_score'):
+                    event('system', '输入 /score 查看各项理由、最接近的工作和最强异议。')
                 event('saved', f"研究主张与依据已保存：{report.parent}")
+        finally:
+            store.close()
+
+
+def score(project):
+    """Assess a saved brief without restarting discovery or consuming a discussion."""
+    from .idea_score import assess_idea, current_score, score_markdown
+    with project_lock(project):
+        store = Store(project)
+        try:
+            result = current_score(store)
+            if not result:
+                if store.get('status') != 'completed' or not store.get('research_brief'):
+                    raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
+                if store.get('demo'):
+                    raise ValueError('合成演示项目不调用真实模型。')
+                cfg = load_config(project)
+                controller = Controller(store, make_backend(cfg, project), cfg, progress=progress)
+                try:
+                    result = assess_idea(controller)
+                finally:
+                    controller.checkpoint_time()
+                export_report(store)
+            event('review', score_markdown(result, Citations.from_store(store)))
         finally:
             store.close()
 
@@ -321,6 +361,8 @@ def main():
         project = Path(request['project']).resolve()
         if request['mode'] == 'chat':
             chat_turn(project, request['message'])
+        elif request['mode'] == 'score':
+            score(project)
         elif request['mode'] in {'run', 'continue'}:
             research(project, continue_problem=request['mode'] == 'continue')
         else:
@@ -330,7 +372,10 @@ def main():
         event('stopped', '已停止；研究检查点已保留，可用 /run 继续。')
         return 130
     except BudgetExhausted:
-        event('budget', '本轮预算已用完，方案和进度已保存。用 /budget 查看；调整 max_seconds（累计时间）或 max_calls（调用次数）后 /run 继续。')
+        if request.get('mode') == 'score':
+            event('budget', '研究主张已保存。用 /budget 调整预算后，可用 /score run 继续评分。')
+        else:
+            event('budget', '本轮预算已用完，方案和进度已保存。用 /budget 查看；调整 max_seconds（累计时间）或 max_calls（调用次数）后 /run 继续。')
         return 3
     except (ValueError, RuntimeError, OSError) as exc:
         event('error', error_summary(exc))

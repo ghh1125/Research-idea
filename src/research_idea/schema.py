@@ -1,6 +1,9 @@
 """Small, explicit JSON Schema subset shared by prompts and local validators."""
 from __future__ import annotations
 
+from .problem_reviews import INDEPENDENT_STAGES
+from .idea_score import DIMENSIONS
+
 
 def string(enum=None):
     schema = {"type": "string"}
@@ -196,14 +199,34 @@ SCHEMAS.update(plan_problem_reading=PROBLEM_READING, discuss_direction=DISCUSS_D
 SCHEMAS['interpret_research'] = RESEARCH_INTENT
 SCHEMAS.update(skim_papers=SKIM_PAPERS, synthesize_landscape=LITERATURE_LANDSCAPE)
 SCHEMAS['read_problem_source'] = PROBLEM_SOURCE
-PROBLEM_REVIEW = obj(findings=array(obj(opportunity_id=STR, upside=STR, challenge=STR,
-    implication=STR, reading_question=STR, sources=array(obj(paper_id=STR, evidence_ids=STRINGS,
-        relation=SOURCE_RELATION)))),
-    cross_case_insight=STR)
-SCHEMAS.update(review_prior_work=PROBLEM_REVIEW, review_tractability=PROBLEM_REVIEW)
+REVIEW_FINDING = obj(opportunity_id=STR, upside=STR, challenge=STR,
+    implication=STR, reading_question=STR,
+    sources=array(obj(paper_id=STR, evidence_ids=STRINGS, relation=SOURCE_RELATION)))
+PROBLEM_REVIEW = obj(findings=array(REVIEW_FINDING), cross_case_insight=STR)
+SCHEMAS.update({stage: PROBLEM_REVIEW for stage in INDEPENDENT_STAGES})
+SCHEMAS['review_alternatives'] = obj(findings=array(obj(
+    **REVIEW_FINDING['properties'], responds_to=string(INDEPENDENT_STAGES))), cross_case_insight=STR)
+
+# Only a reviewed selection has a disagreement to account for. Keep the ordinary
+# selection schema (and existing completed projects) unchanged.
+REVIEW_DECISION = obj(issue=STR, judgment=STR, revisit_if=STR, evidence_ids=STRINGS)
+REVIEWED_MAP = obj(**{**MAP['properties'], 'problem_comparisons': array(
+    obj(**PROBLEM_COMPARISON['properties'], review_decision=REVIEW_DECISION))})
+MARK = string(str(i) for i in range(1, 11))
+SCHEMAS['score_idea'] = obj(
+    overall=MARK, rationale=STR,
+    **{key: obj(score=MARK, reason=STR) for key in DIMENSIONS},
+    comparisons=array(obj(paper_id=STR, overlap=STR, difference=STR, evidence_ids=STRINGS)),
+    objection=STR, improvement=STR)
 SCHEMAS['reconsider_problems'] = obj(pool=PROBLEM_POOL,
     case_updates=array(PROBLEM_CASE),
     changes=array(obj(previous_ids=STRINGS, current_ids=STRINGS, reason=STR, evidence_ids=STRINGS)))
+
+
+def task_schema(stage, payload):
+    if stage == 'map' and payload.get('independent_reviews'):
+        return REVIEWED_MAP
+    return SCHEMAS[stage]
 
 
 def validate(value, schema, path="$", depth=0):

@@ -1,6 +1,8 @@
 """Human-facing research summaries; full structured records stay in the store."""
 from __future__ import annotations
 
+from .problem_reviews import REVIEW_ROLES
+
 
 STAGE_LABELS = {
     'skim_papers': ('read', '摘要泛读 · 扩大文献视野'),
@@ -8,8 +10,9 @@ STAGE_LABELS = {
     "read_problem_source": ("read", "读懂已有方法与当前问题的关系"),
     "interpret_research": ("concept", "理解研究目标与关键关切"),
     "reconsider_problems": ("analysis", "根据补读修订问题论证"),
-    "review_prior_work": ("analysis", "独立复核 · 已有工作回答到哪一步"),
-    "review_tractability": ("analysis", "独立复核 · 关键线索能否取得"),
+    "score_idea": ("review", "独立评估最终研究主张"),
+    **{stage: ('analysis', ('交叉复核' if stage == 'review_alternatives' else '独立复核')
+               + ' · ' + role.task) for stage, role in REVIEW_ROLES.items()},
     'plan_search': ('search', '第一阶段 · 文献构思 · 找论文'),
     'screen_papers': ('search', '第一阶段 · 文献构思 · 选择论文'),
     'extract': ('read', '第一阶段 · 文献构思 · 阅读论文'),
@@ -182,7 +185,7 @@ def design_axes_markdown(axes):
         for index, axis in enumerate(axes, 1))
 
 
-def activity_summary(stage, result, citations=None):
+def activity_summary(stage, result, citations=None, *, headings=True):
     """Show decisions and findings at every stage, rather than nested schema fields."""
     if stage == 'frame_question':
         return research_brief_markdown(result, citations)
@@ -275,13 +278,17 @@ def activity_summary(stage, result, citations=None):
         for seed in result.get('problem_seeds', []):
             section('值得深入的问题 · ' + seed['question'])
             add('为什么考虑它', seed['entry_reason'])
-    elif stage in {'review_prior_work', 'review_tractability'}:
-        prior = stage == 'review_prior_work'
+    elif stage in REVIEW_ROLES:
+        role = REVIEW_ROLES[stage]
         for index, item in enumerate(result['findings'], 1):
-            section(item.get('question') or f'问题 {index}')
-            add('值得弄清的地方' if prior else '能从哪里入手', item['upside'])
-            add('最强的已有回应' if prior else '最可能卡在哪一步', item['challenge'])
-            add('对选题的影响', item['implication'])
+            if headings:
+                section(item.get('question') or f'问题 {index}')
+            peer = REVIEW_ROLES.get(item.get('responds_to'))
+            if peer:
+                add('重点回应', peer.task)
+            add(role.upside, item['upside'])
+            add(role.challenge, item['challenge'])
+            add(role.implication, item['implication'])
             add('值得补读的疑问', item['reading_question'])
             for ref in item['sources']:
                 source(ref['paper_id'])
@@ -337,6 +344,13 @@ def activity_summary(stage, result, citations=None):
             add('已有回应后仍留下什么', comparison['remaining_obstacle'])
             add('有了答案之后', comparison.get('if_resolved'))
             add('与其他问题相比', comparison['priority_reason'])
+            decision = comparison.get('review_decision')
+            if decision:
+                add('关键争议', decision['issue'])
+                add('取舍理由', decision['judgment'])
+                add('什么会改变判断', decision['revisit_if'])
+                add('取舍依据', [citations.reference(e) for e in decision['evidence_ids']]
+                    if citations else decision['evidence_ids'])
             add('原文依据', item.get('evidence_ids'))
         if result.get('opportunities') and not result.get('problem_comparisons'):
             for opportunity in result['opportunities']:

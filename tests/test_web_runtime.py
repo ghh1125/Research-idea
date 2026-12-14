@@ -355,6 +355,49 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(all(s['state']=='complete' for s in p['steps']))
             self.assertTrue(any(e['tag']=='idea' for e in p['events']))
 
+    def test_score_action_and_slash_command_use_real_worker_without_rerunning_selection(self):
+        from research_idea.controller import Controller
+        from research_idea.demo import DemoBackend
+        p = self.create(title='Which explanation is plausible?')
+        ident, path = p['id'], Path(p['path'])
+        self.assertEqual(self.action(ident, 'score')[0], 400)
+        store = Store(path)
+        try:
+            cfg = dict(load_config(path), auto_search=False)
+            Controller(store, DemoBackend(), cfg).run_questions()
+            original = store.get('research_brief')
+            calls = store.get('calls_used')
+        finally:
+            store.close()
+        # Use the real JSON protocol, project lock, report export and score worker.
+        # Replace only the external model client in the subprocess.
+        self.worker.write_text("""
+from research_idea import chat_worker
+from research_idea.demo import DemoBackend
+chat_worker.make_backend = lambda *args: DemoBackend()
+raise SystemExit(chat_worker.main())
+""", encoding='utf-8')
+        with self.fake_processes():
+            self.assertEqual(self.action(ident, 'score')[0], 202)
+            p = self.wait(ident)
+            self.assertEqual(p['last_job']['state'], 'done', p['events'][-1:])
+            self.assertEqual(p['calls'], calls + 1)
+            self.assertEqual(p['brief']['research_claim'], original['research_claim'])
+            self.assertEqual(len(p['brief']['score']['dimensions']), 4)
+            self.assertIn('Idea 评分', p['report'])
+            for command in ('/score', '/score run'):
+                status, reply = self.action(ident, 'chat', message=command)
+                self.assertEqual(status, 202)
+                self.assertIn('最强异议', reply['messages'][0]['text'])
+            self.assertEqual(self.get(ident)['calls'], calls + 1)
+            self.assertEqual(self.action(ident, 'chat', message='为什么给了这个分数？')[0], 202)
+            reopened = self.wait(ident)
+            self.assertEqual(reopened['last_job']['state'], 'done', reopened['events'][-1:])
+            self.assertTrue(reopened['can_continue'])
+            self.assertIsNone(reopened['brief'])
+            self.assertNotIn('Idea 评分 ·', reopened['report'])
+            self.assertEqual(self.action(ident, 'score')[0], 400)
+
     def test_stop_rejects_duplicate_run_and_preserves_messages_and_time(self):
         ident = self.create()['id']
         with self.fake_processes():

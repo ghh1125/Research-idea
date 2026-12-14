@@ -1,0 +1,134 @@
+"""A separate, advisory read of the exact research claim a person receives."""
+from __future__ import annotations
+
+from copy import deepcopy
+
+from .store import digest, now
+
+
+DIMENSIONS = {
+    'importance': '问题价值',
+    'novelty': '实质新意',
+    'reasoning': '动机与逻辑',
+    'tractability': '可研究性',
+}
+
+
+def _version(store):
+    provenance = store.get('question_brief_provenance') or {}
+    return digest([provenance.get('key'), store.get('research_brief')])
+
+
+def current_score(store):
+    """Never display a score on a different brief or a reopened discussion."""
+    if store.get('status') != 'completed' or not store.get('research_brief'):
+        return None
+    record = store.get('idea_score') or {}
+    if record.get('brief_version') == _version(store):
+        return record.get('result')
+    return None
+
+
+def delivery_for_discussion(store, checkpoint):
+    """The first reply about an existing brief needs the text the reader saw.
+
+    Once the problem is edited, use the current discussion instead. Keep the
+    review separate from user intent, remembered preferences and future grades.
+    """
+    provenance = store.get('question_brief_provenance') or {}
+    brief = store.get('research_brief')
+    revision = checkpoint.get('confirmed_revision')
+    if (not brief or checkpoint.get('kind') != 'problem' or revision is None
+            or revision != checkpoint.get('revision') or revision != provenance.get('confirmed_revision')):
+        return {}
+    delivery = {'title': brief.get('title'), 'research_claim': brief.get('research_claim'),
+                'why_tractable': brief.get('why_tractable')}
+    record = store.get('idea_score') or {}
+    if record.get('brief_version') == _version(store):
+        delivery['advisory_review'] = record['result']
+    return {'previous_delivery': delivery}
+
+
+def assessment_input(brief, context):
+    """Omit the selection pitch, reviews, revision trail and any previous mark."""
+    selected = {k: brief[k] for k in (
+        'title', 'background', 'existing_methods', 'problem', 'motivation', 'research_claim',
+        'why_tractable', 'closest_work_ids', 'evidence_ids') if k in brief}
+    material = {k: context[k] for k in (
+        'topic', 'constraints', 'research_intent', 'papers', 'evidence',
+        'literature_landscape', 'source_understandings') if k in context}
+    return {**material, 'idea': selected}
+
+
+def assess_idea(controller, context=None):
+    """Score a completed argument once, never change the selection or the brief."""
+    from .controller import check_references
+    from .problem_discovery import source_basis
+
+    store = controller.store
+    brief = store.get('research_brief')
+    if not brief or store.get('status') != 'completed':
+        raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
+    existing = current_score(store)
+    if existing:
+        return existing
+    payload = assessment_input(brief, context if context is not None else controller.ideation_context())
+    papers = {p['id']: p for p in payload['papers']}
+    evidence = {e['id']: e for e in payload['evidence']}
+    notes = {n['paper_id']: n['basis']
+             for n in payload.get('literature_landscape', {}).get('paper_notes', [])}
+
+    def check(value):
+        check_references(value, evidence, papers)
+        if any(not value[k]['reason'].strip() for k in DIMENSIONS) or any(
+                not value[k].strip() for k in ('rationale', 'objection', 'improvement')):
+            raise ValueError('Explain the mark, each dimension, the main objection and a specific improvement')
+        for ref in value['comparisons']:
+            source_basis(ref, papers, evidence, notes)
+
+    controller.progress('[analysis] 独立评分 · 回到原问题和论文，审阅这版研究主张')
+    result = deepcopy(controller.task('score_idea', payload, check, publish=False))
+    result['overall'] = int(result['overall'])
+    for key in DIMENSIONS:
+        result[key]['score'] = int(result[key]['score'])
+    for ref in result['comparisons']:
+        ref['basis'] = source_basis(ref, papers, evidence, notes)
+        if ref['basis'] == 'lead':
+            ref['overlap'] = ref['difference'] = ''
+    store.set('idea_score', {'brief_version': _version(store), 'created_at': now(),
+                             'model': controller.config.get('model'), 'result': result})
+    return result
+
+
+def score_after_writing(controller, context):
+    """An optional review must not turn a finished research claim into a failed run."""
+    from .controller import BackendError, BudgetExhausted
+    try:
+        return assess_idea(controller, context)
+    except (BackendError, BudgetExhausted, OSError, ValueError) as exc:
+        category = '预算已用完' if isinstance(exc, BudgetExhausted) else '评分未完成'
+        controller.store.event('idea_score_deferred', {'reason': type(exc).__name__})
+        controller.progress(f'[gap] {category}，研究主张已保留。可用 /score run 单独补评。')
+        return None
+
+
+def score_markdown(result, citations, *, short=False):
+    lines = [f"**Idea 评分 · {result['overall']}/10**", result['rationale']]
+    if not short:
+        for key, label in DIMENSIONS.items():
+            part = result[key]
+            lines.append(f"**{label} · {part['score']}/10**  {part['reason']}")
+        kinds = {'full_text': '正文', 'abstract': '摘要', 'notes': '笔记', 'lead': '检索线索'}
+        for ref in result['comparisons']:
+            lines.append(f"**最接近的工作 · {kinds[ref['basis']]}**  " + citations.paper(ref['paper_id']))
+            if ref['overlap']:
+                lines.append('**已有进展**  ' + ref['overlap'])
+            if ref['difference']:
+                lines.append('**具体差别**  ' + ref['difference'])
+            if ref['evidence_ids']:
+                lines.append('**原文位置**  ' + '、'.join(dict.fromkeys(
+                    citations.location(citations.evidence[eid]) for eid in ref['evidence_ids']
+                    if eid in citations.evidence)))
+        lines.append('**最强异议**  ' + result['objection'])
+    lines.append('**最值得改的一点**  ' + result['improvement'])
+    return citations.text('\n\n'.join(lines), compact=True)

@@ -1,4 +1,4 @@
-# Architecture and current scope · v1.1.0
+# Architecture and current scope · v1.5.0
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](architecture.zh-CN.md)
 
@@ -13,7 +13,8 @@ The Python CLI coordinates search, reading, problem analysis, and discussion. SQ
 | `problem_discovery.py` | Direction exploration, independent analysis, and comparison handoffs |
 | `problem_dialogue.py` | Direction/problem discussion, incremental revision, atomic conversation and research-version commits |
 | `problem_revision.py` | Track which arguments depend on a correction and refresh current reasons, notes and report data |
-| `problem_reviews.py` | Prepare comparable questions and attach optional reviewer findings to the right reading requests |
+| `problem_reviews.py` | Align three independent opinions and a cross-examination with each question and its sources |
+| `idea_score.py` | Assess the delivered idea in a separate context and bind the result to this version |
 | `discussion_sources.py` | Bounded search and follow-up reading for specific questions, saved selections, and recovery |
 | `focused_reading.py` | Passage selection prioritizing the current question and explicit identifiers; contiguous text and locations |
 | `research_context.py` | Source views, compact run records, and reversible deduplication of model inputs |
@@ -78,9 +79,9 @@ History retrieval uses three kinds of clues: this turn's query, the current prob
 - Checkpoints store `kind/state/revision/original/current/revisions/source_key/confirmed_revision`.
 - `question_cycle` stores the step and interaction mode; `question_brief_provenance` records the version, confirmation source, and cache identifier used to frame the final text.
 - User changes to sources or research scope invalidate and reopen discussion. Sources added by the controller's own follow-up remain within the same stage. Changing model or effort preserves selections but affects subsequent task caching.
-- New reports use `schema_version: 19`. They include the current proposition, problem analyses, search records, conversation and memory. The optional pre-reading cards and reviews are separate from the current analysis. Older reports can still be displayed without these fields.
+- New reports use `schema_version: 20`. They include the current research claim, analyses, search records, conversation and memory. `idea_score` holds the current assessment or null. Original review cards and opinions stay separate from the current argument. Older reports can still be displayed.
 
-Citation validation checks IDs, source locations, paper ownership, and actual quotations. Paper cards distinguish author claims, results, and analysis. Models may boldly infer new difficulties, but must not present those inferences as results already proved by a paper. No additional scientific scoring or publication-guarantee gate is imposed.
+Citation validation checks IDs, source locations, paper ownership, and actual quotations. Paper cards distinguish author claims, results, and analysis. Models may boldly infer new difficulties, but must not present those inferences as results already proved by a paper. An optional assessment is advisory and cannot veto a question.
 
 ## Budgets and recovery
 
@@ -114,7 +115,9 @@ The optional follow-up question is stored in `checkpoint.discussion_focus`, attr
 
 `contrast.entry` records a signal, its source and timing, why it distinguishes explanations, the most fragile assumption and source references. Selection reuses that entry. Synthesis and reframing derive a new one for the combined question. `frame_question.why_tractable` summarizes the current starting point in the brief.
 
-With `multi_agent=true`, `review_prior_work` and `review_tractability` run sequentially through the configured backend. Both see the same input assembled before targeted reading. Each call has its own cache key and shares the project budget. `problem_review_cards` records that projection. `problem_reviews` records the opinions, indexed by stage and linked to the original question IDs. Only the relevant findings go to a question's reading plan. The complete set goes to reconsideration and comparison, alongside the ID changes after reading. Later discussion and writing use the current argument. The original opinions remain available as history.
+With `multi_agent=true`, `review_prior_work`, `review_tractability` and `review_significance` read the same `problem_review_cards` separately. Each task is cached. `review_alternatives` reads a compact handoff by problem ID and identifies the opinion it addresses. All use the project model and shared call and time budgets. `problem_reviews` retains the original findings. Each reading plan gets just the findings for that case. After a split or merge, `review_routes` links source and current IDs. Unrelated cases inherit no opinions.
+
+`map` attaches `review_decision` to each reviewed comparison. The judgment and the conditions for revisiting it follow the selected arguments into `frame_question`. Discussion revisions invalidate outdated comparisons. Once the brief is saved, `score_idea` reviews a projection that excludes the choice rationale, earlier reviewers and past scores. A digest of the brief and its provenance keeps a saved mark tied to the matching version. A manual assessment can run separately, without rerunning selection or rewriting the text.
 
 `deepen_problem` returns a `contrast` per candidate. The controller checks that cited evidence belongs to the named paper and records the basis of each response in `problem_contrasts`. Title-only leads keep their identifiers but lose any suggested claim about coverage. The `map` task compares the consequences of answering each question in `if_resolved`. A synthesis or reframe retains its source cases separately in `argument_handoff.member_arguments`.
 

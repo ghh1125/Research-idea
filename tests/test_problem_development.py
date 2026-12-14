@@ -191,10 +191,17 @@ class DevelopmentTests(unittest.TestCase):
         with patch('research_idea.discussion_sources.investigate_problem', side_effect=read):
             self.controller(**enabled).run_questions(interactive=True, continue_problem=True)
         self.assertEqual(self.store.get('status'), 'awaiting_problem_discussion')
-        roles = ['review_prior_work', 'review_tractability']
+        roles = ['review_prior_work', 'review_tractability', 'review_significance', 'review_alternatives']
         reviews = [t for t in self.backend.calls if t.stage in roles]
         self.assertEqual([t.stage for t in reviews], roles)
         self.assertEqual(data(reviews[0]), data(reviews[1]))
+        self.assertEqual(data(reviews[0]), data(reviews[2]))
+        cross = data(reviews[3])
+        self.assertEqual(set(cross) - set(data(reviews[0])), {'peer_findings'})
+        for thread in cross['peer_findings']:
+            self.assertEqual(set(thread['opinions']), set(roles[:3]))
+            self.assertNotIn('reading_question', str(thread))
+        self.assertNotIn('peer_findings', data(reviews[0]))
         for task in reviews:
             self.assertIn('LOADED REFERENCE: reviews.md', task.prompt)
             self.assertNotIn('HANDOFF-', task.prompt)
@@ -209,13 +216,23 @@ class DevelopmentTests(unittest.TestCase):
                 self.assertEqual(finding['reading_question'], role + ' for ' + pid)
         for stage in ['reconsider_problems', 'map']:
             received = data(next(t for t in self.backend.calls if t.stage == stage))
-            self.assertEqual(received['independent_reviews'], self.store.get('problem_reviews'))
+            for role in roles:
+                incoming = received['independent_reviews'][role]
+                self.assertEqual(incoming['cross_case_insight'], 'HANDOFF-' + role)
+                self.assertEqual(incoming['findings'], [
+                    {k: v for k, v in f.items() if k not in {'question', 'reading_question'}}
+                    for f in self.store.get('problem_reviews')[role]['findings']])
+            self.assertEqual(received['review_routes'],
+                             [{'current_id': pid, 'previous_ids': [pid]} for pid in self.ids])
         self.assertEqual(received['reading_changes'][0]['current_ids'], [self.ids[1]])
         self.assertNotIn('independent_reviews', self.store.get('problem_model'))
         self.controller(**enabled).run_questions(interactive=True, continue_problem=True)
         self.assertEqual(self.store.get('status'), 'completed')
-        self.assertEqual(self.backend.calls[-1].stage, 'frame_question')
-        self.assertNotIn('HANDOFF-', self.backend.calls[-1].prompt)
+        self.assertEqual([t.stage for t in self.backend.calls[-2:]], ['frame_question', 'score_idea'])
+        for task in self.backend.calls[-2:]:
+            self.assertNotIn('HANDOFF-', task.prompt)
+        self.assertIn('review_decision', data(self.backend.calls[-2])['argument_handoff'][0]['comparison'])
+        self.assertNotIn('review_decision', self.backend.calls[-1].prompt)
         md, js = export_report(self.store, self.store.project)
         self.assertEqual(json.loads(js.read_text(encoding='utf-8'))['problem_reviews'], self.store.get('problem_reviews'))
         report = md.read_text(encoding='utf-8')
@@ -292,7 +309,7 @@ class DevelopmentTests(unittest.TestCase):
         cards = comparison_cards(reversed(cases), contrasts)
         self.assertEqual(cards, self.store.get('problem_review_cards'))
         for task in self.backend.calls:
-            if task.stage in {'review_prior_work', 'review_tractability'}:
+            if task.stage.startswith('review_'):
                 self.assertNotIn('AUTHOR RECOMMENDATION', task.prompt)
                 self.assertEqual(data(task)['comparison_cards'], cards)
                 self.assertEqual(data(task)['constraints'], self.config['constraints'])
@@ -315,8 +332,151 @@ class DevelopmentTests(unittest.TestCase):
         self.assertEqual(stages.count('review_prior_work'), 1)
         self.assertEqual(stages.count('review_tractability'), 1)
         self.assertEqual(stages[-1], 'map')
-        self.assertEqual(self.store.get('calls_used'), cap + 2)
-        self.assertEqual(len(data(self.backend.calls[-1])['independent_reviews']), 2)
+        self.assertEqual(stages.count('review_significance'), 1)
+        self.assertEqual(stages.count('review_alternatives'), 1)
+        self.assertEqual(self.store.get('calls_used'), cap + 4)
+        self.assertEqual(len(data(self.backend.calls[-1])['independent_reviews']), 4)
+
+    def test_cross_review_follows_identity_and_explicit_split_merge_links(self):
+        from research_idea.problem_reviews import INDEPENDENT_STAGES, peer_findings, review_handoff
+        ids = ('a', 'b', 'c')
+        reviews = {role: {'cross_case_insight': 'includes retired c',
+                          'findings': [dict(opportunity_id=k, challenge=role + k) for k in order]}
+                   for role, order in zip(INDEPENDENT_STAGES, (ids, ids[::-1], ('b', 'c', 'a')))}
+        for thread in peer_findings([dict(id=k) for k in ids], reviews):
+            for role, note in thread['opinions'].items():
+                self.assertEqual(note['challenge'], role + thread['opportunity_id'])
+        routed = review_handoff(reviews, [dict(id=i) for i in ('x', 'y', 'c')], [
+            dict(previous_ids=['a'], current_ids=['x', 'y']),
+            dict(previous_ids=['b'], current_ids=['y']),
+            dict(previous_ids=['c'], current_ids=[]),
+            dict(previous_ids=[], current_ids=['c'])])
+        self.assertEqual([r['previous_ids'] for r in routed['review_routes']], [['a'], ['a', 'b'], []])
+        for block in routed['independent_reviews'].values():
+            self.assertEqual(block['cross_case_insight'], '')
+            self.assertCountEqual([f['opportunity_id'] for f in block['findings']], ['a', 'b'])
+
+    def test_blind_assessment_is_advisory_cached_and_visible_in_every_view(self):
+        from research_idea.web_runtime import reading_views
+        from research_idea.citations import Citations
+        from research_idea.idea_score import current_score, assess_idea, DIMENSIONS
+        from research_idea.report import export_report
+        def low_mark(task, output):
+            if task.stage == 'score_idea':
+                output.update(overall='2', objection='Can it be distinguished?', improvement='Separate the signals.')
+        self.backend.hook = low_mark
+        c = self.controller(multi_agent=True, builtin_skills=True)
+        c.run_questions(continue_problem=True)
+        before = self.store.get('problem_model')
+        self.assertIsNone(current_score(self.store))
+        c.run_questions(continue_problem=True)
+        self.assertEqual(before, self.store.get('problem_model'))
+        self.assertEqual(self.store.get('status'), 'completed')
+        task = self.backend.calls[-1]
+        self.assertEqual(task.stage, 'score_idea')
+        self.assertIn('LOADED REFERENCE: scoring.md', task.prompt)
+        self.assertIn('有方向的猜想', self.backend.calls[-2].prompt)
+        payload = data(task)
+        self.assertEqual(payload['idea']['research_claim'], self.store.get('research_brief')['research_claim'])
+        self.assertNotIn('why_priority', payload['idea'])
+        self.assertFalse(set(payload) & {'problem_model', 'problem_reviews', 'independent_reviews',
+                                         'idea_score', 'discussion_handoff', 'argument_handoff'})
+        used = self.store.get('calls_used')
+        score = assess_idea(c)
+        self.assertEqual(score['overall'], 2)
+        self.assertTrue(all(isinstance(score[k]['score'], int) for k in DIMENSIONS))
+        c.run_questions()
+        self.assertEqual(self.store.get('calls_used'), used)
+        self.assertEqual(assess_idea(c), score)
+        views = reading_views(self.store, self.store.get('problem_checkpoint'), Citations.from_store(self.store), True)
+        self.assertEqual(len(views['review_notes']), 4)
+        self.assertEqual(len(views['brief']['score']['dimensions']), 4)
+        self.assertEqual(views['brief']['score']['overall'], 2)
+        self.assertTrue(views['discussion']['questions'][0]['decision']['judgment'])
+        md, js = export_report(self.store, self.store.project)
+        self.assertIn('Idea 评分 · 2/10', md.read_text(encoding='utf8'))
+        self.assertEqual(json.loads(js.read_text(encoding='utf8'))['idea_score'], score)
+
+    def test_optional_assessment_exhaustion_then_manual_scoring_and_revision(self):
+        from research_idea.idea_score import assess_idea, current_score, delivery_for_discussion
+        c = self.controller(multi_agent=True)
+        c.run_questions(continue_problem=True)
+        cap = self.store.get('calls_used') + 1
+        self.controller(multi_agent=True, max_calls=cap).run_questions(continue_problem=True)
+        self.assertEqual(self.store.get('status'), 'completed')
+        written = self.store.get('research_brief')
+        self.assertTrue(written['research_claim'])
+        self.assertIsNone(current_score(self.store))
+        score = assess_idea(self.controller())
+        self.assertEqual(self.store.get('calls_used'), cap+1)
+        self.assertEqual(written, self.store.get('research_brief'))
+        checkpoint = self.store.get('problem_checkpoint')
+        self.store.set('status', 'awaiting_problem_discussion')
+        self.assertIsNone(current_score(self.store))
+        prior = delivery_for_discussion(self.store, checkpoint)['previous_delivery']
+        self.assertEqual(prior['advisory_review'], score)
+        self.assertEqual(prior['research_claim'], written['research_claim'])
+        checkpoint['revision'] += 1
+        self.assertEqual(delivery_for_discussion(self.store, checkpoint), {})
+        self.store.set_many({'research_brief': {**written, 'title': 'Changed'}, 'status': 'completed'})
+        self.assertIsNone(current_score(self.store))
+
+    def test_invalid_assessment_gets_one_repair_without_losing_completed_brief(self):
+        from research_idea.idea_score import current_score
+        def malformed(task, output):
+            if task.stage == 'score_idea':
+                output['novelty']['score'] = '11'
+        self.backend.hook = malformed
+        c = self.controller(multi_agent=True)
+        c.run_questions(continue_problem=True)
+        c.run_questions(continue_problem=True)
+        self.assertEqual([t.stage for t in self.backend.calls[-3:]], ['frame_question', 'score_idea', 'score_idea'])
+        self.assertEqual(self.store.get('status'), 'completed')
+        self.assertTrue(self.store.get('research_brief')['research_claim'])
+        self.assertIsNone(current_score(self.store))
+
+    def test_score_comparisons_require_matching_paper_and_do_not_assert_title_overlap(self):
+        from research_idea.idea_score import assess_idea
+        from research_idea.controller import OutputValidationError
+        c = self.controller()
+        c.run_questions(continue_problem=True)
+        c.run_questions(continue_problem=True)
+        self.assertNotIn('score_idea', [t.stage for t in self.backend.calls])
+        context = {'papers': [{'id': 'a', 'title': 'Same words'}, {'id': 'b', 'title': 'Other paper'}],
+                   'evidence': [dict(id='e', paper_id='b', source_kind='full_text')]}
+        def compare(task, output):
+            output['comparisons'] = [dict(paper_id='a', overlap='Already solved', difference='Nothing',
+                                          evidence_ids=ids)]
+        ids = ['e']
+        self.backend.hook = compare
+        with self.assertRaisesRegex(OutputValidationError, 'from that paper'):
+            assess_idea(c, context)
+        ids = []
+        ref = assess_idea(c, context)['comparisons'][0]
+        self.assertEqual((ref['basis'], ref['overlap'], ref['difference']), ('lead', '', ''))
+
+    def test_followup_receives_current_objection_only_when_reopening_the_brief(self):
+        from research_idea.conversation import append_message
+        from research_idea.problem_dialogue import discuss, WAITING
+        from research_idea.idea_score import current_score
+        c = self.controller(multi_agent=True)
+        c.run_questions(continue_problem=True)
+        c.run_questions(continue_problem=True)
+        score = current_score(self.store)
+        checkpoint = self.store.get('problem_checkpoint')
+        checkpoint['state'] = 'discussing'
+        self.store.set_many({'problem_checkpoint': checkpoint, 'status': WAITING})
+        discuss(c, append_message(self.store, 'user', '这条异议的根据是什么？'))
+        first = data(self.backend.calls[-1])
+        self.assertEqual(first['previous_delivery']['advisory_review'], score)
+        self.assertNotIn('previous_delivery', first.get('research_intent', {}))
+        discuss(c, append_message(self.store, 'user', '保留问题，先不采纳这条建议。'))
+        self.assertNotIn('previous_delivery', data(self.backend.calls[-1]))
+        self.assertIsNone(current_score(self.store))
+        c.run_questions(continue_problem=True)
+        self.assertIsNotNone(current_score(self.store))
+        self.assertNotIn('advisory_review', self.backend.calls[-1].prompt)
+        self.assertEqual(sum(t.stage.startswith('review_') for t in self.backend.calls), 4)
 
     def test_disabling_review_does_not_reuse_advice_or_erase_the_direction(self):
         self.controller(multi_agent=True).discover_problems(pool=self.pool)

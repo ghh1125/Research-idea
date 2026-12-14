@@ -6,7 +6,9 @@
 
 | 来源 | 在 Research-idea 中借鉴的部分 |
 | --- | --- |
-| [ARIS 选题](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md)与[查新](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/novelty-check/SKILL.md) | 给整组候选同等机会，比较研究价值、最强异议和可能的失败原因。已有方法也能揭示新发现。这里可选用当前模型分别复核两次，由主研究者取舍。 |
+| [DeepSeek Super Agent 的任务关系](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/001-domain.md)和[角色提示](https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/004-prompts.md) | 将简短意见送到真正需要它的角色，保留与原任务的对应关系。这里把异议与问题、可用来源和被回应的意见关联起来，新加入的无关问题不继承旧意见。 |
+| [ARIS 选题发现](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-discovery/SKILL.md) | 分数配上最强异议和一项具体改进。这里将评阅与推荐理由分开，用问题价值、实质新意、动机与逻辑、可研究性四个角度评阅最终主张。 |
+| [ARIS 选题](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md)与[查新](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/novelty-check/SKILL.md) | 给整组候选同等机会，比较研究价值、最强异议和可能的失败原因。已有方法也能揭示新发现。由主研究者根据材料权衡异议。 |
 | [Supervisor-Skills 选题评估](https://github.com/HKUSTDial/Supervisor-Skills/blob/main/skills/idea-evaluator/SKILL.md)与[隐含假设追问](https://github.com/HKUSTDial/Supervisor-Skills/blob/main/skills/idea-evaluator/references/paradigm-shift-probe.md) | 找出现有方法共同依赖的前提，查清最接近的回应适用到哪里，什么情况下仍有重要困难。 |
 | [IdeaScientist 研究视角](https://github.com/jiarui-liu/IdeaScientist#readme)与[字段定义](https://github.com/jiarui-liu/IdeaScientist/blob/main/ideascientist/vault/fields.py) | 区分直接回答同一问题和在别处遇到相似困难。检索、选文和阅读时保留原来的用途和来源。 |
 | [IdeaSense 开题卡](https://github.com/liwenyu2002/IdeaSense/blob/main/README_ZH.md)与[放榜后评估脚本](https://github.com/liwenyu2002/IdeaSense/blob/main/iclr2027_prospective/evaluate_after_decision.py) | 用统一材料比较候选。我们保留前人的实证，省去初始推荐语。这里不运行 IdeaSense，不预测录用率，也不把原项目的评估成绩套到选题上。 |

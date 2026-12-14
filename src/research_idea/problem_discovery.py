@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from .store import digest
-from .problem_reviews import REVIEW_STAGES, review_pool, reviewed_analysis
+from .problem_reviews import REVIEW_STAGES, review_handoff, review_pool, reviewed_analysis
 
 
 def source_basis(response, papers, evidence, notes):
@@ -102,7 +102,7 @@ def reconsider_after_reading(controller, pool, context, work, analyses, reviews=
     controller.progress('[analysis] 把新读到的材料带回构思：保留、重述或更换问题方向。')
     from .source_understanding import reading_result_view
     result = controller.task('reconsider_problems', {**context, 'previous_pool': pool,
-        **({'independent_reviews': reviews} if reviews else {}),
+        **review_handoff(reviews, [a['opportunity'] for a in analyses]),
         'problem_analyses': analyses,
         'reading_results': [reading_result_view(item) for item in work]}, check)
     updated = {item['opportunity']['id']: item for item in result['case_updates']}
@@ -276,9 +276,9 @@ def develop_problem_pool(controller, context, check_refs, pool=None):
                 controller.store.set('problem_development', work)
         analyses.append(result)
         _publish_analyses(controller, pool, analyses, context)
+    reviews = review_pool(controller, pool, context, analyses) if controller.config.get('multi_agent') else {}
     if work is not None:
         from .discussion_sources import investigate_problem
-        reviews = review_pool(controller, pool, context, analyses) if controller.config.get('multi_agent') else {}
         for seed, analysis in zip(pool['problem_seeds'], analyses):
             if seed['id'] not in work['readings']:
                 work['readings'][seed['id']] = investigate_problem(
