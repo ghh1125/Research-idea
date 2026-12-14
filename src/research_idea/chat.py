@@ -14,7 +14,7 @@ import sqlite3
 import sys
 import time
 
-from .config import load_config, write_config, REASONING_EFFORTS
+from .config import load_config, write_config, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
 from .interactive import read_topic_file
 from .locking import project_lock
 from .store import Store
@@ -165,7 +165,7 @@ def initialize(args):
                 args.reasoning_effort = 'medium'
         if args.literature_preset is None and args.search_source is None and args.venues is None:
             args.literature_preset = 'ai-recent'
-        for key, value in {'max_papers': 6, 'max_candidates': 1, 'max_rounds': 2, 'timeout_s': 1200}.items():
+        for key, value in {'max_papers': 6, 'max_candidates': 1, 'max_rounds': 2, 'timeout_s': RESEARCH_TIMEOUT_S}.items():
             if getattr(args, key) is None:
                 setattr(args, key, value)
     with project_lock(project):

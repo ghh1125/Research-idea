@@ -1,4 +1,4 @@
-# 研究问题与动机工作流 · v1.0.0
+# 研究问题与动机工作流 · v1.1.0
 
 [![English](https://img.shields.io/badge/Language-English-blue)](workflow.md) | **简体中文**
 

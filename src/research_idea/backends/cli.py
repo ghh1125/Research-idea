@@ -29,7 +29,10 @@ def _codex_inference_options() -> list[str]:
         "features.shell_tool=false", "features.shell_snapshot=false",
         "features.apps=false", "features.multi_agent=false", "features.hooks=false",
         "features.memories=false", "features.plugins=false", 'web_search="disabled"',
-        "tools.view_image=false", "project_doc_max_bytes=0",
+        # Codex validates configuration names even for the MCP inventory.
+        # These are feature flags, not members of the tools table.
+        "features.view_image=false", "features.image_generation=false",
+        "project_doc_max_bytes=0",
     ]
     return [arg for setting in settings for arg in ("--config", setting)]
 

@@ -129,6 +129,12 @@ def run_cli(argv: list[str], prompt: str, cwd: Path, timeout_s: float) -> str:
                 stream.seek(0, 2)
                 stream.seek(max(0, stream.tell() - 65536))
                 parts.append(stream.read(65536).decode('utf-8', errors='replace'))
+            # An unsupported local override fails before inference. Retrying the
+            # same inventory call cannot fix it. Never expose the config text.
+            if argv[-3:] == ['mcp', 'list', '--json'] and 'unknown configuration field' in parts[0].lower():
+                raise BackendError(
+                    "Codex CLI 不识别启动配置项，尚未发送研究材料。请检查 CLI 版本及配置与 Research-idea 是否兼容。"
+                )
             raise ProviderError(classify_provider_error('\n'.join(parts)),
                                 diagnostic=f'CLI exited with code {process.returncode}.')
         stdout.seek(0)

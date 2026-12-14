@@ -1,4 +1,4 @@
-# 架构与当前范围 · v1.0.0
+# 架构与当前范围 · v1.1.0
 
 [![English](https://img.shields.io/badge/Language-English-blue)](architecture.md) | **简体中文**
 

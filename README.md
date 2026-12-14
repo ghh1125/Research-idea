@@ -1,4 +1,4 @@
-# Research-idea · v1.0.0
+# Research-idea · v1.1.0
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](README.zh-CN.md)
 
@@ -170,7 +170,7 @@ research-idea doctor
 
 This is an editable installation from the local repository, so keep the repository directory. An existing working virtual environment or local launch command can still be used without reinstalling. For a development virtual environment, see [advanced usage](docs/advanced-usage.md#virtual-environment-installation).
 
-### Upgrade to v1.0.0
+### Upgrade to v1.1.0
 
 Close the running Research-idea window, then run these commands **inside your existing repository directory**.
 
@@ -190,7 +190,7 @@ py -3 -m pipx reinstall research-idea
 research-idea --version
 ```
 
-The version should show `1.0.0`. If you installed into a virtual environment, activate it and replace the pipx command with `python -m pip install -e .`. Launch `research-idea` again and use `/open PROJECT_DIR` to continue an existing discussion; your project stores its conversation, notes, and progress.
+The version should show `1.1.0`. If you installed into a virtual environment, activate it and replace the pipx command with `python -m pip install -e .`. Launch `research-idea` again and use `/open PROJECT_DIR` to continue an existing discussion; your project stores its conversation, notes, and progress.
 
 ### Launch the CLI: run real research in your terminal
 

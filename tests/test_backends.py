@@ -61,6 +61,9 @@ class BackendTests(unittest.TestCase):
         def execute(argv, prompt, cwd, timeout):
             self.assertEqual(argv[0], "codex")
             self.assertNotIn("--profile", argv)
+            self.assertIn("features.view_image=false", argv)
+            self.assertIn("features.image_generation=false", argv)
+            self.assertNotIn("tools.view_image=false", argv)
             if "mcp" in argv:
                 return "[]"
             self.assertIn("features.shell_tool=false", argv)
@@ -244,6 +247,14 @@ class BackendTests(unittest.TestCase):
     def test_cli_timeout_reaps_process(self):
         with self.assertRaisesRegex(BackendError, "timeout"):
             run_cli([sys.executable, "-c", "import time; time.sleep(30)"], "", self.root, 0.05)
+
+    def test_incompatible_codex_inventory_is_local_and_not_retried(self):
+        from research_idea.backend_errors import ProviderError
+        diagnostic = "import sys;sys.stderr.write('Error: unknown configuration field SECRET_TOKEN');sys.exit(1)"
+        with self.assertRaisesRegex(BackendError, 'Codex CLI 不识别启动配置项') as error:
+            run_cli([sys.executable, '-c', diagnostic, 'mcp', 'list', '--json'], '', self.root, 3)
+        self.assertNotIsInstance(error.exception, ProviderError)
+        self.assertNotIn('SECRET_TOKEN', str(error.exception))
 
     def test_cli_does_not_echo_sensitive_stderr(self):
         with self.assertRaises(BackendError) as caught:

@@ -11,7 +11,7 @@ import sys
 import time
 
 from . import __version__
-from .config import load_config, write_config, DEFAULTS, REASONING_EFFORTS
+from .config import load_config, write_config, DEFAULTS, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
 from .controller import Controller, BudgetExhausted
 from .backend_types import BackendError
 from .demo import DemoBackend, DEMO_PAPERS, DEMO_TOPIC
@@ -200,6 +200,12 @@ def execution_config(args, project):
             cfg[key] = (_binary_setting(value) if key == "codex_bin" else
                         "" if key == "reasoning_effort" and value == "inherit" else value)
             changed = True
+    # A full literature comparison can exceed the short transport default.
+    # Give a new Codex batch project the same allowance as chat and Web.
+    if (cfg["backend"] == "codex" and getattr(args, "timeout_s", None) is None
+            and not (project / "research.toml").exists()):
+        cfg["timeout_s"] = RESEARCH_TIMEOUT_S
+        changed = True
     launcher_binary = os.environ.get("RESEARCH_IDEA_CODEX_BIN")
     if (launcher_binary and cfg["backend"] == "codex" and cfg["codex_bin"] == "codex"
             and getattr(args, "codex_bin", None) is None):

@@ -15,6 +15,20 @@ Use the same topic, source material and constraints in both runs. In one project
 
 Record the initial preference and the reason for it before reading `report.json`. Check each decisive factual claim against its source. Repeat on different topics, including a specific user question. The same model can repeat a bias in both reviews. Stronger writing alone does not establish better selection.
 
+### Compare finished briefs offline
+
+From the repository root, pass two or more project directories or `report.json` files with the same topic. Choose a new output directory.
+
+```bash
+python tools/compare_briefs.py ./research-projects/first ./research-projects/second --out ./research-projects/comparison
+```
+
+1. Read `questions.txt`. The script shuffles the briefs and shows the fields common to both versions. Write down which question you would pursue and why. A tie is fine.
+2. Open `checks.txt` for the feasibility rationale where available, paper links and source locations. Check whether the closest result already explains the proposed observation. The script flags differing paper or quotation sets. Matching sets alone say nothing about differences in prompts, constraints or discussion.
+3. Record any change of mind, then open `key.json`. Each letter maps to a one-based position in the command. Compare the original reports to trace a decision back to the discussion.
+
+The script runs locally without model calls. It omits paths, version labels and chat history, but the topic and prose may still contain identifying details.
+
 ## Run a short conversation
 
 From the repository root of an installed checkout, explicitly enable local Codex model calls:

@@ -4,7 +4,7 @@
 
 [Back to README](../README.md). Start with installation, startup, and CLI usage there. This page covers literature sources, skills, backend protocols, budgets, and reports in more detail.
 
-> For the current v1.0.0 research flow, see [Workflow](workflow.md). This page also preserves early implementation details: references to a second technical-design stage, the two-thirds initial reading allocation, and report schema 14 describe historical compatibility. The current workflow uses broad reading and two discussions, ends with problems and motivation, and uses report schema 18. It no longer reserves initial reading capacity for technical design.
+> For the current v1.1.0 research flow, see [Workflow](workflow.md). This page also preserves early implementation details: references to a second technical-design stage, the two-thirds initial reading allocation, and report schema 14 describe historical compatibility. The current workflow uses broad reading and two discussions, ends with problems and motivation, and uses report schema 19. It no longer reserves initial reading capacity for technical design.
 
 ## Virtual environment installation
 
@@ -134,7 +134,7 @@ JSON accepts one paper object, an array, or `{"papers": [...]}`. For example:
 
 ## Selection and question-focused reading
 
-The original selection flow retrieved up to 20 metadata records per query. Up to six first-stage queries recorded provenance by route, then deduplicated and interleaved results into at most 40 candidates. One model call selected relevant, complementary papers. Within routes, term relevance and publication date informed ranking; semantic selection focused on the user's problem, motivation, and mechanism, preferring newer work when relevance was equal. Sharing a word such as “agent” or “adaptation” was not enough to fill a route. Each selected paper received a reading reason and a question for its full text. `reading_question` and route information continued into reading and analysis-card tasks. Title-only records could be selected for checking; missing methodological details still required full text. Selection counted toward the call budget, could be cached, and did not judge novelty. In v1.0.0, all initial candidate abstracts participate in broad reading and synthesis before full-text selection; see [Workflow](workflow.md).
+The original selection flow retrieved up to 20 metadata records per query. Up to six first-stage queries recorded provenance by route, then deduplicated and interleaved results into at most 40 candidates. One model call selected relevant, complementary papers. Within routes, term relevance and publication date informed ranking; semantic selection focused on the user's problem, motivation, and mechanism, preferring newer work when relevance was equal. Sharing a word such as “agent” or “adaptation” was not enough to fill a route. Each selected paper received a reading reason and a question for its full text. `reading_question` and route information continued into reading and analysis-card tasks. Title-only records could be selected for checking; missing methodological details still required full text. Selection counted toward the call budget, could be cached, and did not judge novelty. In v1.1.0, all initial candidate abstracts participate in broad reading and synthesis before full-text selection; see [Workflow](workflow.md).
 
 Only selected top-k papers receive full-text retrieval. The historical default was 6 papers overall: up to 4 initially for the problem, motivation, and basic idea, with the rest reserved for technical design. The initial quota rounded two-thirds of `max_papers` upward. Papers were not added simply to fill slots, and known older neighbors were not deleted because of rolling dates. Reading retained per-paper chunk and follow-up limits. Without new text, the original analysis card was kept and the handling of the follow-up request recorded, rather than regenerating the card. The current problem-focused flow no longer uses the two-thirds reservation.
 
@@ -288,7 +288,7 @@ strategy_months = 12
 novelty_months = 6
 max_calls = 200
 max_seconds = 18000
-timeout_s = 180
+timeout_s = 1200
 source_chars = 24000
 deep_reading = true
 max_paper_read_chunks = 3
@@ -300,6 +300,7 @@ constraints = "One 24 GB GPU; two weeks; small-scale fine-tuning allowed; no gro
 - New projects default to 200 calls and 300 minutes of cumulative runtime. Existing explicit limits are preserved. Limits are ceilings, not targets. `max_followup_reads = 0` disables extra reading; `deep_reading = false` uses brief evidence extraction.
 - `max_calls` persistently counts backend `generate` calls, including structured-output repairs. API requests use at most three HTTP attempts and record known attempts; request counts internal to CLI backends are unknown.
 - `max_seconds` counts cumulative controller runtime, checked and saved at task boundaries. Force-killing a process may lose time since the last checkpoint. It is not an operating-system-wide billing limit.
+- New Codex projects created with `start` or `init` allow 1,200 seconds per call, as in chat. Other batch backends default to 180 seconds. An explicit `--timeout-s` or a saved timeout takes precedence. Each call is also limited by the time left in the project.
 - Each backend call has a local timeout. API requests run in a terminable subprocess. Disconnecting cannot guarantee immediate termination of remote inference or billing.
 - Successful tasks are cached by inputs, prompts, and backend settings. Existing candidate batches are retained; internal supplementary literature does not regenerate the entire batch.
 - Explicit corpus changes through `add/search`, or `run --replan`, establish a new candidate batch; old batches remain in event history.

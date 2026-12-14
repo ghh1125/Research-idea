@@ -2,8 +2,11 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](CHANGELOG.zh-CN.md)
 
-## v1.0.0 question selection and discussion · 2026-12-14
+## v1.1.0 question selection and discussion · 2026-12-14
 
+- Compare completed briefs in random order [offline](docs/discussion-evaluation.md#compare-finished-briefs-offline), then inspect the sources before revealing the order.
+- Restore Codex startup on CLIs that validate image feature names. Report incompatible local settings before sending any research text.
+- Allow 20 minutes per call for new Codex batch projects, matching chat. Existing budgets and explicit timeouts still apply.
 - Compare plausible explanations, the scope of the closest work, and what an answer would change for the other questions.
 - Explain which evidence could settle the question, how to get it and why it would help.
 - Enable optional independent reviews with `/agents on`, `--multi-agent` or Web settings. Reviewers share comparable cards and sources. Their findings guide reading and selection within the existing project budget.

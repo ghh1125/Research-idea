@@ -1,4 +1,4 @@
-# Research-idea · v1.0.0
+# Research-idea · v1.1.0
 
 [![English](https://img.shields.io/badge/Language-English-blue)](README.md) | **简体中文**
 
@@ -169,7 +169,7 @@ research-idea doctor
 
 安装使用本地仓库的可编辑模式，请保留仓库目录。已有可用的虚拟环境或本地启动命令可以继续使用，无需重复安装。开发用的虚拟环境安装方式见 [进阶使用](docs/advanced-usage.zh-CN.md#虚拟环境安装)。
 
-### 升级到 v1.0.0
+### 升级到 v1.1.0
 
 先退出正在运行的 Research-idea 窗口，再**进入原来的仓库目录**执行。
 
@@ -189,7 +189,7 @@ py -3 -m pipx reinstall research-idea
 research-idea --version
 ```
 
-版本应显示 `1.0.0`。如果使用虚拟环境安装，激活环境后，将 pipx 那一行替换为 `python -m pip install -e .`。重新输入 `research-idea` 启动，用 `/open 项目目录` 继续原来的讨论；对话、研究要点和进度保存在项目里。
+版本应显示 `1.1.0`。如果使用虚拟环境安装，激活环境后，将 pipx 那一行替换为 `python -m pip install -e .`。重新输入 `research-idea` 启动，用 `/open 项目目录` 继续原来的讨论；对话、研究要点和进度保存在项目里。
 
 ### 启动 CLI：终端中进行真实研究
 

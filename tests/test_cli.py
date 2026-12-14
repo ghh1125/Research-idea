@@ -111,6 +111,17 @@ class CLIIntegrationTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Unknown configuration", result.stderr)
 
+    def test_batch_codex_allows_long_comparisons_but_keeps_saved_timeouts(self):
+        for suffix, backend, expected in [('codex', 'codex', 1200), ('api', 'api', 180)]:
+            project = self.project / suffix
+            args = ('start', 'Topic', '--project', project, '--backend', backend, '--setup-only')
+            result = self.call(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(load_config(project)['timeout_s'], expected)
+            self.assertEqual(self.call(*args, '--timeout-s', '123').returncode, 0)
+            self.assertEqual(self.call(*args).returncode, 0)
+            self.assertEqual(load_config(project)['timeout_s'], 123)
+
     def test_topic_file_and_run_options_persist_without_model_call(self):
         topic = self.project.parent / 'brief.txt'
         topic.write_text('环境设计\n比较规则辨识与随机覆盖。', encoding='utf-8')

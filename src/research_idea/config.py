@@ -7,6 +7,7 @@ import tomllib
 from .search_scope import recent_defaults, config_scope
 
 REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+RESEARCH_TIMEOUT_S = 1200
 
 DEFAULTS = {
     "backend": "codex", "model": "", "api_provider": "openai-compatible",
