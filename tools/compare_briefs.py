@@ -1,6 +1,7 @@
 """Shuffle finished Research-idea reports for a local, two-pass comparison."""
 import argparse
 import json
+import re
 from pathlib import Path
 from secrets import SystemRandom
 from string import ascii_uppercase
@@ -12,31 +13,43 @@ COMMON = (
     ('motivation', 'Motivation / 动机'), ('research_claim', 'Claim / 研究主张'),
     ('why_priority', 'Priority / 为什么优先'),
 )
+INLINE_ID = re.compile(r'(?<![A-Za-z0-9_])ev_[A-Za-z0-9_]+(?![A-Za-z0-9_])')
 
 
 def read_brief(path):
     report = json.loads((path / 'report.json' if path.is_dir() else path).read_text(encoding='utf-8'))
+    if not isinstance(report, dict):
+        raise ValueError(f'Expected a report object in {path}')
     brief = report.get('research_brief') or {}
-    topic = (report.get('topic') or '').strip()
-    if not topic or not all(isinstance(brief.get(key), str) for key, _ in COMMON):
+    topic = report.get('topic')
+    if not (isinstance(topic, str) and topic.strip() and isinstance(brief, dict)
+            and all(isinstance(brief.get(key), str) for key, _ in COMMON)):
         raise ValueError(f'Expected a finished research brief in {path}')
     papers = {p['id']: (p['title'], p.get('url') or '') for p in report.get('papers', [])}
     evidence = {e['id']: e for e in report.get('evidence', [])}
     locations = {pid: [] for pid in brief.get('closest_work_ids', [])}
-    for eid in brief.get('evidence_ids', []):
+    # Resolve in-text keys even if an early report omitted them from the array.
+    fields = [field for field, _ in COMMON] + ['why_tractable']
+    inline = [eid for k in fields for eid in INLINE_ID.findall(brief.get(k) or '')]
+    for eid in dict.fromkeys([*brief.get('evidence_ids', []), *inline]):
         e = evidence.get(eid)
         if not e:
             raise ValueError(f'Unresolved evidence in {path}')
         points = [f'{k} {e[k]}' for k in ('page', 'line') if e.get(k)]
         locations.setdefault(e['paper_id'], []).append(', '.join(points))
     refs = []
-    for pid, points in locations.items():
+    numbering = {}
+    for index, (pid, points) in enumerate(locations.items(), 1):
         if pid not in papers:
             raise ValueError(f'Unresolved paper in {path}')
-        refs.append(' · '.join(filter(None, (*papers[pid], *dict.fromkeys(points)))))
+        numbering[pid] = f'R{index}'
+        refs.append(' · '.join(filter(None, (numbering[pid], *papers[pid], *dict.fromkeys(points)))))
+    for k in fields:
+        if brief.get(k):
+            brief[k] = INLINE_ID.sub(lambda m: numbering[evidence[m[0]]['paper_id']], brief[k])
     # Compare stable content, since IDs can differ across saved projects.
     sources = (set(papers.values()), {(papers.get(e['paper_id']), e.get('quote')) for e in evidence.values()})
-    return topic, brief, refs, sources
+    return topic.strip(), brief, refs, sources
 
 
 def compare(paths, out):
@@ -57,7 +70,7 @@ def compare(paths, out):
         checks.append(f'===== {label} =====')
         if brief.get('why_tractable'):
             checks.append(brief['why_tractable'])
-        checks.extend(sorted(refs))
+        checks.extend(refs)
     out.mkdir(parents=True, exist_ok=False)
     for filename, lines in [('questions.txt', questions), ('checks.txt', checks)]:
         (out / filename).write_text('\n\n'.join(lines) + '\n', encoding='utf-8')

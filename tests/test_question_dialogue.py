@@ -115,6 +115,7 @@ class QuestionDialogueTests(unittest.TestCase):
         self.assertIn(brief['why_tractable'], research_brief_markdown(brief))
         self.assertEqual(arg['explanations'], [])
         self.assertEqual(arg['formulation'], [])
+        self.assertIsNone(arg['outcome'])
         self.assertEqual(final['reasoning_notes'], [])
         self.assertIn('已排除信息缺失', str(final['discussion_handoff']))
         self.assertNotIn(old['selected_problems'][0]['selection_reason'], str(final))

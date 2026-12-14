@@ -46,6 +46,9 @@ class Backend(DemoBackend):
             form = output['formulation'][0]
             form['strategy'] = self.strategy
             form['member_ids'] = [c['id'] for c in cases[:2 if self.strategy == 'synthesize' else 1]]
+            form['outcome'] = dict(target='读者的决定能否因关键信息而改变',
+                same_signal='保留的内容完全相同，读者仍可能得出相反的结论。',
+                link='查找同一个人阅读前后的判断和理由，分开信息送达和使用。')
             if self.strategy != 'select':
                 form['opportunity']['id'] = 'integrated-question'
                 form['opportunity']['question'] = '两个条件怎样共同影响原目标？'
@@ -96,10 +99,14 @@ class IntentTests(unittest.TestCase):
         self.assertEqual(frame['argument_handoff'][0]['formulation'][0]['member_ids'], ['conflict', 'order'])
         selected = frame['argument_handoff'][0]
         self.assertEqual(selected['entry'], model['formulation'][0]['entry'])
+        self.assertEqual(selected['outcome'], model['formulation'][0]['outcome'])
+        self.assertNotEqual(selected['outcome']['target'], selected['entry']['signal'])
         self.assertNotEqual(selected['entry'], model['problem_contrasts']['conflict']['entry'])
         self.assertIn(selected['entry']['access'], self.store.get('research_brief')['why_tractable'])
         from research_idea.discussion_sources import comparison_arguments
         self.assertEqual(comparison_arguments(model)[-1]['entry'], selected['entry'])
+        self.assertEqual(comparison_arguments(model)[-1]['outcome'], selected['outcome'])
+        self.assertNotIn('outcome', comparison_arguments(model)[0])
         self.assertEqual([m['id'] for m in selected['member_arguments']], ['conflict', 'order'])
         for member in selected['member_arguments']:
             self.assertEqual(member['contrast'], model['problem_contrasts'][member['id']])
@@ -116,6 +123,34 @@ class IntentTests(unittest.TestCase):
         model = self.store.get('problem_model')
         self.assertEqual(len(model['opportunities']), 2)
         self.assertEqual(model['selected_problems'][0]['opportunity_id'], 'conflict')
+
+    def test_selection_retains_direction_when_analysis_moves_to_a_proxy(self):
+        topic = '自动辅导怎样影响学生独立解题？'
+        self.store.set('topic', topic)
+        backend = Backend(intent(topic), 'select')
+        generate = backend.generate
+        def shift(task):
+            result = generate(task)
+            if task.stage == 'explore_problems':
+                result.output['problem_seeds'][0]['question'] = '学生在没有提示时能否自己解题？'
+            if task.stage == 'deepen_problem' and result.output['opportunity']['id'] == 'conflict':
+                result.output['opportunity']['question'] = '助手能否给出提示？'
+                result.output['contrast']['entry']['signal'] = '助手给出的提示'
+            return result
+        backend.generate = shift
+        Controller(self.store, backend, self.config).run_questions()
+        payload = next(p for stage, p in backend.calls if stage == 'map')
+        self.assertEqual(payload['selection_focus']['goal'], topic)
+        self.assertEqual(payload['selection_focus']['directions'][0], dict(id='conflict',
+            question='学生在没有提示时能否自己解题？', signal='助手给出的提示'))
+        self.assertEqual(payload['problem_cases'][0]['question'], '助手能否给出提示？')
+        from research_idea.discussion_sources import comparison_arguments
+        from research_idea.problem_dialogue import problem_text
+        selected = comparison_arguments(self.store.get('problem_model'))[0]
+        self.assertIn('contrast', selected)
+        self.assertIn(selected['outcome']['link'], problem_text(self.store))
+        self.assertIn(selected['outcome']['target'], problem_text(self.store, detail=True))
+        self.assertIn(selected['outcome']['same_signal'], problem_text(self.store, detail=True))
 
     def test_rejected_premise_can_reframe_without_rejecting_goal(self):
         self.run_case('希望多智能体有效协作，猜测更多共享消息总能帮助协作。', 'assess', 'depends_on', 'reframe')

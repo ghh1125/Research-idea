@@ -49,14 +49,17 @@ def comparison_arguments(problem):
     fields = ('id', 'question', 'entry_reason', 'prior_art_delta', 'bottleneck_hypothesis',
               'derivation', 'why_it_matters', 'research_need', 'closest_work_ids', 'evidence_ids')
     contrasts = problem.get('problem_contrasts', {})
-    entries = {f['opportunity']['id']: f.get('entry') for f in problem.get('formulation', [])}
+    forms = {f['opportunity']['id']: f for f in problem.get('formulation', [])}
     arguments = []
     for case in cases:
         item = {key: case[key] for key in fields if key in case}
+        form = forms.get(case.get('id'), {})
+        if form.get('outcome'):
+            item['outcome'] = form['outcome']
         if case.get('id') in contrasts:
             item['contrast'] = contrasts[case['id']]
-        elif entries.get(case.get('id')):
-            item['entry'] = entries[case['id']]
+        elif form.get('entry'):
+            item['entry'] = form['entry']
         arguments.append(item)
     return arguments
 

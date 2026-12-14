@@ -117,6 +117,23 @@ def reconsider_after_reading(controller, pool, context, work, analyses, reviews=
     return result['pool'], final
 
 
+def selection_focus(pool, cases, contrasts, intent, topic):
+    """Keep the current direction next to the evidence we can actually obtain.
+
+    A deeper analysis can recast a seed as a question about its observable
+    proxy. Preserve the direction from before that rewrite. A new direction
+    from reconsideration takes precedence over its superseded predecessor.
+    """
+    directions = {s['id']: s['question'] for s in pool['problem_seeds']}
+    return {
+        'goal': (intent or {}).get('goal') or topic,
+        'directions': [
+            {'id': case['id'], 'question': directions.get(case['id'], case['question']),
+             'signal': contrasts.get(case['id'], {}).get('entry', {}).get('signal', '')}
+            for case in cases],
+    }
+
+
 def argument_handoff(problem):
     """Carry the selected causal argument into writing, in explanatory order.
 
@@ -155,6 +172,7 @@ def argument_handoff(problem):
             'explanations': deepcopy(explanations.get(case['id'], [])),
             'contrast': deepcopy(contrasts.get(case['id'])),
             'entry': deepcopy(entry),
+            'outcome': deepcopy(forms.get(case['id'], {}).get('outcome')),
             'comparison': deepcopy(comparisons.get(case['id'])),
             'member_arguments': [
                 {'id': mid, 'question': cases[mid]['question'],

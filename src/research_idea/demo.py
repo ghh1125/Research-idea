@@ -188,6 +188,9 @@ class DemoBackend:
                 case = output['opportunities'][0]
                 output['formulation'] = [dict(strategy='select', member_ids=[case['id']],
                     opportunity=deepcopy(case), relationship_assessment='合成演示：比较独立问题。',
+                    outcome=dict(target='回答能否采用适用的依据',
+                                 same_signal='两条来源都出现在输入里，回答仍可能采用不适用的那条。',
+                                 link='将回答给出的理由与原文写明的适用条件对照，才能区分选对依据与碰巧答对。'),
                     entry=deepcopy(payload['problem_contrasts'][case['id']]['entry']),
                     scope_reason='合成演示选择第一个问题，不表示科学判断。', concern_disposition=[
                         dict(concern_id=c['id'], treatment='central', reason='合成演示关联。')

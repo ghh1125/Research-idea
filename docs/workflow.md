@@ -30,6 +30,8 @@ The interactive CLI saves a discussion version with `kind=direction` and pauses.
 
 ## Analyze different problems before comparing their research value
 
+During selection, `selection_focus` pairs each current direction with its first observable signal. The selected formulation records the intended outcome, how the same signal could accompany a different outcome, and what would distinguish them. A relevant paper may connect the two during the existing reading step. The second discussion and final brief carry this link forward. Revising a premise removes the old inference, while the original evidence stays available.
+
 For each question, ask which information could distinguish the competing explanations. Who would record it, when, and under what conditions? If it comes from different sources, can the records be matched to the same subject and time? Identify the single assumption most likely to break this reasoning. A theoretical question can use a property, construction or counterexample.
 
 Optional reviews run after this analysis and before targeted reading. Enable `/agents on` before continuing from the direction discussion. The controller builds a common card for each question, covering the question, the prior response, a possible cause, an alternative and how to tell them apart, the consequence of learning the answer, and a starting point. The two tasks see user constraints, corrections and prior results. They receive neither the author's original recommendation nor each other's answers. These are separate calls to the same model, so they can still share biases.

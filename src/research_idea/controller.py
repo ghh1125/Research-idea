@@ -1195,7 +1195,7 @@ class Controller:
         # User follow-ups remain in the context, including any explicit narrowing.
         user_goal = context.get('topic') or ''
         refs = lambda value: check_references(value, {e["id"] for e in context["evidence"]}, {p["id"] for p in context["papers"]})
-        from .problem_discovery import develop_problem_pool
+        from .problem_discovery import develop_problem_pool, selection_focus
         pool, cases = develop_problem_pool(self, context, refs, pool=pool)
         context = self.ideation_context()
         refs = lambda value: check_references(value, {e['id'] for e in context['evidence']}, {p['id'] for p in context['papers']})
@@ -1254,11 +1254,13 @@ class Controller:
                     raise ValueError('Use actual research route IDs in the formulation')
         calls_before_map = self.store.get("calls_used", 0)
         reviews = self.store.get('problem_reviews', {})
-        problem = self.task("map", {**context, "problem_cases": cases,
+        contrasts = self.store.get('problem_contrasts', {})
+        focus = selection_focus(pool, cases, contrasts, self.store.get('research_intent'), user_goal)
+        problem = self.task("map", {**context, "problem_cases": cases, "selection_focus": focus,
             **({'independent_reviews': reviews, 'reading_changes': self.store.get('current_problem_changes', [])}
                if reviews else {}),
             "cross_paper_synthesis": pool.get('cross_paper_synthesis', []),
-            "problem_contrasts": self.store.get('problem_contrasts', {}),
+            "problem_contrasts": contrasts,
             "explanation_comparisons": self.store.get('problem_explanations', {}),
             "argument_revisions": self.store.get('problem_argument_revisions', {}),
             "response_analyses": self.store.get("problem_response_analyses", {}),

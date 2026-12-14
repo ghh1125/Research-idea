@@ -112,7 +112,8 @@ PROBLEM_CASE = obj(opportunity=OPPORTUNITY, revision_reason=STR, contrast=PROBLE
 PROBLEM_COMPARISON = obj(opportunity_id=STR, strongest_case=STR, remaining_obstacle=STR,
     if_resolved=STR, priority_reason=STR)
 FORMULATION = obj(strategy=string(['select', 'synthesize', 'reframe']), member_ids=STRINGS,
-    opportunity=OPPORTUNITY, relationship_assessment=STR, scope_reason=STR, entry=RESEARCH_ENTRY,
+    opportunity=OPPORTUNITY, relationship_assessment=STR, scope_reason=STR,
+    outcome=obj(target=STR, same_signal=STR, link=STR), entry=RESEARCH_ENTRY,
     concern_disposition=array(obj(concern_id=STR, treatment=string(['central', 'context', 'revised', 'deferred']), reason=STR)))
 MAP = obj(formulation=array(FORMULATION), approach_landscape=array(APPROACH), research_frame=RESEARCH_FRAME, problem=STR, observations=STRINGS, competing_explanations=STRINGS, unresolved_questions=STRINGS,
     opportunity_types=array(string(PROBLEM_ORIGINS)), evidence_ids=STRINGS, opportunities=array(OPPORTUNITY),

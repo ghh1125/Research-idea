@@ -74,6 +74,7 @@ def problem_text(store, detail=False):
     chosen = {c['opportunity_id']: c['selection_reason'] for c in problem.get('selected_problems', [])}
     comparisons = {c['opportunity_id']: c for c in problem.get('problem_comparisons', [])}
     entries = {f['opportunity']['id']: f.get('entry') for f in problem.get('formulation', [])}
+    outcomes = {f['opportunity']['id']: f.get('outcome') for f in problem.get('formulation', [])}
     for i, case in enumerate(problem.get('opportunities', []), 1):
         lines += ['', f"### 问题 {i}：{case['question']}"]
         for field, label in [('prior_art_delta', '现有办法已经做了什么，为什么还会遇到困难'),
@@ -87,6 +88,14 @@ def problem_text(store, detail=False):
                              ('what_changes', '弄清后会改变什么')]:
             if contrast.get(field) and (detail or field == 'distinction'):
                 lines += ['', f'**{label}**  ' + contrast[field]]
+        outcome = outcomes.get(case['id'])
+        if outcome and case['id'] in chosen:
+            if detail and outcome.get('target'):
+                lines += ['', '**最终想解释的变化**  ' + outcome['target']]
+            if detail and outcome.get('same_signal'):
+                lines += ['', '**同一条线索还可能意味着什么**  ' + outcome['same_signal']]
+            if outcome.get('link'):
+                lines += ['', '**怎样看出原问题有了进展**  ' + outcome['link']]
         if entry and (detail or case['id'] in chosen):
             lines += ['', '**从哪里入手**  ' + entry['access'], '', '**为什么有希望**  ' + entry['why_informative']]
             if detail:

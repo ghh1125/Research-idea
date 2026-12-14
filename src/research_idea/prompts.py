@@ -10,10 +10,12 @@ PROMPT_VERSION = "42"
 
 
 def stage_version(stage):
+    if stage in {'plan_problem_reading', 'map', 'frame_question'}:
+        return '61'
     if stage in {'review_prior_work', 'review_tractability'}:
         return '1'
-    if stage in {'explore_problems', 'deepen_problem', 'plan_problem_reading', 'reconsider_problems',
-                 'map', 'discuss_question', 'frame_question', 'screen_papers'}:
+    if stage in {'explore_problems', 'deepen_problem', 'reconsider_problems',
+                 'discuss_question', 'screen_papers'}:
         return '60'
     if stage == 'synthesize_landscape':
         return '59'
@@ -176,6 +178,7 @@ for _stage in ('screen_papers', 'plan_search', 'map', 'propose', 'design_transfe
 
 # v0.5 focuses on the research question; legacy method prompts remain for old files.
 INSTRUCTIONS['plan_problem_reading'] = """
+对照当前用户关心的结果与 problem_analysis.contrast.entry 中最先能得到的线索。如果两者涉及不同的人、不同的时间或不同结果，考虑有无文献直接观察了它们之间的联系、或发现相同线索通向相反结果。若这会改变选题，优先找能说明这一步的工作，沿用现有的补读名额。
 problem_analysis 是已经完成的深入分析，包含现有回应、瓶颈猜想、原因比较及对原目标的影响。先定位其中哪个具体前提会改变问题判断，再决定读什么；不要退回只按 problem_seed 的题目找相关论文。旧记录未提供分析时使用现有方向。
 沿着“已有方法靠什么奏效 → 依赖什么条件 → 为什么仍可能受限 → 影响什么重要目标”查最接近的回应。已有材料足够则 requests=[]、citation_targets=[]；猜想本身不要求先有实验，也不为每个方向机械补搜。
 有具体缺口时给最多两条 requests：question 说明要查清什么、哪种结果会改变问题判断；
@@ -311,9 +314,13 @@ INSTRUCTIONS['reconsider_problems'] += """
 若给出 independent_reviews，逐项核对哪些担心已被新证据解释，哪些前提确实需要修正，反映在变化理由与受影响的论证里。复核意见只是推理线索。
 """
 INSTRUCTIONS['map'] += """
+selection_focus 并列给出当前研究目标、各方向原先要回答的问题和后来找到的线索。先把线索遮住，按“哪一个答案最会改变对原目标的判断”选出最值得追问的困难，再看能从哪里下手。研究对象、受影响的一方、结果发生的时间和需要解释的变化要前后一致。只因某个中间环节更易观察而把它升为新课题，会丢掉原问题。可以围绕一个具体原因深入，只要说清它怎样使原结果发生变化。用户主动修改目标时以最新选择为准。
+在 formulation.outcome 用简短的三句话推敲最终表述。target 说清谁的什么结果会改变。same_signal 写出第一条线索完全相同而目标结果相反的一种合理情形；若线索直接给出答案则留空。link 解释分歧发生在哪一步、哪条能实际找到或设法取得的独立记录或事实能分清，理论问题可给推导关系。线索只回答了前半段，就把后半段作为有价值的研究猜想，把所需条件写进去。不要假设已经有相关数据，也不要因此换掉对象。最终 opportunity.question 要用一句日常问话把关键原因和 target 连起来，entry 再说最先能拿到什么。
 若有 independent_reviews，这是补读前独立提出的意见。用 reading_changes 对齐合并、替换前后的问题，按当前材料判断。优先理由应正面回应最强异议，讲清哪条依据让你保留或改变判断。若原解释落空，仍有何重要认识？不要用多数意见、稳妥程度或实现难度代替比较；保留有明确风险、回报也大的选项。需要改变问题或切入点时用 reframe 或 synthesize，沿用原题时把分歧的处理写进 scope_reason。意见本身不充当论文证据。
 """
 INSTRUCTIONS['frame_question'] += """
+先看最新研究意图和 argument_handoff.outcome.target。标题和研究主张都要讲出原来关心的对象会发生什么变化，读者单独看这两处也该明白研究谁、哪件事、为什么。用 same_signal 里的分歧引出问题，把 link 中的关键一环讲透。若第一条线索来自别的对象或更早的环节，区分它能解释的部分和还需什么事实才能回答原问题。没有 outcome 时，从最新讨论里恢复这层联系。不要把线索本身改成一个新的研究终点。
+写给第一次听到这个问题的同行。各节只推进一步，把篇幅留给困难发生的过程。一般用 700 到 1100 个汉字讲清全文，复杂时可展开。研究主张用一两句口语直接点出最有洞见的猜想。省去“这为本研究提供了起点”等串场话、重复复述和内部审阅用语。关键论文用短题名自然写进现有方法，编号只放在引用数组中。
 沿着 argument_handoff 的最新研究判断写。综合问题时分清 member_arguments 中各自的依据。把 contrast 中真正改变判断的分歧融进问题与动机，并结合 comparison.if_resolved 说明为什么优先。讨论修改后没有旧比较时，依据最新研究意图和当前论证重新比较。文献线索、历史建议都不能替代当前依据。不要向读者展示内部字段。
 """
 

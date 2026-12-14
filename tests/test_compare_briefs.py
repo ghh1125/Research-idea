@@ -17,7 +17,8 @@ class CompareBriefsTest(unittest.TestCase):
         project = self.root / ('private-' + name)
         project.mkdir()
         brief = {field: name for field, _ in COMMON}
-        brief.update(closest_work_ids=[name], evidence_ids=['ev_' + name])
+        brief.update(closest_work_ids=[name], evidence_ids=['ev_' + name] if new else [],
+                     existing_methods=f'Result [ev_{name}]')
         if new:
             brief['why_tractable'] = 'Second pass only'
         data = dict(topic=topic, research_brief=brief, chat_messages=['private message'],
@@ -34,9 +35,10 @@ class CompareBriefsTest(unittest.TestCase):
         for label, index in json.loads(key).items():
             segment = questions.split(f'===== {label} =====')[1].split('=====')[0]
             self.assertIn(('Alpha', 'Beta')[index - 1], segment)
+            self.assertIn('Result [R1]', segment)
             segment = checks.split(f'===== {label} =====')[1].split('=====')[0]
             self.assertEqual('Second pass only' in segment, index == 2)
-            self.assertIn('https://example.org/paper · page 3, line 42', segment)
+            self.assertIn('R1 · Closest paper · https://example.org/paper · page 3, line 42', segment)
         self.assertNotIn('Second pass only', questions)
         self.assertNotIn('Different paper', checks)
         for text in ('private', 'ev_', 'original'):

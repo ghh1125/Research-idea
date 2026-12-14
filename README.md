@@ -80,6 +80,8 @@ Use `/memory` to inspect the current interpretation and its source words. During
 
 **Check what would change the argument.** Open the problem details in Web or type `/problems detail` in the CLI. You can see where explanations differ, what the closest work covers, and why the answer matters. A title is a reading lead. The details distinguish abstract claims from passages in the full text.
 
+The discussion also distinguishes the outcome you care about from what can be observed first. If the same observation could lead to different outcomes, it explains which further evidence could tell them apart. You can correct that link before continuing.
+
 **Correct a premise in the conversation.** The working argument updates while earlier versions remain in the project history. The system reuses existing readings, reopens a paper for a disputed detail, or searches for a missing approach. If a turn needs both an original and a fresh search, it keeps the first requested paper and compares other named papers with new hits for the second slot. Use **Continue** in Web or `/continue` in the CLI when ready.
 
 **Correct an unwanted expansion directly.** Explain what you meant and which part goes beyond it. The system should revise both its interpretation and the current question, explain what it retains or withdraws, and reuse relevant papers. Your clarification defines your goal; literature is used to discuss scientific hypotheses. The correction carries into later messages and `/continue`, including any reading and follow-up discussion performed in the same turn.

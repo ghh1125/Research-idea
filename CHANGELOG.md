@@ -4,6 +4,7 @@
 
 ## v1.1.0 question selection and discussion · 2026-12-14
 
+- Preserve the outcome the user wants to explain when the first observable signal can only answer part of the question.
 - Compare completed briefs in random order [offline](docs/discussion-evaluation.md#compare-finished-briefs-offline), then inspect the sources before revealing the order.
 - Restore Codex startup on CLIs that validate image feature names. Report incompatible local settings before sending any research text.
 - Allow 20 minutes per call for new Codex batch projects, matching chat. Existing budgets and explicit timeouts still apply.
