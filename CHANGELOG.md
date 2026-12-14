@@ -10,7 +10,8 @@
 - Allow 20 minutes per call for new Codex batch projects, matching chat. Existing budgets and explicit timeouts still apply.
 - Compare plausible explanations, the scope of the closest work, and what an answer would change for the other questions.
 - Explain which evidence could settle the question, how to get it and why it would help.
-- Enable optional independent reviews with `/agents on`, `--multi-agent` or Web settings. Reviewers share comparable cards and sources. Their findings guide reading and selection within the existing project budget.
+- Enable optional independent reviews with `/agents on`, `--multi-agent` or the Web composer. Reviewers share comparable cards and sources. Their findings guide reading and selection within the existing project budget.
+- Show candidate questions, priorities and saved reviews in the conversation. Search local projects, paper notes and process records. Read the proposition first and open the full report on demand.
 - Give each focused query space in the abstract shortlist. Separate responses to the same question from similar difficulties elsewhere and sources of information.
 - Retire superseded reasoning after a correction and keep the earlier version in the discussion history.
 - Compare new hits with requested papers within the existing two-paper limit. Track which question each passage was read for, including after an interruption.

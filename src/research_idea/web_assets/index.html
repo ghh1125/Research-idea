@@ -2,113 +2,252 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>Research Idea · 研究工作台</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%232d493e'/%3E%3Cpath d='M13 29V11h8a6 6 0 010 12h-8m8 0 7 6' fill='none' stroke='%23f9f8f3' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23146756' d='M2 9q10 0 17 10v17Q12 29 2 29zm36 0Q28 9 21 19v17q7-7 17-7z'/%3E%3Cpath fill='%23dc9437' d='M20 0q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#composer">跳到输入框</a>
-  <div id="offline" class="connection-banner" hidden role="status"></div>
-  <div class="app-shell">
-    <button id="scrim" class="scrim" aria-label="收起侧栏" hidden></button>
-    <aside id="sidebar" class="sidebar" aria-label="研究导航">
-      <a class="brand" href="/" aria-label="Research Idea 首页"><span class="brand-mark">R<span>i</span></span><span>Research Idea<small>让想法成为值得研究的问题</small></span></a>
-      <button id="new-project" class="new-project"><span class="plus">＋</span> 新建研究 <span class="key-hint">NEW</span></button>
-      <div class="section-label">我的研究 <span class="research-list-tools"><span id="project-count">0</span><button id="trash-open" class="text-button" title="查看回收站">回收站</button></span></div>
-      <div id="project-list" class="project-list"><p class="muted small">正在读取本地研究…</p></div>
-      <section class="progress-section" aria-labelledby="progress-title">
-        <div class="section-label" id="progress-title">研究进程 <span id="stage-counter"></span></div>
-        <ol id="steps" class="steps"></ol>
-        <div id="stage-note" class="stage-note"></div>
-      </section>
-      <div class="sidebar-footer">
-        <div class="usage-label"><span>本次研究用量</span><button id="budget-open" class="text-button" title="调整研究预算">调整</button></div>
-        <div id="usage" class="usage"></div>
-        <div class="local-status"><span class="status-dot"></span> 本地工作空间 <span title="对话与进度保存在你的电脑">自动保存</span></div>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="logo" viewBox="0 0 40 40">
+      <path fill="#146756" d="M2 10c8 0 14 4 17 10v16C15 31 10 29 2 29zm36 0c-8 0-14 4-17 10v16c4-5 9-7 17-7z"/>
+      <path fill="#5a9e87" d="M6 4c6 1 10 5 12 11-4-4-7-6-12-7zM34 4c-6 1-10 5-12 11 4-4 7-6 12-7z"/>
+      <path fill="#dc9437" d="M20 0q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7"/>
+    </symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M8 3h8l-1 7 4 4H5l4-4-1-7m4 11v7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 3v-3a3 3 0 0 1-1-3V7a3 3 0 0 1 3-3Z"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v6h6M4 9a8.5 8.5 0 1 1 .7 8M12 7v5l3 2"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4.3 2.5c-1.2 1-1.7 1-1.7 2.3M12 17h.01" stroke-width="2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 2 4 0 .7 2.6 2 .9 2.5-.9 2 3.5-2 2V14l2 2-2 3.4-2.5-.9-2 .9L14 22h-4l-.7-2.6-2-.9-2.5.9-2-3.4 2-2v-3.9l-2-2 2-3.5 2.5.9 2-.9Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.4 4.5L19.5 6.7" stroke-width="2.2"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+    <symbol id="i-calls" viewBox="0 0 24 24"><path d="m14 2-11 12h8l-1 8 11-13h-8z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" stroke-width="2"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-go" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7" stroke-width="2.2"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m9.6 12.7 6.6-6.6A2.1 2.1 0 0 1 19.1 9L10 18.1a4 4 0 1 1-5.7-5.7l9-9a5.6 5.6 0 0 1 7.9 7.9L11 21.5"/></symbol>
+    <symbol id="i-model" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></symbol>
+    <symbol id="i-level" viewBox="0 0 24 24"><path d="M5 19v-5m7 5V9m7 10V4" stroke-width="2.4"/></symbol>
+    <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 5a3.3 3.3 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1"/></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m16.8 7.2-3 6.6-6.6 3 3-6.6z"/></symbol>
+    <symbol id="i-lamp" viewBox="0 0 24 24"><path d="M9 18v-1c0-2-3.5-3.5-3.5-8a6.5 6.5 0 1 1 13 0c0 4.5-3.5 6-3.5 8v1ZM10 21h4m-2-4v-6m-2-2 2 2 2-2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 3 2 4v15c3-1 6-1 10 1 4-2 7-2 10-1V4c-4-1-7 0-10 2zm0 0v14"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1" stroke-width="2"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="i-stack" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 5H4v15h15v-6M13 4h7v7M20 4 9 15"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </svg>
+  <a class="skip-link" href="#content">跳到研究内容</a>
+  <div class="app-shell" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="研究导航">
+      <div class="brand-row">
+        <a class="brand" href="/" aria-label="Research Idea 首页"><svg class="logo" aria-hidden="true"><use href="#logo"/></svg>Research Idea</a>
+        <button id="sidebar-close" class="icon-button" aria-label="收起侧栏"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
+      <button id="new-project" class="button primary"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>新建研究</button>
+      <label class="search-field project-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="project-filter" placeholder="搜索研究" aria-label="搜索研究" autocomplete="off"></label>
+      <div class="project-heading"><h2>我的研究 <span id="project-count"></span></h2>
+        <button id="trash-open" class="text-button" title="查看回收站"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>回收站</button>
+      </div>
+      <div id="project-list" class="project-list"></div>
+      <section class="budget" aria-label="本次研究用量">
+        <div class="budget-heading"><h2>本次研究用量</h2><button id="budget-open" class="text-button" title="调整研究预算">调整</button></div>
+        <div id="usage"></div>
+      </section>
+      <div class="storage"><span id="connection-dot"></span><span id="save-status">本地工作空间</span></div>
     </aside>
-    <main class="workspace">
+    <div id="scrim" hidden></div>
+    <main class="workspace" id="workspace">
       <header class="topbar">
-        <div class="breadcrumb"><button id="menu" class="icon-button mobile-only" aria-label="展开侧栏">☰</button><span class="muted">工作空间</span><span class="slash">/</span><strong id="project-title">新的研究</strong></div>
-        <div class="header-actions"><span id="save-status" class="save-status">保存在本机</span><button id="records-open" class="text-button" title="历史对话与当前讨论">记录</button><button id="help-open" class="icon-button" aria-label="使用指南" title="使用指南">?</button><button id="settings-open" class="icon-button" aria-label="研究设置" title="研究设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6m6 4v6"/></svg></button></div>
+        <button id="menu" class="icon-button" aria-label="切换侧栏" aria-controls="sidebar" aria-expanded="false" title="切换侧栏"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
+        <span id="project-title">新的研究</span>
+        <div class="top-actions">
+          <button id="records-open" aria-label="记录" title="历史对话与当前讨论"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg><span>记录</span></button>
+          <button id="help-open" aria-label="使用指南" title="使用指南"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>使用指南</span></button>
+          <button id="settings-open" aria-label="研究设置" title="研究设置"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span></button>
+        </div>
       </header>
-      <nav id="tabs" class="tabs" aria-label="研究内容"><button data-tab="discussion" aria-current="page">讨论</button><button data-tab="papers">文献 <span id="paper-count">0</span></button><button data-tab="report">研究主张</button><button data-tab="memory">研究要点</button><span id="stage-badge" class="stage-badge">准备开始</span></nav>
-      <div id="scroll-region" class="scroll-region">
-        <section id="content" class="content" aria-label="研究内容"><div class="initial-loading">正在打开你的研究工作空间…</div></section>
-      </div>
-      <section id="composer-area" class="composer-area" aria-label="研究对话输入">
-        <div id="run-status" class="run-status" role="status" hidden></div>
-        <div id="next-action" class="next-action"></div>
-        <form id="composer-form" class="composer-box">
-          <label for="composer" class="sr-only">研究方向或讨论意见</label>
-          <textarea id="composer" rows="1" maxlength="32000" placeholder="说说你想研究什么，也可以补充初步想法与困惑…"></textarea>
-          <div class="composer-toolbar">
-            <div class="model-controls"><button id="attachment-open" type="button" class="icon-button" title="添加论文或研究说明" aria-label="添加附件">＋</button><span class="model-dot"></span><label class="sr-only" for="model">模型</label><select id="model"><option value="gpt-6-astra">GPT 6 astra</option></select><span class="control-divider"></span><label class="sr-only" for="effort">思考强度</label><select id="effort"><option value="medium">标准 · medium</option></select></div>
-            <button id="send" type="submit" class="send-button" aria-label="发送消息"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+      <div id="offline" role="alert" hidden></div>
+      <nav class="tabs" id="tabs" aria-label="研究内容" hidden>
+        <button data-tab="discussion" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>讨论</button>
+        <button data-tab="papers"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>文献 <span id="paper-count">0</span></button>
+        <button data-tab="report"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>研究主张</button>
+        <button data-tab="memory"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>研究要点</button>
+        <span id="stage-badge"></span>
+      </nav>
+      <div class="desk">
+        <nav id="progress" aria-label="研究进程" hidden><ol id="steps"></ol></nav>
+        <div id="scroll-region" tabindex="-1">
+          <section id="welcome" class="welcome" hidden>
+          <svg class="illustration" viewBox="0 0 440 146" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#efac4c"/><stop offset="1" stop-color="#ffe3a2"/></linearGradient>
+              <linearGradient id="paper" x2="0" y2="1"><stop stop-color="#fffffa"/><stop offset="1" stop-color="#faf0d9"/></linearGradient>
+              <pattern id="etch" width="4" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(33)">
+                <path d="M0 0v5" stroke="#225a51" stroke-width="1.2"/>
+              </pattern>
+              <g id="pine">
+                <path d="m0 0-4 10 2.4-.8L-6 16l3.4-.7-5.4 8.4 5-1.7-7 10q10-3 20 0l-7-10 5 1.7-5.4-8.4L6 16 1.6 9.2 4 10Z" fill="currentColor"/>
+                <path d="M0 8v28" stroke="currentColor" stroke-width="1.6"/>
+              </g>
+            </defs>
+            <circle cx="233" cy="52" r="33" fill="url(#dawn)"/>
+            <g stroke="#eab05a" stroke-linecap="round" stroke-width="1.4" opacity=".7">
+              <path d="M233 1v10m-18-6 3 8m-19 1 7 8m-19 5 10 6m-16 10 11 2m60-40-3 8m19 1-7 8m20 5-11 6"/>
+              <path d="M305 29h20m-15 5h31m-209-7h28m-39 5h30"/>
+            </g>
+            <g stroke="#548d81" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M33 94q16-11 55-10 24-22 36-17l45-18 29 17 15-5 10 6 54-28 43 26 19-3 39 26 32 5" fill="#d4e8df" stroke="none"/>
+              <path d="m127 76 38-24 7 2 11-8 17 13 6-1 15 11 11-7 6 2 42-26 8 6 5-1 43 31" fill="#b8d9cf"/>
+              <path d="m155 58 28-12 17 13 6-1 15 11-26-5-12-11-4 7-5-1-23 9zm94-1 31-19 8 6 5-1 19 15-21-7-3 4-8-9-5 9-4-3-20 10" fill="#fffdf6" stroke="none"/>
+              <path d="M65 91q22-6 35-17l36-21 15 10 6-2 12 10 7-1 24 15 31 3 35-19 21-3 17-14 18 9 8-2 24 14 25 17" fill="#89bdae"/>
+              <path d="m103 74 33-21 15 10 6-2 12 10-16-4-9 8-3-9-5-6-11 13-2-5-18 9M285 68l19-16 18 9 8-2 24 14-21-7-8 3-12-6-7 4-2-8z" stroke="none" fill="#e5f0e5"/>
+              <path d="m82 90 54-31-14 17 3-3 8 2-15 13zm188-8 34-25-12 20 18-11 23 10-24 15" stroke="none" fill="url(#etch)" opacity=".38"/>
+              <path d="M69 92q49-26 110-13 40-10 76 1 44-13 65-6l54 19" fill="#5c9c89"/>
+              <path d="M152 87q18-4 35-11 13-4 38 2 36 8 54 2l37 8-32 19-76 7-56-14z" fill="#d7e7ce" stroke="none"/>
+              <path d="M213 77q-38 4 7 7 38 4 5 8-32 4-25 17l20 11q-7-15 17-21 42-11-13-17-39-3-11-5Z" stroke="none" fill="#fffdf4"/>
+            </g>
+            <g fill="none" stroke="#28594e" stroke-width="1.7" stroke-linecap="round">
+              <path d="M159 30q6-2 10 4 2-7 10-8m-3-9q5 0 7 3 2-5 7-5m91 14q4-1 7 3 1-4 6-5"/>
+            </g>
+            <g color="#367b6b"><use href="#pine" transform="translate(90 57) scale(1.05)"/><use href="#pine" transform="translate(72 72) scale(.65)"/><use href="#pine" transform="translate(161 68) scale(.65)"/><use href="#pine" transform="translate(339 53) scale(1.18)"/><use href="#pine" transform="translate(357 68) scale(.7)"/></g>
+            <g color="#185b4d"><use href="#pine" transform="translate(106 49) scale(1.29)"/><use href="#pine" transform="translate(120 67) scale(.76)"/><use href="#pine" transform="translate(324 58)"/><use href="#pine" transform="translate(307 70) scale(.74)"/><use href="#pine" transform="translate(368 75) scale(.6)"/></g>
+            <g stroke-linejoin="round" stroke-linecap="round" stroke="#266857">
+              <path d="M39 98h39m-24 5h24m282-6h49m-50 6h28" opacity=".45"/>
+              <path d="M73 92q81-8 147 24 63-29 147-24l-24 25q-65-3-114 19-9 8-18 0-50-22-114-19z" fill="#256b59" stroke-width="2"/>
+              <path d="M81 90q93-6 139 24 44-27 139-24l-18 22q-75 1-121 22-46-21-121-22z" fill="#ffdeb0" stroke-width="1.7"/>
+              <path d="M99 107q55-2 103 17m139-17q-55-2-103 17M95 102q50-2 94 12m156-12q-50-2-94 12" stroke="#c69153"/>
+              <path d="M95 95q66-20 125 15 59-35 125-15l-12 5q-65-2-113 31-48-33-113-31z" fill="url(#paper)" stroke-width="1.8"/>
+              <path d="M110 88q64-13 110 20 46-33 110-20-15 2-29 9-42-2-81 34-39-36-81-34-14-7-29-9Z" stroke-width="1.8" fill="url(#paper)"/>
+              <path d="M220 108v22m-74-41q38 2 66 24m82-24q-38 2-66 24" opacity=".72"/>
+            </g>
+          </svg>
+            <h1>今天想研究什么？</h1>
+            <p>从一个方向或疑问出发，一起读文献，找到值得研究的问题。</p>
+          </section>
+          <section id="content" aria-label="研究内容" tabindex="-1"></section>
+        </div>
+        <section id="composer-area" aria-label="研究对话输入" hidden>
+          <button id="jump-latest" type="button" hidden>回到最新消息<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+          <div id="run-status" role="status" hidden></div>
+          <div id="next-action"></div>
+          <form id="composer-form">
+            <textarea id="composer" rows="1" aria-label="研究方向或讨论意见" aria-describedby="discussion-hint" maxlength="32000" placeholder="说说你想研究的主题、猜想或困惑…"></textarea>
+            <div class="toolbar">
+              <button class="tool-button" type="button" id="attachment-open" aria-label="添加附件" title="导入论文或研究说明"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+              <label class="choice" title="选择本机模型"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg><select id="model" aria-label="模型"><option value="">沿用配置</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></label>
+              <label class="choice" title="选择思考强度"><svg class="icon" aria-hidden="true"><use href="#i-level"/></svg><select id="effort" aria-label="思考强度"><option value="">沿用配置</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></label>
+              <span class="agent-control" id="agent-control">
+                <button id="quick-agents" class="tool-button" aria-label="多 Agent 复核" title="选题多 Agent 复核" type="button" aria-pressed="false" aria-describedby="agent-tip"><svg class="icon" aria-hidden="true"><use href="#i-group"/></svg><span>多 Agent 复核</span><i></i></button>
+                <span id="agent-tip" role="tooltip">方向讨论后，当前模型分两次核对已有工作和线索来源。通常多 2 次调用。</span>
+              </span>
+              <button id="send" class="icon-button" type="submit" disabled aria-label="发送消息" title="发送消息 (Enter)"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+            </div>
+          </form>
+          <div class="composer-footer"><span id="discussion-hint"></span><span id="keys">Enter 发送 · Shift + Enter 换行</span></div>
+          <div id="suggestions" aria-label="试用讨论模板" hidden>
+            <button data-example="explore"><svg class="icon" aria-hidden="true"><use href="#i-compass"/></svg>探索研究方向</button>
+            <button data-example="refine"><svg class="icon" aria-hidden="true"><use href="#i-lamp"/></svg>打磨初步想法</button>
+            <button data-example="question"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>对照已有工作</button>
           </div>
-        </form>
-        <div class="composer-caption"><span>Enter 发送 · Shift + Enter 换行</span><span id="discussion-hint">发消息讨论当前这一步，满意后点击继续。</span></div>
-      </section>
+        </section>
+      </div>
     </main>
   </div>
-  <dialog id="settings-dialog" class="modal">
+  <dialog id="settings-dialog" class="modal settings-modal" aria-labelledby="settings-title">
     <form id="settings-form">
-      <div class="modal-heading"><div><span class="eyebrow">WORKSPACE SETTINGS</span><h2>为这次研究设定边界</h2></div><button type="button" class="icon-button" data-close="settings-dialog" aria-label="关闭设置">×</button></div>
-      <p class="muted">设置用于当前研究；新建研究会沿用。模型与思考强度在输入框下方选择。</p>
-      <div class="settings-actions"><button id="refresh-models" type="button" class="button secondary">刷新模型</button><button id="account-open" type="button" class="button secondary">查看登录方式</button></div>
-      <div class="settings-grid">
-        <label>模型调用上限<input name="max_calls" type="number" min="1" max="10000" required></label>
-        <label>运行时间上限（分钟）<input name="minutes" type="number" min="0.016" step="any" max="10080" required></label>
-        <label>背景正文选读上限<input name="max_papers" type="number" min="1" max="100" required></label>
-        <label>单次调用超时（秒）<input name="timeout_s" type="number" min="1" max="86400" required></label>
+      <div class="modal-heading">
+        <h2 id="settings-title">研究设置</h2>
+        <button type="button" class="icon-button" data-close="settings-dialog" aria-label="关闭设置"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
-      <label class="checkbox-label"><input name="auto_search" type="checkbox"> 自动检索文献并尝试读取全文</label>
-      <label class="checkbox-label"><input name="multi_agent" type="checkbox"> 选题多 Agent 复核（通常多 2 次调用）</label>
-      <p class="muted">方向讨论结束后，当前模型会分别核对已有工作的回应和关键信息能否取得。设置不会重跑已完成的选题。</p>
-      <details class="settings-section" id="search-settings"><summary>文献范围与阅读</summary>
-        <p class="muted small">默认检索会议论文与 CS arXiv。会议取最新公开一届，较新工作优先；arXiv 按下方时间窗口检索。</p>
+      <nav class="settings-nav" aria-label="设置分类">
+        <button type="button" data-settings="general" aria-current="page">常用</button>
+        <button type="button" data-settings="search">文献范围与阅读</button>
+        <button type="button" data-settings="budget">预算与存储</button>
+      </nav>
+      <div id="settings-body" class="modal-body">
+        <section data-settings-panel="general">
+          <label class="option"><span><b>自动检索文献</b><small>调研时查找相关论文，并尝试获取正文。</small></span><input name="auto_search" type="checkbox"></label>
+          <label class="option"><span><b>选题多 Agent 复核</b><small id="agent-setting-help">方向讨论后，当前模型分两次核对已有工作和线索来源。通常多 2 次调用。</small></span><input name="multi_agent" type="checkbox"></label>
+          <label class="field-label">资源与研究约束<textarea name="constraints" rows="3" placeholder="例如，可用算力、研究周期、已有数据。可以留空。"></textarea></label>
+          <div class="settings-actions"><button id="refresh-models" type="button" class="button secondary">刷新模型</button><button id="account-open" type="button" class="button secondary">查看登录方式</button></div>
+          <p id="model-note" role="status" class="muted small">在输入框下方切换模型与思考强度，选择后自动保存。</p>
+        </section>
+        <section data-settings-panel="search" id="search-settings" hidden>
+        <p class="muted small">默认检索会议论文与 CS arXiv。会议取最新公开一届，较新工作优先。arXiv 按下方时间窗口检索。</p>
         <label class="field-label">arXiv 时间范围<select name="search_date_mode"><option value="rolling">动态窗口 · 按运行当天计算</option><option value="fixed">固定起止日期</option></select></label>
         <div class="settings-grid" id="rolling-dates"><label>背景与已有方法（最近几个月）<input name="strategy_months" type="number" min="1" max="120"></label><label>动机与贡献对照（最近几个月）<input name="novelty_months" type="number" min="1" max="120"></label></div>
         <div class="settings-grid" id="fixed-dates" hidden><label>起始日期<input name="search_since" type="date"></label><label>截止日期<input name="search_until" type="date"></label></div>
         <label class="field-label">会议时间<select name="conference_policy"><option value="latest">每个会议最新公开的一届</option><option value="window">与 arXiv 使用相同日期窗口</option></select></label>
         <label class="field-label">参考会议<input name="search_venues" placeholder="ACL EMNLP COLM ICLR，或 ai-recommended"></label>
-        <p class="muted small">用空格或逗号分隔。ai-recommended 选择推荐名单；留空则按主题检索。</p>
+        <p class="muted small">用空格或逗号分隔。输入 ai-recommended 使用推荐名单，留空按主题检索。</p>
         <div class="settings-grid"><label>每条检索先筛的论文数<input name="search_results_per_query" type="number" min="1" max="100" required></label><label>优先问题数量<input name="max_candidates" type="number" min="1" max="10" required></label></div>
-        <p class="muted small">首批摘要泛读最多 40 篇。正文选读上限控制背景阅读，之后按问题需要补读；所有调用共用总预算。</p>
-      </details>
-      <label class="field-label">资源与研究约束<textarea name="constraints" rows="3" placeholder="例如：可用算力、研究周期、已有数据。未知条件可以保持待定。"></textarea></label>
-      <div class="location-info"><span>当前项目</span><code id="project-path"></code><span>报告保存目录</span><code id="output-path"></code></div>
+          <div class="settings-grid"><label>背景正文选读上限<input name="max_papers" type="number" min="1" max="100" required></label></div>
+          <p class="muted small">首批最多泛读 40 篇摘要。选读上限用于背景调研，之后按问题需要补读。</p>
+        </section>
+        <section data-settings-panel="budget" hidden>
+          <p class="muted">预算按研究累计。等待你讨论的时间不计入用量。</p>
+          <div class="settings-grid">
+        <label>模型调用上限<input name="max_calls" type="number" min="1" max="10000" required></label>
+        <label>运行时间上限（分钟）<input name="minutes" type="number" min="0.016" step="any" max="10080" required></label>
+        <label>单次调用超时（秒）<input name="timeout_s" type="number" min="1" max="86400" required></label>
+          </div>
+          <div class="location-info"><span>当前项目</span><code id="project-path"></code><span>报告保存目录</span><code id="output-path"></code></div>
+        </section>
+      </div>
       <p id="settings-error" class="inline-error" role="alert"></p>
-      <div class="modal-footer"><button type="button" class="button secondary" data-close="settings-dialog">取消</button><button class="button primary" type="submit">保存设置</button></div>
+      <div class="modal-footer"><small>新研究沿用设置，用量从零开始。</small><button type="button" class="button secondary" data-close="settings-dialog">取消</button><button class="button primary" type="submit">保存设置</button></div>
     </form>
   </dialog>
-  <dialog id="help-dialog" class="modal">
-    <div class="modal-heading"><div><span class="eyebrow">A SMALL FIELD GUIDE</span><h2>从方向，到研究主张</h2></div><button class="icon-button" data-close="help-dialog" aria-label="关闭使用指南">×</button></div>
-    <div class="guide-step"><b>01</b><div><h3>先说出你想探索什么</h3><p>输入领域、初步想法和困惑，不需要先准备一个完整的论文题目。发送后先与模型讨论。</p></div></div>
-    <div class="guide-step"><b>02</b><div><h3>调研之后，停下来一起想</h3><p>点击“开始文献调研”。工具会梳理文献并暂停讨论方向；认可后继续深入，再讨论问题是否值得研究。</p></div></div>
-    <div class="guide-step"><b>03</b><div><h3>满意之后，再推进下一步</h3><p>普通消息用于追问和纠正。“继续下一阶段”才推进流程。最终主张生成后，也可以继续提出修改意见。</p></div></div>
-    <div class="guide-step"><b>04</b><div><h3>需要什么，就从对应入口打开</h3><p><strong>模型与思考强度：</strong>输入框下方选择，自动保存。目录不完整时在设置中点“刷新模型”。</p><p><strong>论文和研究说明：</strong>输入框旁点击“＋”。论文加入文献库；研究说明先放入输入框，由你确认发送。</p><p><strong>预算、日期与会议：</strong>右上角设置。时间按分钟填写；“文献范围与阅读”中修改日期和会议。</p><p><strong>查过程与依据：</strong>讨论中的过程记录可展开或弹窗查看。上方“文献”中查看摘要、泛读笔记、原文位置和论文链接。</p><p><strong>修改与追溯：</strong>“记录”中查看当前讨论、搜索旧对话；“研究要点”显示持续保留的要求。直接发消息纠正即可。</p><p><strong>查看和下载结果：</strong>上方“研究主张” → “导出 Markdown”。设置中可以查看自动保存位置。</p><p><strong>切换和管理：</strong>左侧新建、选择研究；悬停可置顶或移至回收站。新建沿用设置，已用预算从零开始。</p></div></div>
-    <div class="help-note">关闭网页不会停止后台研究。再次打开即可恢复。需要暂停时使用“停止运行”；关闭本地服务会停止任务并保留已完成的检查点。</div>
-    <details class="settings-section"><summary>可选：熟悉 CLI 的用户也可输入快捷命令</summary><div id="command-guide" class="prose">正在读取网页命令说明…</div></details>
+  <dialog id="help-dialog" class="modal" aria-labelledby="guide-title">
+    <div class="modal-heading"><h2 id="guide-title">使用指南</h2><button class="icon-button" data-close="help-dialog" aria-label="关闭使用指南"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="modal-body">
+      <div class="guide-step"><b>1</b><div><h3>先讨论你想研究什么</h3><p>输入方向或具体问题，发送后可以反复追问。想好后点“开始文献调研”。</p></div></div>
+      <div class="guide-step"><b>2</b><div><h3>讨论方向，再讨论问题</h3><p>调研会暂停两次。发消息可以纠正、补充当前这一步。点“继续”才进入下一步。</p><p>第一次继续前可选多 Agent 复核。同一个模型会分别核对已有工作的回应、辨别不同解释所需的线索，通常多 2 次调用。</p></div></div>
+      <div class="guide-step"><b>3</b><div><h3>查看研究主张</h3><p>从“研究主张”查看背景、现有方法、问题和动机，或导出完整 Markdown 报告。回到讨论可以继续提意见。</p></div></div>
+      <details class="settings-section"><summary>如何找论文、查记录和改设置？</summary>
+        <p>输入框旁的“＋”可添加论文或研究说明。下方可选模型、思考强度。右上角设置里可以刷新模型，调整预算、文献日期和会议。</p>
+        <p>点击讨论中的过程记录可看检索词、使用的 skill 和分析详情。“文献”可以按标题、作者或笔记搜索，点开查看依据和原文链接。</p>
+        <p>在“记录”中查找旧对话，“研究要点”可查看持续要求。直接发消息纠正即可。</p>
+        <p>左侧选择或搜索研究，悬停可置顶、移至回收站。新建研究沿用设置，从零计算用量。</p>
+      </details>
+      <details class="settings-section"><summary>如何停止和恢复？</summary><p>关闭网页后，本地服务会继续运行。需要暂停时点“停止运行”。关闭本地服务会停止任务并保留已完成的步骤。</p></details>
+      <details class="settings-section"><summary>可选的快捷命令</summary><div id="command-guide" class="prose">正在读取命令说明…</div></details>
+    </div>
   </dialog>
-  <dialog id="result-dialog" class="modal result-modal"><div class="modal-heading"><h2 id="result-title">详情</h2><button class="icon-button" data-close="result-dialog" aria-label="关闭详情">×</button></div><div id="result-body" class="prose"></div></dialog>
-  <dialog id="records-dialog" class="modal">
-    <div class="modal-heading"><h2>讨论与记录</h2><button class="icon-button" data-close="records-dialog" aria-label="关闭记录">×</button></div>
-    <p class="muted">查看已保存的内容不会调用模型。需要修改判断，回到输入框直接说。</p>
-    <div class="settings-actions"><button class="button secondary" data-command="/problems detail">当前讨论</button><button class="button secondary" data-command="/status">研究状态</button><button class="button secondary" data-command="/details">最近一步分析</button><button class="button secondary" data-command="/config">当前设置</button></div>
-    <form id="history-form"><label class="field-label">查找历史对话<input id="history-query" placeholder="输入关键词；留空查看最近对话" maxlength="1000"></label><button class="button primary" type="submit">查看对话记录</button></form>
+  <dialog id="result-dialog" class="modal result-modal" aria-labelledby="result-title">
+    <div class="modal-heading"><h2 id="result-title">详情</h2><button class="icon-button" data-close="result-dialog" aria-label="关闭详情"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div id="result-body" class="modal-body"></div>
   </dialog>
-  <dialog id="attachment-dialog" class="modal">
-    <div class="modal-heading"><h2>添加资料</h2><button class="icon-button" data-close="attachment-dialog" aria-label="关闭附件">×</button></div>
-    <form id="attachment-form"><label class="field-label">资料用途<select id="attachment-kind"><option value="papers">论文资料 · 加入文献库</option><option value="brief">研究说明 · 放入输入框讨论</option></select></label><label class="field-label">选择文件<input id="attachment-files" type="file" multiple accept=".pdf,.txt,.md,.json"></label><p class="muted small">论文支持 PDF、TXT、Markdown 和论文 JSON；研究说明支持 UTF-8 文本。一次最多 10 个文件、合计 8 MB。导入后不会自动调用模型。</p><p id="attachment-error" class="inline-error" role="alert"></p><button class="button primary" type="submit">添加资料</button></form>
+  <dialog id="records-dialog" class="modal" aria-labelledby="records-title">
+    <div class="modal-heading"><h2 id="records-title">讨论与记录</h2><button class="icon-button" data-close="records-dialog" aria-label="关闭记录"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="modal-body">
+      <form id="history-form"><label class="field-label">查找历史对话<input id="history-query" placeholder="输入关键词，留空查看最近对话" maxlength="1000"></label><button class="button primary" type="submit">查看对话记录</button></form>
+      <div class="settings-actions"><button class="button secondary" data-command="/problems detail">当前讨论</button><button class="button secondary" data-command="/status">研究状态</button><button class="button secondary" data-command="/details">最近一步分析</button><button class="button secondary" data-command="/config">当前设置</button></div>
+      <p class="muted small">查看记录不会调用模型。要调整研究方向，请回到讨论发消息。</p>
+    </div>
   </dialog>
-  <dialog id="trash-dialog" class="modal">
-    <div class="modal-heading"><div><span class="eyebrow">RECYCLE BIN</span><h2>暂时收起的研究</h2></div><button class="icon-button" data-close="trash-dialog" aria-label="关闭回收站">×</button></div>
-    <p class="muted">删除的研究保留在本机。恢复后，对话、文献和进度仍然在。</p>
-    <div id="trash-list"></div>
+  <dialog id="attachment-dialog" class="modal" aria-labelledby="attachment-title">
+    <div class="modal-heading"><h2 id="attachment-title">添加资料</h2><button class="icon-button" data-close="attachment-dialog" aria-label="关闭附件"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <form id="attachment-form" class="modal-body">
+      <label class="field-label">资料用途<select id="attachment-kind"><option value="papers">论文资料 · 加入文献库</option><option value="brief">研究说明 · 放入输入框讨论</option></select></label>
+      <label class="field-label">选择文件<input id="attachment-files" type="file" multiple accept=".pdf,.txt,.md,.json"></label>
+      <p class="muted small">论文支持 PDF、TXT、Markdown 和论文 JSON。研究说明支持 UTF-8 文本。一次最多 10 个文件、合计 8 MB。导入后不会自动调用模型。</p>
+      <p id="attachment-error" class="inline-error" role="alert"></p><button class="button primary" type="submit">添加资料</button>
+    </form>
+  </dialog>
+  <dialog id="trash-dialog" class="modal" aria-labelledby="trash-title">
+    <div class="modal-heading"><h2 id="trash-title">回收站</h2><button class="icon-button" data-close="trash-dialog" aria-label="关闭回收站"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="modal-body"><p class="muted">研究保留在本机，恢复后可继续查看对话、文献和进度。</p><div id="trash-list"></div></div>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>

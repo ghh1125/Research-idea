@@ -12,14 +12,14 @@ The browser opens `http://127.0.0.1:8769/`. Keep the terminal running the servic
 
 ## Getting started
 
-1. Click **New research** in the sidebar. Enter a research direction, an initial idea, or a specific question.
+1. Click **New research** in the sidebar. Describe a direction, hypothesis or specific question. The three starter buttons add an editable prompt and preserve what you typed.
 2. Select the **model and reasoning effort** below the input, then send your message to discuss the research goal.
-3. Once the goal is clear, click **Start literature research** above the input. The sidebar shows whether the system is searching, reading, or discussing.
-4. Research pauses for **direction discussion**. Send feedback, questions, or corrections over as many turns as needed. When ready, click **Continue deeper analysis**.
-5. After deeper analysis, research pauses for **problem discussion**. Discuss further, then click **Frame the research proposition** when ready.
-6. Open **Research proposition** at the top to read the result, and click **Export Markdown** to download it. You can continue discussing and produce a revised version after delivery.
+3. Once the goal is clear, click **Start literature research** above the input. The six steps above the discussion show your progress.
+4. At **Direction discussion**, open the background and existing approaches, then expand individual questions. Ask for changes as often as you like. Click **Continue deeper analysis** when ready.
+5. At **Problem discussion**, open the priority questions to see the reasoning and the closest papers. If reviews are available, **复核意见** shows what earlier work established and whether the evidence can be obtained. Send corrections before you click **Continue to the research proposition**.
+6. **Research proposition** opens with the main claim. Read the supporting argument, open **Full report** for the complete record or click **Export Markdown** to download it. You can return to the discussion to request revisions.
 
-**Messages discuss and revise the current step; Continue advances the workflow.** If you have an unsent draft, send it and wait for the reply, or clear it before continuing. Research-brief attachments also enter the input first; they are not sent automatically.
+**Messages discuss and revise the current step. Click Continue to advance.** Send or clear any draft first. During a run, you can write your next message. Unsent drafts stay in this browser, separately for each project.
 
 Open the top-right **? User guide** at any time for these instructions and the location of each feature. No CLI commands are required. Control names below are English translations of the current Chinese interface labels.
 
@@ -28,21 +28,21 @@ Open the top-right **? User guide** at any time for these instructions and the l
 | What you want to do | Web control | How it works |
 | --- | --- | --- |
 | Change model or reasoning effort | Two dropdowns below the input | Saves automatically and affects subsequent calls. |
-| Refresh models or check sign-in method | Top-right Settings → Refresh models / Sign-in method | Reads the local Codex setup; does not show keys or query your balance. |
-| Change call and time limits | Settings, or Adjust in the sidebar | Enter time in minutes. Raising limits preserves usage already recorded. |
+| Refresh models or check sign-in method | Settings → General → Refresh models / Sign-in method | Reads the local Codex setup without displaying keys or querying your balance. |
+| Change call and time limits | Settings → Budget and storage, or Adjust in the sidebar | Enter time in minutes. Raising limits preserves usage already recorded. |
 | Change paper dates and venues | Settings → Literature scope and reading | Use rolling months or fixed dates; venues can independently use their latest public edition. |
-| Adjust paper and problem counts | Full-text reading limit in Settings; Literature scope and reading | Broad reading covers up to 40 papers initially; full text is read as needed. All stages share the model-call budget. |
-| Specify hardware, data, or time constraints | Settings → Resources and research constraints | Leave unknown conditions blank. |
-| Get two independent perspectives | Settings → 选题多 Agent 复核 | Enable before continuing past the direction discussion. Review notes appear in the conversation and report details. Usually two extra calls with the current model. |
+| Adjust paper and problem counts | Settings → Literature scope and reading | The first pass covers up to 40 abstracts. Full texts are read as needed, within the same budget. |
+| Specify hardware, data or time constraints | Settings → General → Resources and research constraints | Leave unknown conditions blank. |
+| Get two independent perspectives | **多 Agent 复核** below the input or Settings → General | Enable before continuing past direction discussion. The same model normally makes two additional calls. Opening reviews later uses the saved results. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |
-| Inspect search, skills, and analysis | Process records in the conversation → Expand / Open full details | Viewing saved records does not call the model again. |
-| Check papers and sources | Literature at the top → Abstract / Broad-reading notes / Source evidence | Shows source links, pages, and quotations; excerpts are available when full text has been retrieved. |
+| Inspect search, skills and analysis | Process records in the discussion → Details | Search a group of records by keyword or category. Open any step to see the full entry. |
+| Check papers and sources | Literature → Search or filter → Details | Search by title, author, venue, abstract or notes. Filter for notes, full text or evidence. Click a paper title to open its source when a link is available. |
 | Revisit the current discussion or latest analysis | Top-right Records → Current discussion / Latest analysis | Reads saved content only. |
 | Find earlier conversations | Records → Enter keywords → View conversation history | Leave keywords blank for recent messages, or search the entire project. |
 | Inspect ongoing requirements and revision reasons | Research notes at the top | To correct them, send a message in the discussion. |
 | Download results | Research proposition → Export Markdown | Saves to the browser's download directory. Settings also shows the automatic export location. |
-| Create or switch research | New research / Research title in the sidebar | New research inherits current settings but starts with a fresh topic, papers, conversation, and usage. |
+| Create or switch research | New research / Search research / Project name in the sidebar | A new project inherits settings and starts with a fresh topic, library, conversation and budget. |
 | Pin, delete, or restore research | Buttons beside the research title / Trash in the sidebar | Deleted research can be restored. Stop running research before deleting it. |
 | Stop or resume | Stop beside the running indicator / Resume research after stopping | Completed steps are retained. At a discussion pause, use Continue. |
 

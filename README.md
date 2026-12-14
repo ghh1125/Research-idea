@@ -12,7 +12,7 @@ The final output focuses on five things: **What does the field need? → What ha
 
 **Language:** all public user and developer guides are available in English and Simplified Chinese. Use the language switch at the top of each page. The CLI, Web interface, and generated research reports primarily use Chinese; documentation language does not change the application language.
 
-**Local Web workbench:** discussion, literature research, and checkpoints share the same project records as the CLI. A warm paper interface includes a stage sidebar, pinned projects, recoverable trash, and Codex model/effort selection. See the [Web guide](docs/web-workbench.md).
+**Local Web workbench.** Start a conversation, explore the literature and review candidate questions in the browser. The [Web workbench](docs/web-workbench.md) and CLI share project records and checkpoints.
 
 ## 2. What makes a good research idea?
 
@@ -64,7 +64,7 @@ flowchart TD
 
 **What would change if we knew the answer?** Each candidate names the strongest existing response and a plausible competing explanation. The discussion identifies an observation or property that could tell them apart, how to obtain it, and the assumption most likely to fail. The final proposition briefly explains where to start and why it could work.
 
-**Optional multi-agent review.** Before you leave the direction discussion, type `/agents on` or enable **选题多 Agent 复核** in Web settings. The same model reads the whole set twice in separate contexts. One reviewer asks what would remain even if prior work achieved everything it claimed. The other checks whether the information needed to tell explanations apart is obtainable. Their questions guide focused reading and the final choice. This normally costs two additional model calls for the whole set, with no extra pause or vote. See [workflow](docs/workflow.md) and [design sources](docs/sources.md).
+**Optional multi-agent review.** Before you leave the direction discussion, type `/agents on` or turn on **多 Agent 复核** below the Web input. The same model reads the whole set twice in separate contexts. One reviewer asks what would remain even if prior work achieved everything it claimed. The other checks whether the information needed to tell explanations apart is obtainable. Their questions guide focused reading and the final choice. This normally costs two additional model calls for the whole set, with no extra pause or vote. See [workflow](docs/workflow.md) and [design sources](docs/sources.md).
 
 **Different starting points need different reasoning.** A broad direction invites comparison of distinct important questions. An existing, coherent idea calls for refining its whole argument. A request to critique a problem calls for examining its premises and the strongest existing responses. The system makes this interpretation before search, shows it briefly, and lets you correct it in ordinary conversation.
 
@@ -216,7 +216,7 @@ For a guided setup of the topic, model, papers, and budget, run `research-idea l
 
 ### Launch the Web: research in your local browser
 
-The sidebar switches, creates and pins research projects, with six stages showing actual progress. Deletion moves projects to recoverable local trash. Send discusses the current content; Start begins literature research; Continue explicitly advances after each discussion pause. Papers, reports, notes and budgets come from actual project records.
+Use the sidebar to create, search, switch and pin projects. Deleted projects go to local Trash. The tracker above the conversation shows the current stage. **Send** discusses your goal. **Start literature research** begins the review. At each of the two pauses, send feedback as often as needed, then click **Continue** to advance.
 
 macOS / Linux:
 
@@ -234,7 +234,7 @@ The browser opens **http://127.0.0.1:8769/** automatically. Keep the terminal op
 
 Use `research-idea web --projects ./research-projects --output ./results` to choose the project root and the output directory for new research. Existing CLI projects share their SQLite records and checkpoints. New Web projects default to `gpt-6-astra`; effort choices use Codex's original names from its local model catalog. Closing the browser leaves research running; Stop preserves completed checkpoints. A model catalog is not an entitlement check; other backends remain configurable through the CLI. The service listens only on loopback and checks origins and session tokens for writes. See the [Web guide](docs/web-workbench.md).
 
-**No CLI commands needed in the browser:** choose the model and effort from dropdowns; adjust dates, venues, and budgets in Settings. Use **＋** to add papers or a research brief, and **Records** to revisit discussions or search conversation history. Messages discuss the current step; **Continue** advances it. The top-right **? guide** explains the Web controls. See the [Web guide](docs/web-workbench.md).
+**You can use the browser without typing commands.** Choose a model and reasoning effort below the input. Use **＋** for papers or a research brief and **Settings** for dates, venues and budgets. Expand a question to see why it matters. **Literature** lets you search the papers and inspect evidence. **Research proposition** shows the main claim first and lets you export the full report. See the [Web guide](docs/web-workbench.md).
 
 ### CLI: start a research run directly
 

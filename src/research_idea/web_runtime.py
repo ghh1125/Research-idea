@@ -23,7 +23,7 @@ from .locking import project_lock
 from .output_paths import saved_report
 from .problem_dialogue import WAITING_BY_KIND, problem_text
 from .store import Store
-from .landscape import reference_papers
+from .landscape import research_mode, source_records
 
 
 SETTINGS = {'model', 'reasoning_effort', 'max_calls', 'max_seconds', 'timeout_s',
@@ -33,6 +33,66 @@ SETTINGS = {'model', 'reasoning_effort', 'max_calls', 'max_seconds', 'timeout_s'
             'arxiv_categories'}
 PUBLIC_SETTINGS = SETTINGS | {'backend', 'output_dir', 'search_source'}
 STEPS = ['明确方向', '文献调研', '方向讨论', '深入分析', '问题讨论', '研究主张']
+
+
+def reading_views(store, checkpoint, citations, completed):
+    """Build the short Web views from saved results, including CLI-only projects."""
+    from .presentation import activity_summary
+
+    current = checkpoint.get('current') or {}
+    direction = checkpoint.get('kind') == 'direction'
+    cases = current.get('problem_seeds' if direction else 'opportunities', [])
+    names = {case.get('id'): f'问题 {i}' for i, case in enumerate(cases, 1)}
+
+    def render(text):
+        return citations.text(text or '', compact=True)
+
+    def reason(case):
+        text = selected.get(case.get('id'), '')
+        return render(re.sub(r'(?<![a-zA-Z0-9_/.-])(?:seed_\d+|p\d+)(?![a-zA-Z0-9_/-])',
+                             lambda match: names.get(match[0], match[0]), text))
+
+    selected = {item['opportunity_id']: item['selection_reason']
+                for item in current.get('selected_problems', [])}
+    questions = []
+    for case in cases:
+        questions.append({
+            'question': render(case.get('question')),
+            'reason': render(case.get('entry_reason' if direction else 'why_it_matters')),
+            'priority': reason(case),
+            'sources': [citations.paper(pid) for pid in case.get('closest_work_ids', [])],
+        })
+    discussion = {
+        'kind': checkpoint.get('kind'),
+        'focused': research_mode(checkpoint.get('research_intent'))['kind'] == 'focused_question',
+        'background': render(current.get('background_logic') if direction else
+                             current.get('research_frame', {}).get('literature_logic')),
+        'questions': questions,
+        'approaches': [{'name': render(a.get('name')), 'principle': render(a.get('principle')),
+                        'progress': render(a.get('achieved_progress')),
+                        'sources': [citations.paper(pid) for pid in a.get('paper_ids', [])]}
+                       for a in current.get('approach_landscape', [])],
+    }
+    notes = []
+    reviews = store.get('problem_reviews') or {}
+    for key, label in (('review_prior_work', '已有工作回答了什么'),
+                       ('review_tractability', '关键线索能否取得')):
+        review = reviews.get(key)
+        if review:
+            notes.append({'stage': key, 'label': label,
+                          'text': activity_summary(key, review, citations)})
+
+    brief = store.get('research_brief') if completed else None
+    summary = None
+    if brief and brief.get('research_claim'):
+        summary = {key: render(brief.get(key)) for key in (
+            'title', 'background', 'existing_methods', 'problem', 'motivation',
+            'research_claim', 'why_tractable', 'why_priority')}
+        ids = list(brief.get('closest_work_ids', []))
+        ids.extend(citations.evidence[eid]['paper_id'] for eid in brief.get('evidence_ids', [])
+                   if eid in citations.evidence)
+        summary['sources'] = [citations.paper(pid) for pid in dict.fromkeys(ids)]
+    return {'discussion': discussion, 'review_notes': notes, 'brief': summary}
 
 
 class WebWorkspace:
@@ -198,7 +258,8 @@ class WebWorkspace:
                 index = 5
             steps = [{'label': label, 'state': ('complete' if i < index or status == 'completed' else
                      'current' if i == index else 'pending')} for i, label in enumerate(STEPS)]
-            result = {'id': ident, 'title': store.get('topic') or '新的研究', 'status': status,
+            topic = store.get('topic')
+            result = {'id': ident, 'title': topic or '新的研究', 'has_topic': bool(topic), 'status': status,
                       'pinned': bool(store.get('web_pinned', False)),
                       'busy': busy or external, 'external': external, 'stopping': stopping,
                       'mode': mode, 'interrupted': interrupted, 'stage': index, 'steps': steps,
@@ -207,24 +268,34 @@ class WebWorkspace:
                       'modified': (project / 'research.sqlite3').stat().st_mtime,
                       'calls': store.get('calls_used', 0), 'max_calls': cfg['max_calls'],
                       'elapsed': max(store.get('elapsed_s', 0), base_time + extra_time),
-                      'max_seconds': cfg['max_seconds'], 'model': cfg['model'],
-                      'paper_count': len(reference_papers(store))}
+                      'max_seconds': cfg['max_seconds'], 'model': cfg['model']}
             if brief:
+                # The sidebar needs the union of IDs, never every paper's body.
+                ids = {r[0] for r in store.db.execute('SELECT id FROM papers')}
+                ids.update(p['id'] for p in source_records(store))
+                result['paper_count'] = len(ids)
                 return result
             rows = store.db.execute("SELECT id,timestamp,payload FROM events WHERE kind='web_output' ORDER BY id DESC LIMIT 240").fetchall()
             events = [{'id': r[0], 'time': r[1], **json.loads(r[2])} for r in reversed(rows)]
             report_path = saved_report(store)
             from .citations import Citations
             citations = Citations.from_store(store)
+            result['paper_count'] = len(citations.papers)
+            messages = transcript(store)
+            for message in messages:
+                if message.get('role') == 'assistant' and 'ev_' in message.get('content', ''):
+                    message['display_text'] = citations.text(message['content'], compact=True)
+            result.update(reading_views(store, checkpoint, citations, status == 'completed'))
             result.update(config={k: cfg[k] for k in PUBLIC_SETTINGS}, path=str(project),
                           checkpoint_time=checkpoint.get('created_at'),
-                          messages=transcript(store), events=events,
+                          messages=messages, events=events,
                           memory=memory_text(store), problem=problem_text(store, detail=True),
                           report=report_path.read_text(encoding='utf-8') if report_path.is_file() else '',
                           report_path=str(report_path) if report_path.is_file() else '',
-                          papers=[{**{k: p.get(k) for k in ('id', 'title', 'url', 'year', 'abstract', 'content_kind', 'authors')},
+                          papers=[{**{k: p.get(k) for k in ('id', 'title', 'url', 'year', 'venue', 'abstract', 'content_kind', 'authors')},
+                                   'citation': citations.paper(p['id']),
                                    'text_excerpt': str(p.get('text') or '')[:8000]}
-                                  for p in reference_papers(store)],
+                                  for p in citations.papers.values()],
                           literature_landscape=store.get('literature_landscape'),
                           evidence=[{**e, 'display_text': citations.block(e)} for e in citations.evidence.values()], last_job=last_job)
             return result

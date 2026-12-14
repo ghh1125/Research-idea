@@ -258,6 +258,81 @@ class RuntimeTests(unittest.TestCase):
         _, result = self.action(p['id'], 'chat', message='/status')
         self.assertIn('论文：1', result['messages'][0]['text'])
 
+    def test_project_list_counts_abstracts_and_full_papers_once_without_loading_bodies(self):
+        project = self.create(title='对话中的证据')
+        store = Store(Path(project['path']))
+        try:
+            store.set('literature_landscape', {'sources': [{'id': 'p0'}, {'id': 'p1'}]})
+            store.put('papers', {'id': 'p1', 'title': 'Original', 'url': 'https://example.org/p1'})
+            store.put('papers', {'id': 'p2', 'title': 'Other paper'})
+            store.replace_evidence('p1', [{'id': 'ev_abcdef123456', 'paper_id': 'p1', 'quote': 'Evidence'}])
+            store.set('chat_messages', [{'role': role, 'content': 'ev_abcdef123456'}
+                                        for role in ('user', 'assistant')])
+        finally:
+            store.close()
+        with patch.object(Store, 'rows', side_effect=AssertionError('loaded papers on the sidebar')):
+            summaries = self.server.workspace.list_projects()
+        self.assertEqual(summaries[0]['paper_count'], 3)
+        p = self.get(project['id'])
+        self.assertEqual(p['paper_count'], 3)
+        self.assertEqual(p['messages'][0]['content'], 'ev_abcdef123456')
+        self.assertNotIn('display_text', p['messages'][0])
+        self.assertEqual(p['messages'][1]['display_text'], '[Original](https://example.org/p1)')
+
+    def test_web_reads_questions_sources_and_saved_reviews_without_running_a_worker(self):
+        p = self.create(title='新的研究')
+        self.assertTrue(p['has_topic'])
+        self.assertEqual(p['review_notes'], [])
+        review = {'cross_case_insight': '需要另一种观察', 'findings': [{
+            'opportunity_id': 'seed_1', 'question': '问题甲', 'upside': '收益',
+            'challenge': '机会成本', 'implication': '保留原问题', 'reading_question': '哪些条件',
+            'sources': [{'paper_id': 'a', 'relation': 'lead', 'evidence_ids': []}]
+        }]}
+        pool = {'background_logic': '领域背景',
+                'approach_landscape': [{'name': '路径一', 'principle': '原理',
+                                        'achieved_progress': '进展', 'paper_ids': ['a']}],
+                'problem_seeds': [{'id': 'seed_1', 'question': '问题甲', 'entry_reason': '缘由'}]}
+        checkpoint = {'kind': 'direction', 'state': 'discussing', 'current': pool,
+                      'research_intent': {'mode': 'refine'}}
+        store = Store(Path(p['path']))
+        try:
+            store.set_many({'literature_landscape': {'sources': [{
+                'id': 'a', 'title': 'Paper A', 'venue': 'ACL', 'doi': '10.1234/abc',
+                'content_kind': 'abstract'}]},
+                'problem_checkpoint': checkpoint, 'status': 'awaiting_direction_discussion',
+                'calls_used': 7, 'problem_reviews': {'review_prior_work': review},
+                'research_brief': {'title': '上次主张', 'research_claim': '不能提前显示'}})
+        finally:
+            store.close()
+        with patch.object(self.server.workspace, 'work') as worker:
+            p = self.get(p['id'])
+            worker.assert_not_called()
+        self.assertIsNone(p['brief'])
+        self.assertEqual(p['calls'], 7)
+        self.assertTrue(p['discussion']['focused'])
+        self.assertEqual(p['discussion']['questions'][0]['reason'], '缘由')
+        self.assertEqual(p['papers'][0]['venue'], 'ACL')
+        self.assertEqual(p['discussion']['approaches'][0]['sources'], [p['papers'][0]['citation']])
+        self.assertEqual(len(p['review_notes']), 1)
+        self.assertIn('https://doi.org/10.1234/abc', p['review_notes'][0]['text'])
+        self.assertIn('机会成本', p['review_notes'][0]['text'])
+        self.assertNotIn('seed_1', p['review_notes'][0]['text'])
+        store = Store(Path(p['path']))
+        try:
+            checkpoint['state'] = 'confirmed'
+            store.set_many({'problem_checkpoint': checkpoint, 'status': 'completed',
+                            'research_brief': {'title': '当前主张', 'research_claim': '最终内容',
+                                               'closest_work_ids': ['a'], 'not_public': 'omit'},
+                            'problem_reviews': {'review_tractability': review, 'review_prior_work': review}})
+        finally:
+            store.close()
+        p = self.get(p['id'])
+        self.assertEqual([r['stage'] for r in p['review_notes']], ['review_prior_work', 'review_tractability'])
+        self.assertEqual(p['brief']['research_claim'], '最终内容')
+        self.assertEqual(p['brief']['sources'], [p['papers'][0]['citation']])
+        self.assertNotIn('not_public', p['brief'])
+        self.assertNotIn('brief', self.request('GET', '/api/projects')[1]['projects'][0])
+
     def test_discussion_run_continue_and_reload_use_real_project_state(self):
         p = self.create()
         ident = p['id']
