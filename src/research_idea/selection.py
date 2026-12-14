@@ -46,14 +46,15 @@ def rank_metadata(records, queries):
         tuple(-ord(c) for c in p['selection']['date']), -p['selection']['relevance'], p['id']))
 
 
-def discovery_pool(records, entries, plan, limit=40):
+def discovery_pool(records, entries, plan, limit=40, *, balance_queries=False):
     """Interleave actual route retrievals before bounded semantic screening.
 
     ``records`` are already deduplicated papers; ``entries`` are the search
     ledger entries containing query and metadata. Alias matches recover every
     query that actually returned a paper, independently of lexical ranking.
     Returned records add discovery_provenance and normal selection scores;
-    inputs are unchanged. Legacy plans use the same global ranking as before.
+    inputs are unchanged. Focused reading can interleave separate questions
+    even when there is no initial discovery plan.
     """
     if limit <= 0:
         return []
@@ -84,6 +85,10 @@ def discovery_pool(records, entries, plan, limit=40):
     all_queries = [entry.get('query', '') for entry in entries]
     ranked = rank_metadata(enriched, all_queries)
     pools = []
+    if balance_queries and len(provenance) > 1:
+        for item in provenance.values():
+            matches = [paper for paper in enriched if item in paper['discovery_provenance']]
+            pools.append(deque(rank_metadata(matches, [item['query']])))
     for route in routes:
         own_queries = [item['query'] for item in provenance.values() if route['id'] in item['route_ids']]
         own_records = [paper for paper in enriched if any(

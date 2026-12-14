@@ -29,6 +29,7 @@ PROBLEM = {'research_frame': {'user_goal': '提高跨任务能力'},
 BRIEF = {'title': '有限资源下的能力迁移', 'background': '希望提高跨任务能力。',
          'existing_methods': '已有方法改善已见任务表现。', 'problem': '换条件后能力难以延续。',
          'motivation': '研究能力迁移受阻的原因。', 'research_claim': '考察条件变化如何影响迁移。',
+         'why_tractable': '已有记录能区分原任务和条件变化后的表现。',
          'why_priority': '它直接关系到能力的实际使用。',
          'closest_work_ids': ['paper1'], 'evidence_ids': ['e1']}
 

@@ -27,7 +27,7 @@ from .landscape import reference_papers
 
 
 SETTINGS = {'model', 'reasoning_effort', 'max_calls', 'max_seconds', 'timeout_s',
-            'max_papers', 'max_candidates', 'constraints', 'auto_search',
+            'max_papers', 'max_candidates', 'constraints', 'auto_search', 'multi_agent',
             'search_results_per_query', 'search_date_mode', 'strategy_months', 'novelty_months',
             'search_since', 'search_until', 'conference_policy', 'search_venues', 'search_source',
             'arxiv_categories'}

@@ -104,6 +104,20 @@ raise SystemExit(worker.main())
         await self.chat.handle('/scope ai-recent')
         self.assertEqual(load_config(self.project)['conference_policy'], 'latest')
 
+    async def test_optional_reviewer_setting_does_not_start_research(self):
+        await self.chat.handle('/agents')
+        self.assertIn('已关闭', self.events[-1][1])
+        await self.chat.handle('/agents on')
+        self.assertEqual(len(self.events), 2)
+        self.assertIn('已开启', self.events[-1][1])
+        self.assertTrue(load_config(self.project)['multi_agent'])
+        with self.assertRaises(ValueError):
+            await self.chat.handle('/agents maybe')
+        self.assertTrue(load_config(self.project)['multi_agent'])
+        await self.chat.handle('/agents off')
+        self.assertFalse(load_config(self.project)['multi_agent'])
+        self.assertFalse(self.chat.busy)
+
     async def test_settings_persist_and_invalid_strength_preserves_config(self):
         await self.chat.handle('/model custom-model')
         await self.chat.handle('/reasoning high')

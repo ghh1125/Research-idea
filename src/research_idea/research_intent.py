@@ -128,6 +128,9 @@ def apply_formulation(problem, intent):
     if form['strategy'] == 'select':
         form['opportunity'] = deepcopy(next(c for c in result['opportunities']
                                            if c['id'] == form['member_ids'][0]))
+        entry = result.get('problem_contrasts', {}).get(form['member_ids'][0], {}).get('entry')
+        if entry:
+            form['entry'] = deepcopy(entry)
     else:
         result['opportunities'].append(deepcopy(form['opportunity']))
     result['selected_problems'] = [{'opportunity_id': form['opportunity']['id'],

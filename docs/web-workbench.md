@@ -33,6 +33,7 @@ Open the top-right **? User guide** at any time for these instructions and the l
 | Change paper dates and venues | Settings → Literature scope and reading | Use rolling months or fixed dates; venues can independently use their latest public edition. |
 | Adjust paper and problem counts | Full-text reading limit in Settings; Literature scope and reading | Broad reading covers up to 40 papers initially; full text is read as needed. All stages share the model-call budget. |
 | Specify hardware, data, or time constraints | Settings → Resources and research constraints | Leave unknown conditions blank. |
+| Get two independent perspectives | Settings → 选题多 Agent 复核 | Enable before continuing past the direction discussion. Review notes appear in the conversation and report details. Usually two extra calls with the current model. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |
 | Inspect search, skills, and analysis | Process records in the conversation → Expand / Open full details | Viewing saved records does not call the model again. |

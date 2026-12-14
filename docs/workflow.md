@@ -30,6 +30,16 @@ The interactive CLI saves a discussion version with `kind=direction` and pauses.
 
 ## Analyze different problems before comparing their research value
 
+For each question, ask which information could distinguish the competing explanations. Who would record it, when, and under what conditions? If it comes from different sources, can the records be matched to the same subject and time? Identify the single assumption most likely to break this reasoning. A theoretical question can use a property, construction or counterexample.
+
+Optional reviews run after this analysis and before targeted reading. Enable `/agents on` before continuing from the direction discussion. The controller builds a common card for each question, covering the question, the prior response, a possible cause, an alternative and how to tell them apart, the consequence of learning the answer, and a starting point. The two tasks see user constraints, corrections and prior results. They receive neither the author's original recommendation nor each other's answers. These are separate calls to the same model, so they can still share biases.
+
+One reviewer accepts the best existing contribution on its own terms and identifies what remains. The other tries to explain how the available information could mislead us. A specific disagreement may guide the existing reading slots. Direct comparisons use the novelty window. Work on the same obstacle elsewhere, or on obtaining a critical signal, uses the strategy window. The abstract shortlist interleaves queries before semantic screening. The model can select either source, both, or neither.
+
+After reading, the main researcher explains how the strongest objection affected the choice. A valuable but risky question can remain the priority. The final text briefly identifies how to start and why the clue could be informative. It stops before detailed design or experiments.
+
+For each question, identify what the closest work achieved and what still needs explaining. Ask when a simpler explanation would lead to a different conclusion, or which meaningful boundary of an existing result is at stake. Then suppose the question has an answer. A second question might remain important in its own right, become a consequence of the first, or turn out to describe the same difficulty. The comparison informs the choice to select, reframe, or combine directions. It adds no separate approval step.
+
 Each direction first runs `deepen_problem` independently against the same starting material, explaining existing responses, possible causes, consequences, and research value. `plan_problem_reading` then receives this complete `problem_analysis` and targets premises that could change the judgment. Sufficient material needs no extra reading. Otherwise at most two questions and two sources use the existing call and time budgets; there is no mandatory novelty-review pass for every candidate.
 
 Targeted reading extracts evidence and, in the same call, creates a transferable understanding of the paper: its problem, core causal explanation, sources of inputs and key feedback, actual processing, and judgments its outputs support. It explains how the paper changes, supports, or redefines the current difficulty, feeding later analysis and synthesis. Author claims, accounts of prior work, our inferences, and conjectures stay distinct. Papers need not each have a defect. When helpful, source examples explain the process; illustrations are not treated as real results, nor does a small example automatically define the research scope.
@@ -64,6 +74,10 @@ Acknowledge existing contributions. Do not manufacture motivation by doubting a 
 Explanations of narrowing or redirecting a problem reuse `reasoning_updates`, `changes.reason`, `revision_reason`, and selection rationale. They identify the closest work's actual coverage and the important difficulty that remains, instead of repeatedly adding special conditions to manufacture novelty or adding a fixed review stage.
 
 ## Second discussion: is the problem clear, and why prioritize it?
+
+When a premise changes, the current argument drops the affected explanation and refreshes the selection reason, even if the question keeps its ID. The saved discussion preserves earlier versions. A request for clarification alone can leave the question and its reasoning intact.
+
+For a mix of named papers and a search, the first requested paper takes one slot. Further named papers and new hits compete on how much they could change the judgment. If a selected body is unavailable, a deferred original with an available full text can take its place. With only named papers, each question gets a first choice before either gets a second. Search hits, selections and actual readings are recorded separately.
 
 Save a version with `kind=problem` and pause. Users can ask further questions, correct reasoning, change emphasis, or introduce a new problem. A specific information gap may trigger new search or rereading: at most two reading questions and two sources per turn, followed by a reply and an updated research judgment. Without a necessary gap, discuss directly.
 

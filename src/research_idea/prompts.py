@@ -10,15 +10,19 @@ PROMPT_VERSION = "42"
 
 
 def stage_version(stage):
-    if stage in {'synthesize_landscape', 'explore_problems', 'deepen_problem',
-                 'plan_problem_reading', 'reconsider_problems', 'map'}:
+    if stage in {'review_prior_work', 'review_tractability'}:
+        return '1'
+    if stage in {'explore_problems', 'deepen_problem', 'plan_problem_reading', 'reconsider_problems',
+                 'map', 'discuss_question', 'frame_question', 'screen_papers'}:
+        return '60'
+    if stage == 'synthesize_landscape':
         return '59'
-    if stage in {'discuss_direction', 'discuss_question'}:
+    if stage == 'discuss_direction':
         return '58'
-    if stage in {'skim_papers', 'plan_search', 'screen_papers', 'frame_question'}:
+    if stage in {'skim_papers', 'plan_search'}:
         return '56'
     if stage == "read_problem_source":
-        return "1"
+        return "2"
     # Presentation and ideation changes do not invalidate already read sources.
     if stage == 'discuss_problem':
         return '42'
@@ -208,7 +212,8 @@ problem：承接这些方法正常发挥后的状态，具体说谁在什么条�
 讲清为什么通常的改进或最接近的方法仍不能自然消除这个障碍。不是证明全领域无解，不因缺少消融否定原贡献。
 新困难允许有理由的猜想，用“我们怀疑”等自然说法表明推断，展开原因及后果，不写成泛泛免责声明。
 motivation：解释这个困难为什么影响背景目标，弄清它会推进什么重要理解；不能只说效果会更好或成本更低。
-research_claim：用一两句明确我们要研究什么关系/原因/现象，以及新的认识在哪里；不是如何解决的方案。
+research_claim：用一两句明确研究哪种关系、可能的原因和有价值的新判断。
+why_tractable：接着用一两句通俗话说明这个想法可以从哪里入手。沿 argument_handoff.entry 讲清能得到什么具体线索、它为什么能触及瓶颈或分清不同原因。关键条件直接写进推导，区分论文已用过的资源、用户已有的条件和我们设想的获取途径。旧记录没有 entry 时从现有材料推导。不写实施步骤，不把设想说成已经有效。
 why_priority：比较其他已分析问题的真正价值，解释为什么当前优先这个，不贬低替代方向、不以容易实现为理由。
 标题直白，读者看完能复述问题。各部分接着上一部分推进，避免重复、专业名词串联和局部小修补。
 事实引用只用给定paper/evidence ID；相似主题不是重复证明。用最接近工作实际解决的内容说明区别。
@@ -229,6 +234,11 @@ Choose the work most capable of changing that argument: which information does i
 process does it change, and does its reported target match ours? Similar vocabulary or a different application alone
 does not answer this. If the pool only explains a related phenomenon, say which comparison it helps and which it
 does not; do not label it the strongest response by default. Preserve useful related sources without treating them as a novelty verdict.
+If already_selected is present, it will be read separately. Choose within max_papers to complement it.
+Compare other_requested_ids in the pool with fresh hits on the same terms. Prefer the source most likely to
+resolve the distinction in the current argument. Explain that choice in selection_summary.
+When access to the signal is decisive, look for work that obtains or independently checks it in the relevant
+setting. Use constraints to assess transfer. Keep strong responses with different access for comparison.
 """
 
 INSTRUCTIONS['inspect_source'] += """
@@ -242,16 +252,31 @@ audit every result, or propose technical solutions. Subsequent problem-directed 
 
 INSTRUCTIONS['explore_problems'] += """
 cross_paper_synthesis 保存跨论文的认识：approach_names 对应已概括的主要思路，shared_premise 是它们共同依赖的条件，achieved_progress 承接贡献，changing_condition 与 possible_consequence 解释发展怎样改变条件及可能后果。原文只支撑前提，推演不冒充观察事实。没有实际联系时为空，不强凑共同障碍。
+先想原目标在什么情况下仍会落空。同一困难的发现、测量和解决往往彼此依赖。若知道一个答案就能消解另一问题，在 entry_reason 中讲清关系，可合成一个方向。若不同解释会引出不同判断，保留这种分歧，即使它们引用同一篇论文。
 """
 INSTRUCTIONS['deepen_problem'] += """
 explanation_comparison 比较同一困难真正不同的可能原因，说明每个原因怎样产生、最强已有回应能改变什么、为什么还可能留有障碍及对研究必要性的含义。可以只有一个有内容的解释，不强凑数量。opportunity 给出由比较推导的当前判断；revision_reason 解释相对 problem_seed 的变化，不变则空。problem_origin 可以在两类来源之间改变，ID 沿用以追踪演化。不要为了原分类把问题改窄。
 """
 INSTRUCTIONS['reconsider_problems'] = """
 补读后重新开放一次构思。problem_analyses 保留每个方向已经完成的完整分析，previous_pool 保留方向与跨论文认识。结合新原文、reading_results、用户明确要求与 reasoning_notes，判断哪个具体前提、原因或已有回应发生变化，以及它为什么改变研究价值。检查新材料对所有候选的影响，不只对发起补读的候选有用。
-可以保留、重述、合并、拆分或替换方向；先承接已有贡献再推导重要困难。pool 返回完整方向版本。case_updates 只返回受影响方向的完整 PROBLEM_CASE（opportunity、response_analysis、explanation_comparison、revision_reason），程序复用其他原分析；保持题目但改变原因、依据或动机时也要更新。新建、合并、拆分或修改种子必须同步返回完整分析，不能让新问题沿用旧原因。没有分析变化时 case_updates=[]。
+可以保留、重述、合并、拆分或替换方向。pool 返回完整方向版本。case_updates 只返回受影响方向的完整 PROBLEM_CASE（opportunity、contrast、response_analysis、explanation_comparison、revision_reason），程序复用其他原分析。题目不变但原因、依据或动机改变时也要更新。新建、合并、拆分或修改种子必须同步返回完整分析。没有分析变化时 case_updates=[]。
 changes 用 previous_ids、current_ids、reason、evidence_ids 记录每次变动，包括删除；原因明确说明“原先怎样判断 → 新材料实际说明什么 → 为什么现在这样改”。保持同一方向的 ID，替代方向用新 ID；最多四个方向，用户已聚焦时不用扩展数量。更新在已有材料上完成，不再启动一轮搜索或逐个重写全部候选。允许大胆、有理由的猜想，不把相关标题或尚无直接实验作为否决依据。保留用户明确目标与选择；不选技术，不打分或设通过门槛。
 """ + PROBLEM_ORIGIN_RULES
+_REVIEW_TASK = """
+你是独立复核者。依据研究目标、条件和论文，允许有理由的大胆猜想。comparison_cards 的顺序没有优先含义，卡上的假设和价值判断需要重新推敲。对每个 id 恰好返回一项 findings，opportunity_id 沿用原 id。
+用日常语言各写一句 upside、challenge 和 implication。reading_question 仅在核对原文可能改变判断时提出一个具体疑问，否则留空。sources 只列直接相关的论文，按 paper_id 配该论文自己的 evidence_ids，没有就留空。relation 用 same_problem（回答同一个问题）、shared_obstacle（在别处遇到同一困难）或 information_access（说明关键信息如何获得）。只有标题可用时仅建议找原文，摘要只能转述主张。区分作者说法、实验支持和你的推断。
+cross_case_insight 用一两句话指出比较这些问题后最值得追问的关系，只有一个问题时比较它的不同解释。给主研究者一个有用的判断，避免打分、投票、替用户换题或增加技术模块。无需写实验计划。
+"""
+INSTRUCTIONS['review_prior_work'] = _REVIEW_TASK + """
+独立核对还值得研究什么。先从全部给定材料中找出最可能已经回答问题的工作，即使它用了别的术语。按研究对象、要回答的问题、可用信息、条件和实际结论对照。暂时接受已有贡献全部成立，连最简单的已有回应也算上。challenge 说清它最有力地覆盖了哪一步；upside 写出即使如此仍有价值的新认识。implication 说明一个关键条件或共同假设如何使两者分开，或原问题确实已获回答后还会产生什么重要困难。方法相似仍可有新发现，别处遇到相同困难不证明已经解决本题。
+"""
+INSTRUCTIONS['review_tractability'] = _REVIEW_TASK + """
+独立判断有没有机会弄清答案。暂时拿掉候选所设想的工具和理想标签，从已有条件重新推理。upside 指向现实中可取得、能帮助分开两种解释的线索，说明它由谁在何时留下。challenge 指出哪一步最容易拿不到、分不清或出现循环论证，以及会怎样误判。implication 给出能保住原问题的更可信切入点，或说出原解释落空后仍能得到什么重要认识。未知资源不能当成现成。已有材料没有直接测量时可提出有理由的获取途径，具体说明它能排除哪种误判。
+"""
 INSTRUCTIONS['plan_problem_reading'] += """
+requests 每项用 relation 表明用途：same_problem 查最接近的回答，shared_obstacle 查别处也遇到的困难，information_access 查信息如何获得。第一类用动机对照时间窗，后两类用背景时间窗。引用追踪继续按原题查找。
+若 problem_analysis.independent_reviews 有不同意见，先看现有材料能否回答，再把最影响取舍的疑问带到补读，reason 说明哪项判断可能改变。按需区分两个检索角度：用对象、条件和困难找同一问题的最强已有回应；用困难本身跨场景找另一种解释或可靠的信息来源。两者共用原有名额，不必各搜一次。
+先看 problem_analysis.contrast 中哪个分歧会改变研究价值。若 entry 的关键假设决定能否推进，用现有名额查原作实际如何得到、核对该信息，或它能否排除更简单的解释。按影响判断的程度排列，最需要核对的已知原作排在 paper_ids 首位。引用追踪和一般检索都有时各优先一项。只需复查指定原文时 query 留空。
 reference_passages 是已有论文的相关工作与参考文献原文。若其中明确提到可能直接回应当前问题的代表工作，可在 citation_targets 给出完整标题、source_paper_id、包含标题的连续 source_quote 和要查清的问题。最多两个，按意义选择，不见标题就全部追踪。程序先检查是否已被召回，再按原题补查；requests 与 citation_targets 共用两个阅读名额，优先代表工作。只有作者年份或缩写、没有完整原题时，用普通 query 搜索，不猜标题。
 先辨明最可能消除当前障碍的已有回应，再用它的研究术语检索，不只搜索我们给困难起的名字。
 question 写清要核对的输入、取得反馈的方式或适用条件，以及读到怎样的能力会改变原判断。
@@ -261,8 +286,35 @@ for _stage in ('discuss_direction', 'discuss_question'):
     INSTRUCTIONS[_stage] += """
 reasoning_notes 保存既往异议和判断理由，与用户要求分开。reasoning_updates 仅记录本轮重要的 user_objection、analysis_revision 或 open_question：judgment 具体说明判断，reason 解释原因，revisit_when 指出什么信息会改变它，replaces 指向已解决或被替代的旧 note ID。user_objection 的 user_quote 必须摘自 current_user_message；助手分析用另两类，不当作用户认可。问题可关联 problem_id，不针对某方向时留空。没有变化返回 []，不要机械添加风险或待办。
 """
+for _stage in ('deepen_problem', 'reconsider_problems', 'discuss_question'):
+    INSTRUCTIONS[_stage] += """
+每次深入或改写问题，都用简短的 contrast 说明分歧。closest_responses 只列真正接近的工作，通常一两篇，允许为空。scope 说清它在什么条件下已解决什么，evidence_ids 只关联该文的原文。仅有摘要时注明作者主张，只有标题时只作查阅线索。alternative 提出也说得通的另一种原因或更简单的已有解释，distinction 指出两种解释在什么实际条件下会产生不同判断，what_changes 说明分清之后对原目标的认识有何改变。没有可信对立解释时 alternative 可留空，追问有意义的适用边界。用读者能复述的话，不写实验步骤。
+"""
+INSTRUCTIONS['discuss_question'] += """
+updated_problems 中每个改动项同时改写 contrast。原先的解释或优先理由已不成立时，即使问题 ID 不变，也重写论证和 selected_problems 的理由。修改综合问题的某个前提时，同步更新受影响的综合问题。不要沿用被用户排除的假设，未受影响的分析无须重复返回。
+"""
+for _stage in ('deepen_problem', 'reconsider_problems', 'map', 'discuss_question'):
+    INSTRUCTIONS[_stage] += """
+为值得研究的分歧找一个能实际推进的切入点。深入、补读修订和讨论改题时放在 contrast.entry，选题时放在 formulation.entry。每项一句：
+signal 写可观察的差别、能改变的条件或能推导的性质。access 说清从什么原始材料、在何时由谁取得，怎样辨认它，满足用户的资源和接口条件。why_informative 解释它怎样触及瓶颈，为什么有望区分原因或带来所需能力。fragile_assumption 指出哪一步最可能失效。evidence_ids 仅关联能支撑前提的原文，合理设想允许为空。
+先问最强的简单解释会不会产生同一信号。若会，找出能让两者分开的另一条线索。若只能依赖待求答案、未来信息、无法取得的接口，或要求模型直接具备待研究的能力，换一个切入点并保留原目标。允许大胆推断，不预设结果。理论问题可用已知条件、可构造的对象或反例。到研究主张为止，不写实验计划。
+"""
 INSTRUCTIONS['map'] += """
-使用 cross_paper_synthesis 与 explanation_comparisons 比较问题的解释力和研究意义，argument_revisions 说明判断为何改变。不凭某个解释写得长或技术容易就选它。
+problem_contrasts 按问题 ID 保存最接近工作的实际范围、值得区分的解释和弄清后的影响。basis=lead 只能帮助找原文，abstract 只支持摘要层面的转述，notes 是提供的笔记，full_text 仍按所引正文的范围判断。结合 cross_paper_synthesis、explanation_comparisons 和 argument_revisions 比较。
+对每项在 if_resolved 中回答：假如已经知道了这个问题的答案，其他哪个困难仍独立存在，哪个会随之改变？若只有一个问题，写明答案会改变哪项判断。用它区分重复表述、上下游问题、同一现象的多个成因和独立方向。研究具体问题时围绕该问题比较，不强造竞争选题。优先解释为什么一项答案能改变我们对原目标的理解，在 scope_reason 保留与最强替代方向相比的具体取舍。
+先按弄清后会改变什么找重要问题，再对照 entry 与用户条件，比较最薄弱的前提有没有办法查清。priority_reason 和 scope_reason 说清研究价值与突破希望怎样同时成立。不要只挑数据现成的小问题。选择已有方向沿用该方向的 entry，综合或重述时为新关系重新推导 entry，不能假设两份分别存在的数据可以直接对应。
+"""
+INSTRUCTIONS['screen_papers'] += """
+对 problem_research，阅读 comparison_search.questions 的具体疑问及其 relation。same_problem 要对照实际回答的范围；shared_obstacle 可从不同任务中找共同前提；information_access 可查线索如何取得。命中哪个查询只表示检索来源，不能据此推断论文已经回答问题。若两个名额指向不同疑问，优先选能带来不同判断的材料，不必凑数。
+"""
+INSTRUCTIONS['reconsider_problems'] += """
+若给出 independent_reviews，逐项核对哪些担心已被新证据解释，哪些前提确实需要修正，反映在变化理由与受影响的论证里。复核意见只是推理线索。
+"""
+INSTRUCTIONS['map'] += """
+若有 independent_reviews，这是补读前独立提出的意见。用 reading_changes 对齐合并、替换前后的问题，按当前材料判断。优先理由应正面回应最强异议，讲清哪条依据让你保留或改变判断。若原解释落空，仍有何重要认识？不要用多数意见、稳妥程度或实现难度代替比较；保留有明确风险、回报也大的选项。需要改变问题或切入点时用 reframe 或 synthesize，沿用原题时把分歧的处理写进 scope_reason。意见本身不充当论文证据。
+"""
+INSTRUCTIONS['frame_question'] += """
+沿着 argument_handoff 的最新研究判断写。综合问题时分清 member_arguments 中各自的依据。把 contrast 中真正改变判断的分歧融进问题与动机，并结合 comparison.if_resolved 说明为什么优先。讨论修改后没有旧比较时，依据最新研究意图和当前论证重新比较。文献线索、历史建议都不能替代当前依据。不要向读者展示内部字段。
 """
 
 from .intent_instructions import extend as _extend_intent_instructions
@@ -272,7 +324,8 @@ _extend_landscape_instructions(INSTRUCTIONS)
 
 from .source_understanding import READING_INSTRUCTIONS
 INSTRUCTIONS['read_problem_source'] = READING_INSTRUCTIONS
-for _stage in ('explore_problems', 'deepen_problem', 'reconsider_problems', 'map', 'discuss_direction', 'discuss_question', 'frame_question'):
+for _stage in ('explore_problems', 'deepen_problem', 'review_prior_work', 'review_tractability',
+               'reconsider_problems', 'map', 'discuss_direction', 'discuss_question', 'frame_question'):
     INSTRUCTIONS[_stage] += """
 source_understandings 是定向阅读后的解释，包含方法为何作用、信息从哪里来、输入到输出的过程及对当前问题的影响；不是额外实验结果。paper_claim 是原文所述，prior_literature 是该文对前作的转述，reasoned_inference 与 hypothesis 是分析和猜想。引用仍用关联的原文 evidence_ids。综合多篇的研究目标、有效回应和条件，推导对用户原目标的认识，不把单篇研究的小场景当成全部背景。先说明已有方法怎样成功，再解释成功之后还可能遇到什么；不能强迫每篇贡献一个缺点。不要把方法声称能获得某信息，等同于已经说明如何可靠取得它。
 """

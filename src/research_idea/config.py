@@ -17,7 +17,7 @@ DEFAULTS = {
     "output_dir": "",
     "skill_paths": [], "skill_roots": [], "skill_max_chars": 48000, "builtin_skills": True,
     "max_candidates": 3, "max_rounds": 2, "max_papers": 6, "search_results_per_query": 20,
-    "source_chars": 24000, "search_source": "arxiv", "auto_search": True,
+    "source_chars": 24000, "search_source": "arxiv", "auto_search": True, "multi_agent": False,
     "deep_reading": True, "max_paper_read_chunks": 3, "max_followup_reads": 2,
     "search_date_mode": "rolling", "strategy_months": 12, "novelty_months": 6,
     "conference_policy": "latest",
@@ -104,7 +104,7 @@ def _validated_settings(supplied: dict) -> dict:
         raise ValueError("max_followup_reads must be an integer from 0 to 10")
     if data["max_paper_read_chunks"] > 50:
         raise ValueError("max_paper_read_chunks must not exceed 50")
-    for key in ("auto_search", "builtin_skills", "fetch_full_text", "deep_reading"):
+    for key in ("auto_search", "multi_agent", "builtin_skills", "fetch_full_text", "deep_reading"):
         if not isinstance(data[key], bool):
             raise ValueError(f"{key} must be a boolean")
     if data["deep_reading"] and data["source_chars"] < 256:

@@ -19,7 +19,7 @@ from .conversation import (CHAT_SCHEMA, MEMORY_INSTRUCTIONS, append_message, mem
 from .discussion_changes import changes_text
 from .problem_dialogue import WAITING, WAITING_BY_KIND, discuss, problem_text
 from .store import Store, now
-from .presentation import STAGE_LABELS, stage_label, activity_summary, skill_label, error_summary
+from .presentation import STAGE_LABELS, SOURCE_RELATION_LABELS, stage_label, activity_summary, skill_label, error_summary
 from .citations import Citations
 from .output_paths import saved_report
 from .retries import with_retries
@@ -30,7 +30,7 @@ LABELS = {
     'effective_response': '已经解决什么', 'remaining_difficulty': '还留下什么',
     'why_it_remains': '为什么留下', 'updated_problems': '本轮修改的问题',
     'selected_problems': '当前选择', 'answer': '讨论答复',
-    'paper_id': '论文', 'closest_work_ids': '最近相关工作',
+    'paper_id': '论文', 'paper_ids': '相关论文', 'closest_work_ids': '最近相关工作',
     'research_question': '研究问题', 'scope': '检索范围', 'queries': '检索词',
     'query': '查询', 'rationale': '理由', 'purpose': '目的', 'assumptions': '假设',
     'problem': '问题', 'observations': '观察', 'competing_explanations': '竞争解释',
@@ -52,15 +52,25 @@ LABELS = {
     'addressed_problem': '已有工作解决什么', 'remaining_question': '我们继续回答什么', 'contribution': '预期贡献',
     'feasibility_sketch': '基本实现路径', 'inputs': '可用输入', 'available_path': '怎样开始实现',
     'key_assumption': '关键假设', 'first_check': '最早检查',
-    'options': '可借鉴技术', 'question': '设计问题', 'source_technique': '来源技术',
+    'options': '可借鉴技术', 'question': '问题', 'source_technique': '来源技术',
     'shared_structure': '共同问题结构', 'source_conditions': '原技术适用条件',
     'adaptation': '怎样改造', 'why_it_helps': '为什么有帮助', 'simpler_alternative': '简单替代方案',
     'reading_gaps': '还需读清楚什么', 'design_decisions': '技术选择与理由',
-    'choice': '采用的设计', 'alternative': '简单替代方案',
+    'choice': '采用的设计', 'alternative': '另一种可能',
     'opportunities': '研究切口', 'opportunity_id': '来源切口', 'selection_reason': '选择理由',
     'derivation': '文献怎样导出问题', 'insight': '核心洞见', 'prior_art_delta': '已有工作留下什么',
     'bottleneck_hypothesis': '可能的根本原因', 'problem_origin': '问题来源',
     'feasibility_basis': '可行路径', 'basis': '问题依据',
+    'findings': '逐项复核', 'upside': '值得研究的地方', 'challenge': '最强异议',
+    'implication': '怎样影响判断', 'cross_case_insight': '综合判断',
+    'sources': '相关来源', 'relation': '与当前问题的关系', 'reading_question': '补读要弄清什么',
+    'contrast': '问题对照', 'closest_responses': '最接近的已有回应',
+    'distinction': '关键分歧', 'what_changes': '弄清后会改变什么',
+    'entry': '从哪里入手', 'signal': '关键线索', 'access': '如何取得',
+    'why_informative': '为什么能区分', 'fragile_assumption': '最容易出错的前提',
+    'why_tractable': '为什么有希望', 'if_resolved': '有了答案之后',
+    'priority_reason': '优先理由', 'problem_comparisons': '各问题的比较',
+    'strongest_case': '研究价值', 'remaining_obstacle': '剩下的困难',
 }
 
 
@@ -78,8 +88,16 @@ def outline(value, depth=0, citations=None):
             label = LABELS.get(key, key)
             if citations and key == 'paper_id':
                 item = citations.paper(item)
-            elif citations and key == 'closest_work_ids':
+            elif citations and key in {'closest_work_ids', 'paper_ids'}:
                 item = [citations.paper(pid) for pid in item]
+            elif key == 'relation' and isinstance(item, str):
+                item = SOURCE_RELATION_LABELS.get(item, item)
+            elif key == 'basis' and isinstance(item, str):
+                item = {'full_text': '正文', 'abstract': '摘要', 'lead': '待查原文',
+                        'notes': '资料笔记', 'research_hypothesis': '研究假设',
+                        'source_observation': '原文观察'}.get(item, item)
+            elif key == 'scope' and 'paper_id' in value:
+                label = '论文回应的范围'
             if isinstance(item, (dict, list)):
                 lines.append('  ' * depth + label + '：')
                 lines.extend(outline(item, depth + 1, citations))

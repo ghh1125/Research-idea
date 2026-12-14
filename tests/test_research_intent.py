@@ -49,6 +49,9 @@ class Backend(DemoBackend):
             if self.strategy != 'select':
                 form['opportunity']['id'] = 'integrated-question'
                 form['opportunity']['question'] = '两个条件怎样共同影响原目标？'
+                form['entry'] = dict(signal='同一输入在两个条件下的记录', access='按原输入标识对齐两份记录。',
+                    why_informative='同时保留输入和接收端的差异，可以分开两种解释。',
+                    fragile_assumption='两份记录的标识可能对应不同版本。', evidence_ids=[])
             form['relationship_assessment'] = '相互依赖的需要应当一起解释，不是假定其中一项已经解决。'
             form['scope_reason'] = '研究共同关系比单独改进某一方面更接近用户目标。'
             form['concern_disposition'][1].update(treatment='revised' if self.strategy == 'reframe' else 'central',
@@ -91,6 +94,17 @@ class IntentTests(unittest.TestCase):
         self.assertEqual(len(model['opportunities']), 3)  # Both analyses remain, plus synthesis.
         frame = next(p for s, p in backend.calls if s == 'frame_question')
         self.assertEqual(frame['argument_handoff'][0]['formulation'][0]['member_ids'], ['conflict', 'order'])
+        selected = frame['argument_handoff'][0]
+        self.assertEqual(selected['entry'], model['formulation'][0]['entry'])
+        self.assertNotEqual(selected['entry'], model['problem_contrasts']['conflict']['entry'])
+        self.assertIn(selected['entry']['access'], self.store.get('research_brief')['why_tractable'])
+        from research_idea.discussion_sources import comparison_arguments
+        self.assertEqual(comparison_arguments(model)[-1]['entry'], selected['entry'])
+        self.assertEqual([m['id'] for m in selected['member_arguments']], ['conflict', 'order'])
+        for member in selected['member_arguments']:
+            self.assertEqual(member['contrast'], model['problem_contrasts'][member['id']])
+            self.assertEqual(member['comparison']['opportunity_id'], member['id'])
+            self.assertEqual(member['explanations'], model['explanation_comparisons'][member['id']])
         self.assertEqual(frame['discussion_handoff']['research_intent']['mode'], 'refine')
         self.assertEqual(len(self.store.get('research_intent_history')), 1)
         before = len(backend.calls)

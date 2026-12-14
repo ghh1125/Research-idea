@@ -118,12 +118,13 @@ class CLIIntegrationTests(unittest.TestCase):
                            '--model', 'gpt-6.1-sol', '--reasoning-effort', 'high',
                            '--constraints', '资源未知；先做小规模验证', '--max-papers', '6',
                            '--max-candidates', '1', '--max-rounds', '2', '--max-calls', '60',
-                           '--max-seconds', '6600', '--timeout-s', '600', '--setup-only')
+                           '--max-seconds', '6600', '--timeout-s', '600', '--multi-agent', '--setup-only')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(json.loads(result.stdout)['model_invoked'])
         cfg = load_config(self.project)
         self.assertEqual((cfg['model'], cfg['reasoning_effort'], cfg['timeout_s']), ('gpt-6.1-sol', 'high', 600))
         self.assertEqual(cfg['max_calls'], 60)
+        self.assertTrue(cfg['multi_agent'])
         store = Store(self.project)
         try:
             self.assertEqual(store.get('topic'), topic.read_text())

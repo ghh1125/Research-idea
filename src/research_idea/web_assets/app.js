@@ -277,6 +277,7 @@ function openSettings() {
   if(c.constraints.startsWith('Resources unspecified;')) f.elements.constraints.value='';
   f.elements.search_venues.value=(c.search_venues || []).join(' ');
   f.elements.minutes.value=c.max_seconds/60; f.elements.auto_search.checked=c.auto_search;
+  f.elements.multi_agent.checked=!!c.multi_agent;
   dateFields();
   $('project-path').textContent=state.project.path; $('output-path').textContent=c.output_dir || '项目默认目录'; $('settings-error').textContent=''; if(!$('settings-dialog').open)$('settings-dialog').showModal();
 }
@@ -373,6 +374,7 @@ $('settings-form').addEventListener('submit',async event=>{
   event.preventDefault();const f=event.currentTarget;const button=f.querySelector('button[type=submit]');button.disabled=true;
   try{
     const values={max_calls:Number(f.elements.max_calls.value),max_seconds:Math.round(Number(f.elements.minutes.value)*60),max_papers:Number(f.elements.max_papers.value),timeout_s:Number(f.elements.timeout_s.value),constraints:f.elements.constraints.value || (state.project.config.constraints.startsWith('Resources unspecified;') ? state.project.config.constraints : ''),auto_search:f.elements.auto_search.checked,
+      multi_agent:f.elements.multi_agent.checked,
       search_date_mode:f.elements.search_date_mode.value,conference_policy:f.elements.conference_policy.value,
       search_venues:f.elements.search_venues.value.split(/[\s,，]+/).filter(Boolean),
       search_results_per_query:Number(f.elements.search_results_per_query.value),max_candidates:Number(f.elements.max_candidates.value)};

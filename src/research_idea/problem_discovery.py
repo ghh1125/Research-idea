@@ -7,12 +7,48 @@ from __future__ import annotations
 
 from copy import deepcopy
 from .store import digest
+from .problem_reviews import REVIEW_STAGES, review_pool, reviewed_analysis
+
+
+def source_basis(response, papers, evidence, notes):
+    """Limit a paper comparison to what was actually supplied for this source."""
+    pid = response['paper_id']
+    quotes = [evidence[eid] for eid in response['evidence_ids']]
+    if any(e['paper_id'] != pid for e in quotes):
+        raise ValueError('A closest response must cite evidence from that paper')
+    if quotes and all(e.get('source_kind') == 'full_text' for e in quotes):
+        return 'full_text'
+    if any(e.get('source_kind') == 'notes' for e in quotes):
+        return 'notes'
+    if (papers[pid].get('abstract') or notes.get(pid) == 'abstract'
+            or any(e.get('source_kind') == 'abstract' for e in quotes)):
+        return 'abstract'
+    return 'lead'
+
+
+def grounded_contrast(contrast, context):
+    """Annotate the reach of each prior response from sources, not model confidence."""
+    result = deepcopy(contrast)
+    papers = {p['id']: p for p in context['papers']}
+    evidence = {e['id']: e for e in context['evidence']}
+    notes = {n['paper_id']: n['basis']
+             for n in context.get('literature_landscape', {}).get('paper_notes', [])}
+    for response in result['closest_responses']:
+        basis = source_basis(response, papers, evidence, notes)
+        if basis == 'lead':
+            # A bibliographic lead can guide acquisition, never establish coverage.
+            response['scope'] = ''
+        response['basis'] = basis
+    return result
 
 
 def _check_analysis(value, seed, context):
     from .controller import check_references
     check_references(value, {e['id'] for e in context['evidence']},
                      {p['id'] for p in context['papers']})
+    grounded = grounded_contrast(value['contrast'], context)
+    for raw, response in zip(value['contrast']['closest_responses'], grounded['closest_responses']):
+        raw['scope'] = response['scope']
     case = value['opportunity']
     if case['id'] != seed['id']:
         raise ValueError('Develop the assigned problem ID')
@@ -27,7 +63,7 @@ def _check_analysis(value, seed, context):
         raise ValueError('Source observations must cite supplied evidence')
 
 
-def reconsider_after_reading(controller, pool, context, work, analyses):
+def reconsider_after_reading(controller, pool, context, work, analyses, reviews=None):
     """Revise affected arguments once; preserve the other analyses unchanged."""
     if not any(entry and entry.get('readings') for entry in work):
         return pool, analyses
@@ -66,6 +102,7 @@ def reconsider_after_reading(controller, pool, context, work, analyses):
     controller.progress('[analysis] 把新读到的材料带回构思：保留、重述或更换问题方向。')
     from .source_understanding import reading_result_view
     result = controller.task('reconsider_problems', {**context, 'previous_pool': pool,
+        **({'independent_reviews': reviews} if reviews else {}),
         'problem_analyses': analyses,
         'reading_results': [reading_result_view(item) for item in work]}, check)
     updated = {item['opportunity']['id']: item for item in result['case_updates']}
@@ -75,7 +112,8 @@ def reconsider_after_reading(controller, pool, context, work, analyses):
               'analyses_before': deepcopy(analyses), 'analyses_after': deepcopy(final)}
     journal = controller.store.get('problem_reconsiderations', {})
     journal[digest(record)] = record
-    controller.store.set_many({'problem_reconsiderations': journal, 'problem_exploration': result['pool']})
+    controller.store.set_many({'problem_reconsiderations': journal, 'problem_exploration': result['pool'],
+                               'current_problem_changes': result['changes']})
     return result['pool'], final
 
 
@@ -87,9 +125,18 @@ def argument_handoff(problem):
     for the research need that motivated the selected problem.
     """
     cases = {case['id']: case for case in problem.get('opportunities', [])}
+    comparisons = {c['opportunity_id']: c for c in problem.get('problem_comparisons', [])}
+    forms = {f['opportunity']['id']: f for f in problem.get('formulation', [])}
+    contrasts = problem.get('problem_contrasts', {})
+    explanations = problem.get('explanation_comparisons', {})
     arguments = []
     for choice in problem.get('selected_problems', []):
         case = cases[choice['opportunity_id']]
+        # A synthesis/reframe has its own ID. Keep its source arguments separate
+        # so an explanation for one member is not attributed to the whole claim.
+        members = forms.get(case['id'], {}).get('member_ids', [case['id']])
+        entry = (forms.get(case['id'], {}).get('entry')
+                 or contrasts.get(case['id'], {}).get('entry'))
         arguments.append({
             'opportunity_id': case['id'],
             'user_goal': problem.get('research_frame', {}).get('user_goal', ''),
@@ -105,7 +152,15 @@ def argument_handoff(problem):
             'selection_reason': choice['selection_reason'],
             'evidence_ids': list(case.get('evidence_ids', [])),
             'closest_work_ids': list(case.get('closest_work_ids', [])),
-            'explanations': deepcopy(problem.get('explanation_comparisons', {}).get(case['id'], [])),
+            'explanations': deepcopy(explanations.get(case['id'], [])),
+            'contrast': deepcopy(contrasts.get(case['id'])),
+            'entry': deepcopy(entry),
+            'comparison': deepcopy(comparisons.get(case['id'])),
+            'member_arguments': [
+                {'id': mid, 'question': cases[mid]['question'],
+                 'contrast': deepcopy(contrasts.get(mid)), 'comparison': deepcopy(comparisons.get(mid)),
+                 'explanations': deepcopy(explanations.get(mid, []))}
+                for mid in members if mid != case['id'] and mid in cases],
             'cross_paper_synthesis': deepcopy(problem.get('cross_paper_synthesis', [])),
         })
     return arguments
@@ -147,6 +202,7 @@ def _development_work(controller, pool, context):
         [checkpoint.get(k) for k in ('checkpoint_id', 'revision', 'confirmed_revision')],
         [context.get(k) for k in ('topic', 'user_notes', 'constraints', 'reasoning_notes')],
         [stage_version(stage) for stage in ('deepen_problem', 'plan_problem_reading', 'reconsider_problems')],
+        [stage_version(stage) for stage in REVIEW_STAGES] if controller.config.get('multi_agent') else [],
         getattr(controller, 'skill_key', ''),
         {k: controller.config.get(k) for k in ('backend', 'model', 'reasoning_effort', 'api_provider',
                                              'base_url', 'codex_bin', 'codex_profile')}])
@@ -157,7 +213,7 @@ def _development_work(controller, pool, context):
     return saved
 
 
-def _publish_analyses(controller, pool, analyses, initial=None):
+def _publish_analyses(controller, pool, analyses, context, initial=None):
     initial = initial or {}
     seeds = {s['id']: s for s in pool['problem_seeds']}
     revisions = {}
@@ -172,6 +228,8 @@ def _publish_analyses(controller, pool, analyses, initial=None):
         'problem_cases': [item['opportunity'] for item in analyses],
         'problem_response_analyses': {i['opportunity']['id']: i['response_analysis'] for i in analyses},
         'problem_explanations': {i['opportunity']['id']: i.get('explanation_comparison', []) for i in analyses},
+        'problem_contrasts': {i['opportunity']['id']: grounded_contrast(i['contrast'], context)
+                              for i in analyses},
         'problem_argument_revisions': revisions,
         'cross_paper_synthesis': pool.get('cross_paper_synthesis', []),
     })
@@ -182,6 +240,7 @@ def develop_problem_pool(controller, context, check_refs, pool=None):
     pool = pool or explore_problem_pool(controller, context, check_refs)
     work = _development_work(controller, pool, context) if supplied_pool else None
     context = work['context'] if work else context
+    controller.store.set_many({'problem_reviews': {}, 'problem_review_cards': [], 'current_problem_changes': []})
     analyses = []
     # Give every candidate the same source snapshot before planning more reading.
     for index, seed in enumerate(pool['problem_seeds'], 1):
@@ -198,18 +257,21 @@ def develop_problem_pool(controller, context, check_refs, pool=None):
                 work['initial'][seed['id']] = deepcopy(result)
                 controller.store.set('problem_development', work)
         analyses.append(result)
-        _publish_analyses(controller, pool, analyses)
+        _publish_analyses(controller, pool, analyses, context)
     if work is not None:
         from .discussion_sources import investigate_problem
+        reviews = review_pool(controller, pool, context, analyses) if controller.config.get('multi_agent') else {}
         for seed, analysis in zip(pool['problem_seeds'], analyses):
             if seed['id'] not in work['readings']:
-                work['readings'][seed['id']] = investigate_problem(controller, seed, analysis=analysis)
+                work['readings'][seed['id']] = investigate_problem(
+                    controller, seed, analysis=reviewed_analysis(analysis, reviews))
                 controller.store.set('problem_development', work)
         readings = [work['readings'][seed['id']] for seed in pool['problem_seeds']]
         if any(entry and entry.get('readings') for entry in readings):
             if 'revision_context' not in work:
                 work['revision_context'] = controller.ideation_context()
                 controller.store.set('problem_development', work)
-            pool, analyses = reconsider_after_reading(controller, pool, work['revision_context'], readings, analyses)
-        _publish_analyses(controller, pool, analyses, work['initial'])
+            pool, analyses = reconsider_after_reading(controller, pool, work['revision_context'],
+                                                      readings, analyses, reviews)
+        _publish_analyses(controller, pool, analyses, work.get('revision_context', context), work['initial'])
     return pool, [item['opportunity'] for item in analyses]

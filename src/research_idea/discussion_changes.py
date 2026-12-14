@@ -54,6 +54,8 @@ def saved_changes(before, after, old_memory, new_memory, old_reasons, new_reason
             unchanged.append(label)
 
     old_cases, new_cases = _questions(old), _questions(new)
+    if old.get('problem_contrasts') != new.get('problem_contrasts'):
+        changed.append('已更新关键分歧与研究价值。')
     label = '方向' if after.get('kind') == 'direction' else '问题'
     for key, case in new_cases.items():
         previous = old_cases.get(key)

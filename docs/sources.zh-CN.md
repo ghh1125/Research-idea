@@ -2,6 +2,15 @@
 
 [![English](https://img.shields.io/badge/Language-English-blue)](sources.md) | **简体中文**
 
+## 选题前如何比较不同问题 · 2026-12-14
+
+| 来源 | 在 Research-idea 中借鉴的部分 |
+| --- | --- |
+| [ARIS 选题](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md)与[查新](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/novelty-check/SKILL.md) | 给整组候选同等机会，比较研究价值、最强异议和可能的失败原因。已有方法也能揭示新发现。这里可选用当前模型分别复核两次，由主研究者取舍。 |
+| [Supervisor-Skills 选题评估](https://github.com/HKUSTDial/Supervisor-Skills/blob/main/skills/idea-evaluator/SKILL.md)与[隐含假设追问](https://github.com/HKUSTDial/Supervisor-Skills/blob/main/skills/idea-evaluator/references/paradigm-shift-probe.md) | 找出现有方法共同依赖的前提，查清最接近的回应适用到哪里，什么情况下仍有重要困难。 |
+| [IdeaScientist 研究视角](https://github.com/jiarui-liu/IdeaScientist#readme)与[字段定义](https://github.com/jiarui-liu/IdeaScientist/blob/main/ideascientist/vault/fields.py) | 区分直接回答同一问题和在别处遇到相似困难。检索、选文和阅读时保留原来的用途和来源。 |
+| [IdeaSense 开题卡](https://github.com/liwenyu2002/IdeaSense/blob/main/README_ZH.md)与[放榜后评估脚本](https://github.com/liwenyu2002/IdeaSense/blob/main/iclr2027_prospective/evaluate_after_decision.py) | 用统一材料比较候选。我们保留前人的实证，省去初始推荐语。这里不运行 IdeaSense，不预测录用率，也不把原项目的评估成绩套到选题上。 |
+
 ## ScientistTwo：先诊断，再根据反馈修订（2026-11-08）
 
 参考 [ScientistTwo v1 §3.1–3.4 与附录 C](https://arxiv.org/pdf/2609.19644v1)：从已有方法的有效机制与依赖条件定位具体瓶颈，并用后续反馈改变候选。此处依据论文描述借鉴设计，并未使用其系统源码。本项目把这个思路用于文献与讨论：先深入问题，再按关键前提补读，最后更新受影响的完整论证；已有材料与大胆合理猜想均可形成候选。没有移植实验执行、以性能判定成功、固定新颖性评分或多轮自动审稿。文献与用户反馈不等于实验验证。

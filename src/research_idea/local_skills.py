@@ -16,7 +16,7 @@ MAX_FILE_BYTES = 32 * 1024
 MAX_DISCOVERY_ENTRIES = 5000
 MAX_DEPTH = 3
 ALL_STAGES = ("interpret_research", "read_problem_source", "reconsider_problems", "frame_question", "discuss_direction", "discuss_question", "plan_problem_reading", "plan_search", "screen_papers", "extract", "read_section", "paper_card", "audit_claims", "explore_problems", "deepen_problem", "discuss_problem", "map", "propose", "develop", "review", "refine", "inspect_source", "design_transfer")
-ALL_STAGES += ('skim_papers', 'synthesize_landscape')
+ALL_STAGES += ('skim_papers', 'synthesize_landscape', 'review_prior_work', 'review_tractability')
 BUILTIN_ROOT = Path(__file__).parent / "builtin_skills"
 BUILTIN_NAMES = (
     "research-idea-read-evidence", "research-idea-motivation", "research-idea-compare-methods",
@@ -51,7 +51,7 @@ STAGE_MAP = {
 }
 
 
-STAGE_MAP["research-idea-motivation"] += ("skim_papers", "synthesize_landscape")
+STAGE_MAP["research-idea-motivation"] += ("skim_papers", "synthesize_landscape", "review_prior_work", "review_tractability")
 STAGE_MAP["research-idea-read-evidence"] += ("skim_papers",)
 
 
@@ -269,6 +269,7 @@ MOTIVATION_REFERENCES = {
     'skim_papers': 'landscape.md', 'synthesize_landscape': 'landscape.md',
     'interpret_research': 'intent.md', 'plan_search': 'intent.md',
     'explore_problems': 'synthesis.md', 'deepen_problem': 'explanations.md',
+    'review_prior_work': 'reviews.md', 'review_tractability': 'reviews.md',
     'reconsider_problems': 'reconsider.md', 'frame_question': 'framing.md',
     'discuss_direction': 'discussion.md', 'discuss_question': 'discussion.md',
     'map': 'discussion.md', 'plan_problem_reading': 'discussion.md',

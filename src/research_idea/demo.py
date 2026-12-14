@@ -58,14 +58,29 @@ class DemoBackend:
             model = payload['problem_model']
             chosen = {c['opportunity_id'] for c in model['selected_problems']}
             cases = [c for c in model['opportunities'] if c['id'] in chosen]
+            entries = [a['entry'] for a in payload.get('argument_handoff', []) if a.get('entry')]
             output = dict(title='合成演示：' + cases[0]['question'],
                 background=model['research_frame']['literature_logic'],
                 existing_methods='\n\n'.join(a['name'] + '：' + a['achieved_progress'] for a in model['approach_landscape']),
                 problem='\n\n'.join(c['prior_art_delta'] + c['bottleneck_hypothesis'] + c['derivation'] for c in cases),
                 motivation='\n\n'.join(c['why_it_matters'] + c['research_need'] for c in cases),
                 research_claim='我们希望弄清：' + '；'.join(c['question'] for c in cases),
+                why_tractable=' '.join(e['access'] + e['why_informative'] for e in entries),
                 why_priority='；'.join(c['selection_reason'] for c in model['selected_problems']),
                 closest_work_ids=papers, evidence_ids=refs)
+        elif task.stage in {'review_prior_work', 'review_tractability'}:
+            prior = task.stage == 'review_prior_work'
+            output = {'findings': [], 'cross_case_insight': (
+                '合成演示：拿到全部资料后，选择依据和受排列影响仍是两个不同问题。' if prior else
+                '合成演示：要区分两种解释，需要同时知道资料内容和实际呈现顺序。')}
+            for card in payload['comparison_cards']:
+                competing = card['competing_explanation']
+                output['findings'].append(dict(
+                    opportunity_id=card['id'],
+                    upside=card['what_changes'] if prior else card['entry']['signal'],
+                    challenge=competing['alternative'] if prior else card['entry']['fragile_assumption'],
+                    implication=competing['distinction'] if prior else card['entry']['why_informative'],
+                    reading_question='', sources=[]))
         elif task.stage == 'plan_problem_reading':
             output = {'reason': '合成演示不执行真实检索。', 'requests': [], 'citation_targets': []}
         elif task.stage == 'reconsider_problems':
@@ -106,7 +121,23 @@ class DemoBackend:
                 case = deepcopy(next((item for item in base['opportunities'] if item['id'] == seed['id']),
                                      base['opportunities'][0]))
                 case.update({key: seed[key] for key in ('id', 'question', 'problem_origin', 'research_route_ids')})
-                output = {'opportunity': case, 'revision_reason': '', 'explanation_comparison': [
+                entry = dict(signal='输入材料中是否已经写明了每个说法的适用条件。',
+                    access='在演示材料中，把每条陈述的适用条件和当前问题逐一对应。',
+                    why_informative='这样能区分条件没有给出，还是给出了却没有被正确使用。',
+                    fragile_assumption='如果材料未标明条件，单看答案就无法分清两种原因。',
+                    evidence_ids=[])
+                contrast = dict(closest_responses=[], entry=entry, alternative='也可能是所需条件没有进入输入。',
+                    distinction='条件齐全时，错误是否仍随证据的适用范围变化？',
+                    what_changes='这会改变我们对继续补资料能否改善回答的判断。')
+                if case['id'] == 'order':
+                    entry.update(signal='相同材料在不同位置时被采用的情况。',
+                        access='演示材料保留了原句和排列顺序，可以逐句核对回答采用了哪条陈述。',
+                        why_informative='相同陈述在不同位置被采用的情况能反映顺序的影响。',
+                        fragile_assumption='如果顺序本身表示时间，调换它会同时改变内容含义。')
+                    contrast.update(alternative='错误也可能来自来源之间的冲突。',
+                        distinction='内容和适用条件都相同，只换位置，判断是否仍会变化？',
+                        what_changes='这会区分材料本身的分歧和排列带来的不稳定。')
+                output = {'opportunity': case, 'revision_reason': '', 'contrast': contrast, 'explanation_comparison': [
                     dict(explanation='信息仍然缺少', how_it_arises='输入未覆盖所需条件',
                          strongest_response='补充相关来源', remaining_obstacle='来源之间的条件可能不同',
                          implication='区分资料不足和已有资料的使用困难', evidence_ids=refs)],
@@ -144,6 +175,8 @@ class DemoBackend:
                 output['opportunity_types'] = list(dict.fromkeys(item['problem_origin'] for item in output['opportunities']))
             output['problem_comparisons'] = [dict(opportunity_id=item['id'],
                 strongest_case=item['why_it_matters'], remaining_obstacle=item['bottleneck_hypothesis'],
+                if_resolved=('知道该采用哪份资料后，排列仍可能影响回答。' if item['id'] == 'conflict' else
+                             '即使顺序不影响结果，也可能稳定地选错依据。'),
                 priority_reason='合成比较：根据对可靠回答的影响与其他问题比较；不表示真实研究结论。')
                 for item in output['opportunities']]
             output['selected_problems'] = [
@@ -155,6 +188,7 @@ class DemoBackend:
                 case = output['opportunities'][0]
                 output['formulation'] = [dict(strategy='select', member_ids=[case['id']],
                     opportunity=deepcopy(case), relationship_assessment='合成演示：比较独立问题。',
+                    entry=deepcopy(payload['problem_contrasts'][case['id']]['entry']),
                     scope_reason='合成演示选择第一个问题，不表示科学判断。', concern_disposition=[
                         dict(concern_id=c['id'], treatment='central', reason='合成演示关联。')
                         for c in payload['research_intent']['concerns']])]

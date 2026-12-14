@@ -5,9 +5,10 @@ from .focused_reading import LOCATOR_VERSION, query_reading_terms
 
 def _reading_scope(controller):
     """Explicit settings invalidate saved work; incidental new papers do not."""
-    return [LOCATOR_VERSION, controller.store.get('source_revision', 0), controller.guidance_keys.get('inspect_source'),
+    return ['mixed-reading-v3', LOCATOR_VERSION, controller.store.get('source_revision', 0),
+            controller.guidance_keys.get('screen_papers'), controller.guidance_keys.get('inspect_source'),
             controller.guidance_keys.get('read_problem_source'), controller.store.get('research_intent'),
-            {name: controller.config.get(name) for name in ('auto_search', 'search_source',
+            {name: controller.config.get(name) for name in ('auto_search', 'search_source', 'constraints',
                 'search_venues', 'fetch_full_text', 'source_chars', 'deep_reading',
                 'max_paper_read_chunks', 'max_followup_reads')},
             controller.config.get('backend') == 'demo', controller.context()['search_windows']]
@@ -47,7 +48,63 @@ def comparison_arguments(problem):
     cases = problem.get('opportunities', problem.get('problem_seeds', [problem]))
     fields = ('id', 'question', 'entry_reason', 'prior_art_delta', 'bottleneck_hypothesis',
               'derivation', 'why_it_matters', 'research_need', 'closest_work_ids', 'evidence_ids')
-    return [{key: case[key] for key in fields if key in case} for case in cases]
+    contrasts = problem.get('problem_contrasts', {})
+    entries = {f['opportunity']['id']: f.get('entry') for f in problem.get('formulation', [])}
+    arguments = []
+    for case in cases:
+        item = {key: case[key] for key in fields if key in case}
+        if case.get('id') in contrasts:
+            item['contrast'] = contrasts[case['id']]
+        elif entries.get(case.get('id')):
+            item['entry'] = entries[case['id']]
+        arguments.append(item)
+    return arguments
+
+
+def _named_sources(requests):
+    # For local-only reading, let the second question nominate its first
+    # source before considering either question's second choice.
+    return list(dict.fromkeys(r['paper_ids'][i] for i in range(2)
+                              for r in requests if len(r['paper_ids']) > i))
+
+
+def _assign_sources(store, requests, keys_by_request, selected, available):
+    """Route a search hit to the question that found it, even for mixed requests."""
+    searches = store.get('search_ledger', {})
+    papers = {**available, **{p['id']: p for p in store.rows('papers')}}
+    assignments = []
+    for request, keys in zip(requests, keys_by_request):
+        hits = {a for key in keys for p in searches.get(key, {}).get('metadata', [])
+                for a in [p['id'], *p.get('aliases', [])]}
+        matching = [pid for pid in selected
+                    if hits.intersection([pid, *papers.get(pid, {}).get('aliases', [])])]
+        assigned = [pid for pid in selected if pid in request['paper_ids'] or pid in matching]
+        assignments.append({'question': request['question'], 'selected_ids': assigned,
+                            **({'relation': request['relation']} if 'relation' in request else {}),
+                            'search_hit_ids': matching})
+    return assignments
+
+
+def _use_available_original(controller, entry):
+    """Use a spare slot for a named full text if a new hit has no readable body."""
+    if not entry['deferred_paper_ids']:
+        return
+    available = {p['id'] for p in controller.store.rows('papers')
+                 if p.get('content_kind') == 'full_text' and (p.get('text') or '').strip()}
+    backup = next((pid for pid in entry['deferred_paper_ids'] if pid in available), None)
+    if not backup:
+        return
+    selected = entry['selected_ids']
+    missing = next((pid for pid in selected if pid not in available), None)
+    if missing is None:
+        return
+    selected[selected.index(missing)] = backup
+    entry['deferred_paper_ids'].remove(backup)
+    entry['unavailable_ids'] = [missing]
+    for req, coverage in zip(entry['requests'], entry['question_coverage']):
+        coverage['selected_ids'] = [p for p in selected
+            if p in req['paper_ids'] or p in coverage['search_hit_ids']]
+    controller.progress('[read] 一篇候选未取得正文，改用本轮点名且已有全文的另一篇论文。')
 
 
 def research_requests(controller, requests, *, key, reading_context=None):
@@ -79,31 +136,45 @@ def research_requests(controller, requests, *, key, reading_context=None):
         candidate = {'id': 'question_' + fingerprint[:12], 'proposal': {
             'title': question, 'problem': question, 'closest_work_ids': [],
             'comparison_search': {'comparison_need': question,
-                                  'questions': [{'question': r['question'], 'query': r['query']} for r in requests]}},
+                                  'questions': [{k: r[k] for k in ('question', 'query', 'paper_ids', 'relation')
+                                                 if k in r} for r in requests]}},
             'retrieved_work_ids': []}
         if reading_context:
             candidate['reading_context'] = reading_context
             candidate['proposal']['comparison_search']['problem_arguments'] = reading_context.get('problem_arguments', [])
         if 'selected_ids' not in entry:
-            selected = list(dict.fromkeys(pid for r in requests for pid in r['paper_ids']))[:2]
-            keys = []
+            named = _named_sources(requests)
+            keys_by_request = [[] for _ in requests]
             enabled = bool(controller.config['auto_search'] and controller.config['backend'] != 'demo')
             if enabled:
-                for request in requests:
+                for index, request in enumerate(requests):
                     if request.get('existing_search_keys'):
-                        keys.extend(request['existing_search_keys'])
+                        keys_by_request[index].extend(request['existing_search_keys'])
                         continue
                     if request.get('citation_target') and request['paper_ids']:
                         continue
                     if request['query'].strip():
                         controller.progress('[search] 围绕当前问题补查：' + request['question'])
-                        keys.append(controller.search_once(request['query'], request['question'], candidate=candidate,
-                                                           max_new=0, purpose=request.get('time_scope', 'novelty')))
-            if keys and len(selected) < 2:
+                        adjacent = request.get('relation') in {'shared_obstacle', 'information_access'}
+                        scope = request.get('time_scope', 'strategy' if adjacent else 'novelty')
+                        keys_by_request[index].append(controller.search_once(request['query'], request['question'],
+                            candidate=candidate, max_new=0, purpose=scope))
+            keys = list(dict.fromkeys(k for group in keys_by_request for k in group))
+            # Keep the first requested original. Other named papers and new hits
+            # compete in the same semantic screen for the remaining slot.
+            selected = named[:1] if keys else named[:2]
+            if keys:
+                candidate['named_sources'] = named
                 controller.select_search_results(keys, 2 - len(selected), candidate=candidate,
                                                   selection_phase='problem')
-                selected = list(dict.fromkeys(selected + candidate['retrieved_work_ids']))[:2]
+                # Respect an explicit decision that no second paper would help.
+                # If there was no screen (e.g. search failed), use the originals.
+                fallback = [] if 'selection_summary' in candidate else named
+                selected = list(dict.fromkeys(selected + candidate['retrieved_work_ids'] + fallback))[:2]
             entry = {'requests': requests, 'selected_ids': selected, 'search_keys': keys,
+                     'selection_summary': candidate.get('selection_summary', ''),
+                     'deferred_paper_ids': [pid for pid in named if pid not in selected],
+                     'question_coverage': _assign_sources(store, requests, keys_by_request, selected, available),
                      'search_enabled': enabled, 'completed': False, 'search_performed': bool(keys),
                      'search_status': _search_status(store, keys, enabled=enabled,
                         requested=any(r['query'].strip() for r in requests))}
@@ -116,12 +187,24 @@ def research_requests(controller, requests, *, key, reading_context=None):
         for paper_id in selected:
             if paper_id not in stored and paper_id in available:
                 store.put('papers', available[paper_id])
-        candidate['retrieved_work_ids'] = selected
         controller.retrieve_full_texts(selected)
+        if 'unavailable_ids' not in entry:
+            _use_available_original(controller, entry)
+            if 'unavailable_ids' in entry:
+                store.set('problem_research_ledger', ledger)
+        candidate['retrieved_work_ids'] = selected
+        coverage = entry['question_coverage']
+        assignments = [{'information': r['question'], 'question': r['question'],
+                        **({'relation': r['relation']} if 'relation' in r else {}),
+                        'paper_ids': c['selected_ids'], 'search_terms': query_reading_terms(r['query'])}
+                       for r, c in zip(requests, coverage) if c['selected_ids']]
         readings = controller.focus_sources(candidate, selected, reading_question=question,
-            acquisition_requests=[{'information': r['question'], 'question': r['question'],
-                                   'paper_ids': r['paper_ids'], 'search_terms': query_reading_terms(r['query'])}
-                                  for r in requests]) if selected else []
+            acquisition_requests=assignments) if selected else []
+        read_ids = {reading['paper_id'] for reading in readings}
+        for item in coverage:
+            item['read_ids'] = [pid for pid in item['selected_ids'] if pid in read_ids]
+            if not item['read_ids']:
+                controller.progress('[read] 本次没有读到能核对这一点的正文 · ' + item['question'])
         refs = set(store.get('question_source_evidence', []))
         refs.update(eid for reading in readings for eid in reading['evidence_ids'])
         store.set('question_source_evidence', sorted(refs))
@@ -160,9 +243,16 @@ def investigate_problem(controller, seed, *, analysis=None):
     # Citation targets and conceptual searches share the existing two-source budget.
     if 'resolved_requests' not in plans[fingerprint]:
         targets = plans[fingerprint].get('citation_targets', [])
-        requests = target_requests(controller, targets) + plans[fingerprint]['requests']
+        references = target_requests(controller, targets)
+        searches = plans[fingerprint]['requests']
+        requests = references[:1] + searches[:1] + references[1:] + searches[1:]
         plans[fingerprint]['resolved_requests'] = requests[:2]
+        plans[fingerprint]['deferred_requests'] = requests[2:]
         store.set('problem_reading_plans', plans)
+    arguments = comparison_arguments(analysis['opportunity'] if analysis else seed)
+    if analysis and analysis.get('contrast'):
+        arguments[0]['contrast'] = analysis['contrast']
+    if analysis and analysis.get('independent_reviews'):
+        arguments[0]['independent_reviews'] = analysis['independent_reviews']
     return research_requests(controller, plans[fingerprint]['resolved_requests'], key=['problem', fingerprint],
-                             reading_context={'problem_arguments': comparison_arguments(
-                                 analysis['opportunity'] if analysis else seed)})
+                             reading_context={'problem_arguments': arguments})

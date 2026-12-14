@@ -74,7 +74,8 @@ def _fresh_cycle(controller, previous):
              'stage': 'reading', 'confirmations': {}}
     store.set_many({'question_cycle': cycle, 'research_brief': None,
                     'question_brief_provenance': None, 'problem_model': None,
-                    'problem_exploration': None, 'cohort': None})
+                    'problem_exploration': None, 'problem_reviews': {},
+                    'problem_review_cards': [], 'current_problem_changes': [], 'cohort': None})
     return cycle
 
 
@@ -230,7 +231,7 @@ def run_questions(controller, interactive=False, continue_problem=False):
                 # Identity and citation checks only; scientific judgments stay
                 # in the discussion and model task, not string-based gates.
                 fields = ('title', 'background', 'existing_methods', 'problem',
-                          'motivation', 'research_claim', 'why_priority')
+                          'motivation', 'research_claim', 'why_tractable', 'why_priority')
                 if any(not isinstance(value.get(field), str) for field in fields):
                     raise ValueError('Describe the research question using the required text fields')
                 check_references(value, {e['id'] for e in context['evidence']},

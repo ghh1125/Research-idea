@@ -232,19 +232,35 @@ class DiscussionSourceTests(unittest.TestCase):
             bottleneck_hypothesis='Actions become irreversible before feedback arrives.',
             derivation='Accurate retrospective feedback cannot change the prior action.',
             why_it_matters='Errors affect ongoing decisions.', research_need='Understand timing.'),
-            'response_analysis': [{'effective_response': 'Existing correction changes future actions.'}]}
+            'response_analysis': [{'effective_response': 'Existing correction changes future actions.'}],
+            'independent_reviews': {'review_tractability': {'reading_question': 'When was the action observed?'}}}
         investigate_problem(self.controller, seed, analysis=analysis)
         plan = next(c[2] for c in self.controller.calls if c[:2] == ('task', 'plan_problem_reading'))
         self.assertEqual(plan['problem_analysis'], analysis)
         compared = self.controller.selection_context['reading_context']['problem_arguments'][0]
         self.assertEqual(compared['bottleneck_hypothesis'], analysis['opportunity']['bottleneck_hypothesis'])
         self.assertEqual(compared['derivation'], analysis['opportunity']['derivation'])
+        self.assertEqual(compared['independent_reviews'], analysis['independent_reviews'])
         changed = deepcopy(analysis)
         changed['opportunity']['bottleneck_hypothesis'] = 'Delayed feedback is attributed to the wrong action.'
         investigate_problem(self.controller, seed, analysis=changed)
         plans = [c for c in self.controller.calls if c[:2] == ('task', 'plan_problem_reading')]
         self.assertEqual(len(plans), 2)
         self.assertEqual(plans[-1][2]['problem_analysis'], changed)
+
+    def test_direct_response_and_other_domains_keep_their_purposes_and_windows(self):
+        for relation in ['shared_obstacle', 'information_access']:
+            self.controller.calls.clear()
+            reqs = [dict(question='What has already been answered?', query='feedback timing',
+                         relation='same_problem', paper_ids=[]),
+                    dict(question='What else reveals this obstacle?', query='delayed signals',
+                         relation=relation, paper_ids=[])]
+            result = research_requests(self.controller, reqs, key=relation)
+            searches = [item for item in self.controller.calls if item[0] == 'search']
+            self.assertEqual([item[3] for item in searches], ['novelty', 'strategy'])
+            self.assertEqual([r['relation'] for r in result['question_coverage']], ['same_problem', relation])
+            self.assertEqual(self.controller.selection_context['proposal']['comparison_search']['questions'], reqs)
+            self.assertEqual(len(result['selected_ids']), 2)
 
     def test_problem_plan_survives_failure_after_selecting_sources(self):
         seed = {'id': 'p1', 'question': '信息变化后已有关系还成立吗？'}
@@ -263,6 +279,125 @@ class DiscussionSourceTests(unittest.TestCase):
         result = research_requests(self.controller, self.request(paper_ids=['known']), key='mixed')
         self.assertEqual(result['selected_ids'], ['known', 'new1'])
         self.assertEqual(next(call for call in self.controller.calls if call[0] == 'select')[2], 1)
+
+    def add_known(self, *ids):
+        for pid in ids:
+            self.store.put('papers', normalize_paper(dict(id=pid, title='Supplied ' + pid,
+                abstract='A study of agents.', content_kind='full_text', text='Original source passage.')))
+
+    def test_two_named_papers_do_not_preempt_a_relevant_new_hit_on_resume(self):
+        self.add_known('first', 'second')
+        req = self.request(paper_ids=['first', 'second'])
+        self.controller.fail_reading = True
+        with self.assertRaisesRegex(RuntimeError, 'model failed'):
+            research_requests(self.controller, req, key='mixed-recovery')
+        self.assertEqual([call[0] for call in self.controller.calls].count('select'), 1)
+        restarted = SourceController(self.store)
+        result = research_requests(restarted, req, key='mixed-recovery')
+        self.assertEqual([call[0] for call in restarted.calls], ['retrieve', 'read'])
+        self.assertEqual(result['selected_ids'], ['first', 'new1'])
+        self.assertEqual(result['deferred_paper_ids'], ['second'])
+        coverage = result['question_coverage'][0]
+        self.assertEqual(coverage['search_hit_ids'], ['new1'])
+        self.assertEqual(coverage['read_ids'], ['first', 'new1'])
+        self.assertEqual(restarted.calls[-1][3][0]['paper_ids'], ['first', 'new1'])
+
+    def test_failed_and_empty_queries_fall_back_to_named_readings(self):
+        self.add_known('first', 'second')
+        self.controller.available = []
+        for failed in (False, True):
+            self.controller.search_fail = failed
+            result = research_requests(self.controller, self.request(paper_ids=['first', 'second']),
+                                       key=['no_new', failed])
+            self.assertEqual(result['selected_ids'], ['first', 'second'])
+            self.assertEqual(result['search_status'], 'failed' if failed else 'no_results')
+            self.assertEqual(result['question_coverage'][0]['search_hit_ids'], [])
+
+    def test_no_second_read_after_explicit_screening_decision(self):
+        self.add_known('first', 'second')
+        def decline(keys, limit, candidate=None, **kwargs):
+            candidate['selection_summary'] = 'The first paper already answers this question.'
+        with patch.object(self.controller, 'select_search_results', side_effect=decline):
+            result = research_requests(self.controller, self.request(paper_ids=['first', 'second']),
+                                       key='decline')
+        self.assertEqual(result['selected_ids'], ['first'])
+        self.assertEqual(result['deferred_paper_ids'], ['second'])
+        self.assertEqual(result['question_coverage'][0]['read_ids'], ['first'])
+
+    def test_missing_body_uses_already_available_original_once(self):
+        self.add_known('first', 'second')
+        def download(ids):
+            self.assertEqual(ids, ['first', 'new1'])
+            self.store.put('papers', dict(id='new1', title='New', content_kind='abstract',
+                                          abstract='Only a search hit.'))
+        req = self.request(paper_ids=['first', 'second'])
+        self.controller.fail_reading = True
+        with patch.object(self.controller, 'retrieve_full_texts', side_effect=download), \
+                self.assertRaisesRegex(RuntimeError, 'model failed'):
+            research_requests(self.controller, req, key='missing-body')
+        restarted = SourceController(self.store)
+        result = research_requests(restarted, req, key='missing-body')
+        self.assertEqual(result['selected_ids'], ['first', 'second'])
+        self.assertEqual(result['unavailable_ids'], ['new1'])
+        self.assertEqual(result['question_coverage'][0]['read_ids'], ['first', 'second'])
+        self.assertEqual([c[0] for c in restarted.calls], ['retrieve', 'read'])
+
+    def test_local_only_allocates_across_questions_and_marks_deferred_papers(self):
+        self.add_known('first', 'second', 'third')
+        req = self.request(query='', paper_ids=['first', 'second']) + [
+            dict(question='Which actions used the old state?', query='', paper_ids=['third'])]
+        result = research_requests(self.controller, req, key='local')
+        self.assertEqual(result['selected_ids'], ['first', 'third'])
+        self.assertEqual(result['deferred_paper_ids'], ['second'])
+        self.assertEqual([q['read_ids'] for q in result['question_coverage']], [['first'], ['third']])
+        self.assertFalse(any(call[0] in {'search', 'select'} for call in self.controller.calls))
+
+    def test_real_screen_can_choose_the_other_original_or_a_fresh_response(self):
+        self.add_known('first', 'second')
+        fresh = normalize_paper(dict(id='fresh', title='Strongest current response',
+                                     abstract='Directly studies shared state updates.',
+                                     text='Source on timing.', content_kind='full_text'))
+        self.store.set('search_ledger', {'s': {'query': 'shared state', 'status': 'completed',
+                                               'metadata': [fresh]}})
+        class Backend:
+            name = 'selection-test'
+            def generate(inner, task):
+                import json
+                self.assertEqual(task.stage, 'screen_papers')
+                data = json.loads(task.prompt.split('BEGIN_RESEARCH_DATA\n')[1].split('\nEND_RESEARCH_DATA')[0])
+                self.assertEqual(data['max_papers'], 1)
+                self.assertEqual(data['already_selected']['id'], 'first')
+                self.assertEqual(data['other_requested_ids'], ['second'])
+                self.assertEqual({p['id'] for p in data['papers']}, {'second', 'fresh'})
+                self.assertEqual(data['research_intent']['goal'], 'Timing of updates')
+                self.assertEqual(data['constraints'], 'Only the public API is available.')
+                self.assertIn('signal', data['comparison_search']['problem_arguments'][0]['contrast']['entry'])
+                return BackendResult(dict(selection_summary='This response changes the timing argument.',
+                    selected=[dict(paper_id=inner.choice, reason='It obtains updates before action.',
+                        reading_question='When does feedback arrive?', reading_role='method', route_ids=[])]))
+        backend = Backend()
+        controller = Controller(self.store, backend, dict(DEFAULTS, max_papers=1,
+            auto_search=True, builtin_skills=False, fetch_full_text=False,
+            constraints='Only the public API is available.'))
+        request = self.request(paper_ids=['first', 'second'])
+        with patch.object(controller, 'search_once', return_value='s'), \
+             patch.object(controller, 'retrieve_full_texts'), \
+             patch.object(controller, 'focus_sources', return_value=[]), \
+             patch('research_idea.controller.enrich_screening_pool',
+                   side_effect=lambda pool, **kw: (pool, {'attempted': 0, 'enriched': 0, 'pages': []})):
+            for choice in ('second', 'fresh'):
+                backend.choice = choice
+                signal = 'Feedback time' if choice == 'second' else 'Action time'
+                context = {'research_intent': {'goal': 'Timing of updates'},
+                           'problem_arguments': [{'question': 'What changed?',
+                                                  'contrast': {'entry': {'signal': signal}}}]}
+                result = research_requests(controller, request, key=choice, reading_context=context)
+                self.assertEqual(result['selected_ids'], ['first', choice])
+                self.assertIn('timing', result['selection_summary'])
+                self.assertFalse(result['reading_performed'])
+                self.assertEqual(result['question_coverage'][0]['read_ids'], [])
+                self.assertEqual(result['reading_status'], 'unavailable')
+        self.assertEqual(self.store.rows('candidates'), [])
 
     def test_invalid_paper_reference_is_rejected_before_any_source_calls(self):
         with self.assertRaisesRegex(ValueError, 'supplied paper'):

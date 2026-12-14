@@ -78,8 +78,11 @@ PROBLEM_POOL = obj(background_logic=STR, approach_landscape=array(APPROACH),
     problem_seeds=array(obj(id=STR, question=STR, problem_origin=string(PROBLEM_ORIGINS),
         entry_reason=STR, research_route_ids=STRINGS)))
 RESEARCH_REQUEST = obj(question=STR, query=STR, paper_ids=STRINGS)
+SOURCE_RELATION = string(['same_problem', 'shared_obstacle', 'information_access'])
 REFERENCE_TARGET = obj(title=STR, source_paper_id=STR, source_quote=STR, question=STR)
-PROBLEM_READING = obj(reason=STR, requests=array(RESEARCH_REQUEST), citation_targets=array(REFERENCE_TARGET))
+PROBLEM_READING = obj(reason=STR,
+    requests=array(obj(**RESEARCH_REQUEST['properties'], relation=SOURCE_RELATION)),
+    citation_targets=array(REFERENCE_TARGET))
 REASONING_NOTE = obj(kind=string(['user_objection', 'analysis_revision', 'open_question']),
     problem_id=STR, user_quote=STR, judgment=STR, reason=STR, revisit_when=STR,
     evidence_ids=STRINGS, replaces=STRINGS)
@@ -87,19 +90,29 @@ DISCUSSION_FOCUS = array(obj(question=STR, why_it_matters=STR))
 DISCUSS_DIRECTION = obj(discussion_focus=DISCUSSION_FOCUS, answer=STR, memory_updates=MEMORY_UPDATES, updated_intent=array(RESEARCH_INTENT),
     updated_pool=array(PROBLEM_POOL), research_requests=array(RESEARCH_REQUEST),
     reasoning_updates=array(REASONING_NOTE))
-DISCUSS_QUESTION = obj(discussion_focus=DISCUSSION_FOCUS, **DISCUSS_PROBLEM['properties'], updated_intent=array(RESEARCH_INTENT), research_requests=array(RESEARCH_REQUEST),
+FRAME_QUESTION = obj(title=STR, background=STR, existing_methods=STR, problem=STR,
+    motivation=STR, research_claim=STR, why_tractable=STR, why_priority=STR,
+    closest_work_ids=STRINGS, evidence_ids=STRINGS)
+RESEARCH_ENTRY = obj(signal=STR, access=STR, why_informative=STR, fragile_assumption=STR,
+                     evidence_ids=STRINGS)
+PROBLEM_CONTRAST = obj(
+    closest_responses=array(obj(paper_id=STR, scope=STR, evidence_ids=STRINGS)),
+    alternative=STR, distinction=STR, what_changes=STR, entry=RESEARCH_ENTRY)
+DISCUSS_QUESTION = obj(discussion_focus=DISCUSSION_FOCUS, answer=STR, memory_updates=MEMORY_UPDATES,
+    updated_problems=array(obj(**OPPORTUNITY['properties'], contrast=PROBLEM_CONTRAST)),
+    selected_problems=DISCUSS_PROBLEM['properties']['selected_problems'],
+    updated_intent=array(RESEARCH_INTENT), research_requests=array(RESEARCH_REQUEST),
     reasoning_updates=array(REASONING_NOTE),
     updated_background=array(obj(research_frame=RESEARCH_FRAME, approach_landscape=array(APPROACH))))
-FRAME_QUESTION = obj(title=STR, background=STR, existing_methods=STR, problem=STR,
-    motivation=STR, research_claim=STR, why_priority=STR, closest_work_ids=STRINGS, evidence_ids=STRINGS)
-PROBLEM_CASE = obj(opportunity=OPPORTUNITY, revision_reason=STR,
+PROBLEM_CASE = obj(opportunity=OPPORTUNITY, revision_reason=STR, contrast=PROBLEM_CONTRAST,
     explanation_comparison=array(obj(explanation=STR, how_it_arises=STR,
         strongest_response=STR, remaining_obstacle=STR, implication=STR, evidence_ids=STRINGS)),
     response_analysis=array(obj(
     approach=STR, effective_response=STR, remaining_difficulty=STR, why_it_remains=STR)))
-PROBLEM_COMPARISON = obj(opportunity_id=STR, strongest_case=STR, remaining_obstacle=STR, priority_reason=STR)
+PROBLEM_COMPARISON = obj(opportunity_id=STR, strongest_case=STR, remaining_obstacle=STR,
+    if_resolved=STR, priority_reason=STR)
 FORMULATION = obj(strategy=string(['select', 'synthesize', 'reframe']), member_ids=STRINGS,
-    opportunity=OPPORTUNITY, relationship_assessment=STR, scope_reason=STR,
+    opportunity=OPPORTUNITY, relationship_assessment=STR, scope_reason=STR, entry=RESEARCH_ENTRY,
     concern_disposition=array(obj(concern_id=STR, treatment=string(['central', 'context', 'revised', 'deferred']), reason=STR)))
 MAP = obj(formulation=array(FORMULATION), approach_landscape=array(APPROACH), research_frame=RESEARCH_FRAME, problem=STR, observations=STRINGS, competing_explanations=STRINGS, unresolved_questions=STRINGS,
     opportunity_types=array(string(PROBLEM_ORIGINS)), evidence_ids=STRINGS, opportunities=array(OPPORTUNITY),
@@ -182,6 +195,11 @@ SCHEMAS.update(plan_problem_reading=PROBLEM_READING, discuss_direction=DISCUSS_D
 SCHEMAS['interpret_research'] = RESEARCH_INTENT
 SCHEMAS.update(skim_papers=SKIM_PAPERS, synthesize_landscape=LITERATURE_LANDSCAPE)
 SCHEMAS['read_problem_source'] = PROBLEM_SOURCE
+PROBLEM_REVIEW = obj(findings=array(obj(opportunity_id=STR, upside=STR, challenge=STR,
+    implication=STR, reading_question=STR, sources=array(obj(paper_id=STR, evidence_ids=STRINGS,
+        relation=SOURCE_RELATION)))),
+    cross_case_insight=STR)
+SCHEMAS.update(review_prior_work=PROBLEM_REVIEW, review_tractability=PROBLEM_REVIEW)
 SCHEMAS['reconsider_problems'] = obj(pool=PROBLEM_POOL,
     case_updates=array(PROBLEM_CASE),
     changes=array(obj(previous_ids=STRINGS, current_ids=STRINGS, reason=STR, evidence_ids=STRINGS)))

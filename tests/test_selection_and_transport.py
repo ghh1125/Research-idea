@@ -51,6 +51,17 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(all('relevance' in paper['selection'] for paper in pool))
         self.assertEqual((records, entries), before)
 
+    def test_focused_screen_reserves_space_for_a_less_lexical_second_question(self):
+        first = [self.paper(f'topic{i}', f'Agent feedback timing {i}', '2026-10-01') for i in range(50)]
+        other = self.paper('adjacent', 'Credit after delays', '2025-12-10')
+        entries = [{'query': 'agent feedback timing', 'metadata': first},
+                   {'query': 'delayed signals', 'metadata': [other]}]
+        pool = discovery_pool(first + [other], entries, {}, balance_queries=True)
+        self.assertEqual(len(pool), 40)
+        self.assertEqual(pool[1]['id'], 'adjacent')
+        self.assertEqual(pool[1]['discovery_provenance'][0]['query'], 'delayed signals')
+        self.assertEqual(len({p['id'] for p in pool}), 40)
+
     def test_discovery_provenance_joins_aliases_and_keeps_all_actual_queries(self):
         first = dict(self.paper('preprint', 'Shared method', '2026-01-01'), aliases=['preprint', 'shared-doi'])
         second = dict(self.paper('conference', 'Shared method', '2026-09-01'), aliases=['conference', 'shared-doi'])

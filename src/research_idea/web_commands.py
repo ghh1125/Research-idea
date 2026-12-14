@@ -16,6 +16,7 @@ WEB_USAGE = {
     '/topic': '查看主题；调研前可以用 /topic 新主题 修改。调研后直接发消息纠正，换题用左侧“新建研究”。',
     '/input': '点击输入框旁“＋” → 研究说明，选择文本文件；内容会放入输入框，确认后发送。网页不接受本机文件路径。',
     '/constraints': '右上角“研究设置”中的“资源与研究约束”可以填写设备、周期和数据条件。',
+    '/agents': '在方向讨论结束前，打开研究设置 → 选题多 Agent 复核。沿用当前模型，整组通常多两次调用。不会重跑已完成的选题。',
     '/run': '等讨论回复完成后，点击输入框上方“开始文献调研”；中断后这里显示“恢复研究”。也可 /run 研究方向。',
     '/continue': '点击输入框上方“继续深入分析”或“整理研究主张”。请先发送并讨论尚未提交的修改意见。',
     '/stop': '点击运行提示右侧“停止运行”。保留已完成步骤；关闭网页不会停止任务。',
@@ -84,6 +85,9 @@ class WebChat(Chat):
     def settings(self, **updates):
         self.workspace.configure(self.ident, updates)
         self.cfg = load_config(self.project)
+        if set(updates) == {'multi_agent'}:
+            self.show('system', '设置已保存。' + self.agents_status())
+            return
         self.show('system', '设置已保存，后续调用生效。\n' + '\n'.join(
             f'{BUDGET_LABELS.get(k, k)}：{v if v != "" else "沿用后端配置"}' for k, v in updates.items()))
 

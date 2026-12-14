@@ -11,6 +11,7 @@ import json
 
 COMPACT_TASK_STAGES = frozenset({
     'explore_problems', 'plan_problem_reading', 'deepen_problem', 'reconsider_problems',
+    'review_prior_work', 'review_tractability',
     'map', 'discuss_direction', 'discuss_question', 'frame_question',
 })
 

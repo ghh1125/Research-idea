@@ -221,7 +221,8 @@ class Controller:
         self.skill_key = digest(self.skill_manifest)
         self.guidance_keys = {stage: digest([stage_version(stage), stage,
             [{k: s[k] for k in ("path", "sha256", "stages")} for s in self.skills if stage in s["stages"]]])
-            for stage in ("extract", "inspect_source", "read_section", "read_problem_source", "skim_papers", "synthesize_landscape")}
+            for stage in ("extract", "inspect_source", "read_section", "read_problem_source", "screen_papers",
+                          "skim_papers", "synthesize_landscape")}
         self.reading_settings = [config.get(key) for key in ("deep_reading", "max_paper_read_chunks", "max_followup_reads", "source_chars")]
         self.store.set("active_search_scope", {"source": config["search_source"],
                        "venues": config.get("search_venues", []), **config_scope(config)})
@@ -244,7 +245,8 @@ class Controller:
     def generate(self, task_id, stage, prompt, repair=False):
         self.store.event('model_context', {'task_id': task_id, 'stage': stage,
             'characters': len(prompt), 'utf8_bytes': len(prompt.encode('utf-8'))})
-        if stage in {'explore_problems', 'deepen_problem', 'map', 'propose', 'develop', 'refine', 'review'}:
+        if stage in {'explore_problems', 'deepen_problem', 'review_prior_work', 'review_tractability',
+                     'map', 'propose', 'develop', 'refine', 'review'}:
             self.progress(f'[context] 本步输入 {len(prompt):,} 字符 · 包含研究要求、论文分析与原文依据')
         def invoke():
             remaining = self.check_budget()
@@ -822,6 +824,7 @@ class Controller:
             if self.phase == 'problem':
                 payload.update(purpose='problem_research', reading_question=question,
                                acquisition_requests=requests,
+                               constraints=self.config['constraints'],
                                research_intent=reading_context.get('research_intent', self.store.get('research_intent')),
                                user_goal=reading_context.get('user_goal', self.store.get('topic')))
             if self.phase == 'orientation':
@@ -941,6 +944,12 @@ class Controller:
         ranked = rank_metadata(records, [entry["query"] for entry in entries])
         papers = self.store.rows("papers")
         known_aliases = {alias for paper in papers for alias in paper.get('aliases', [paper['id']])}
+        named = []
+        if phase == 'problem' and candidate and candidate.get('named_sources'):
+            from .landscape import reference_papers
+            references = {p['id']: p for p in reference_papers(self.store)}
+            named = [references[pid] for pid in candidate['named_sources']]
+            known_aliases.update(a for p in named for a in [p['id'], *p.get('aliases', [])])
         # Cheap lexical recall bounds the context; one semantic pass avoids
         # spending several full-text calls on a recent but tangential match.
         plan = self.store.get('search_plans', {}).get('initial', {}) if candidate is None else {}
@@ -954,7 +963,14 @@ class Controller:
             recalled = {paper['id']: paper for paper in discovery_pool(ranked, entries, plan, limit=len(ranked))}
             ranked = [recalled[paper['id']] for paper in ranked]
         available = [paper for paper in ranked if not known_aliases.intersection(paper['aliases'])]
-        pool = discovery_pool(available, entries, plan, limit=40) if candidate is None else available[:40]
+        if phase == 'problem' and candidate:
+            # A broad topical query must not crowd a more specific challenge
+            # out of the semantic screen. Full-text selection stays flexible.
+            pool = discovery_pool(available, entries, {}, limit=40 - len(named[1:]), balance_queries=True)
+        elif candidate is None:
+            pool = discovery_pool(available, entries, plan, limit=40)
+        else:
+            pool = available[:40]
         pooled = {paper['id']: paper for paper in pool}
         ranked = [pooled.get(paper['id'], paper) for paper in ranked]
         choices = {}
@@ -984,6 +1000,8 @@ class Controller:
                         if match:
                             paper.update(abstract=match['abstract'], abstract_source=match['abstract_source'])
                 self.store.set('search_ledger', ledger)
+            # Compare requested originals with new hits, including skimmed sources.
+            pool = pool + named[1:]
             payload = {'topic': self.store.get('topic'), 'user_notes': self.user_notes(),
                 'purpose': 'problem_research' if phase == 'problem' else 'closest_work' if phase == 'neighbor' else 'technical_design' if candidate else 'strategy_discovery',
                 'candidate': candidate['proposal'] if candidate else None,
@@ -996,6 +1014,13 @@ class Controller:
                 from .landscape import context_view, research_mode
                 payload['literature_landscape'] = context_view(self.store)
                 payload['research_mode'] = research_mode(self.store.get('research_intent'))
+            if phase == 'problem' and candidate:
+                reading_context = candidate.get('reading_context') or {}
+                payload['constraints'] = self.config['constraints']
+                payload['research_intent'] = reading_context.get('research_intent', self.store.get('research_intent'))
+                if named:
+                    payload['already_selected'] = {k: named[0].get(k, '') for k in ('id', 'title')}
+                    payload['other_requested_ids'] = [p['id'] for p in named[1:]]
             if candidate and candidate.get('spec'):
                 payload['method_spec'] = candidate['spec']
             if candidate:
@@ -1021,6 +1046,8 @@ class Controller:
                     raise ValueError('Each selection needs a relevance reason and reading question')
             screening = self.task('screen_papers', payload, check_selection)
             choices = {item['paper_id']: item for item in screening['selected']}
+            if phase == 'problem' and candidate:
+                candidate['selection_summary'] = screening['selection_summary']
             self.progress('[search] ' + screening['selection_summary'])
         selected_order = {paper_id: index for index, paper_id in enumerate(choices)}
         prioritized = sorted(ranked, key=lambda paper: selected_order.get(paper['id'], len(choices)))
@@ -1060,7 +1087,9 @@ class Controller:
                 selected.add(paper['id'])
                 added += 1
         if phase == 'problem':
-            # Existing search hits are metadata refreshes, not additional full-text reads.
+            # Only explicitly reconsidered known sources can use a slot. The
+            # discussion hydrates landscape-only selections after saving them.
+            selected.update(p['id'] for p in named[1:] if p['id'] in choices)
             selected = set([pid for pid in choices if pid in selected][:limit])
         previous_coverage = {entry['route_id']: entry for entry in self.store.get('discovery_coverage', [])
                              if entry.get('discovery_plan_key') == plan_key}
@@ -1224,14 +1253,19 @@ class Controller:
                 if not set(form['opportunity']['research_route_ids']) <= route_ids:
                     raise ValueError('Use actual research route IDs in the formulation')
         calls_before_map = self.store.get("calls_used", 0)
+        reviews = self.store.get('problem_reviews', {})
         problem = self.task("map", {**context, "problem_cases": cases,
+            **({'independent_reviews': reviews, 'reading_changes': self.store.get('current_problem_changes', [])}
+               if reviews else {}),
             "cross_paper_synthesis": pool.get('cross_paper_synthesis', []),
+            "problem_contrasts": self.store.get('problem_contrasts', {}),
             "explanation_comparisons": self.store.get('problem_explanations', {}),
             "argument_revisions": self.store.get('problem_argument_revisions', {}),
             "response_analyses": self.store.get("problem_response_analyses", {}),
             "background_logic": pool['background_logic'], "approach_landscape": pool['approach_landscape'],
             "max_candidates": self.config["max_candidates"]}, validate_problem, publish=False)
         problem = {**problem, 'cross_paper_synthesis': pool.get('cross_paper_synthesis', []),
+                   'problem_contrasts': self.store.get('problem_contrasts', {}),
                    'explanation_comparisons': self.store.get('problem_explanations', {})}
         from .research_intent import apply_formulation
         problem = apply_formulation(problem, self.store.get('research_intent'))

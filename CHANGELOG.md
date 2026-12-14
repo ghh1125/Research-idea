@@ -2,6 +2,15 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](CHANGELOG.zh-CN.md)
 
+## v1.0.0 question selection and discussion · 2026-12-14
+
+- Compare plausible explanations, the scope of the closest work, and what an answer would change for the other questions.
+- Explain which evidence could settle the question, how to get it and why it would help.
+- Enable optional independent reviews with `/agents on`, `--multi-agent` or Web settings. Reviewers share comparable cards and sources. Their findings guide reading and selection within the existing project budget.
+- Give each focused query space in the abstract shortlist. Separate responses to the same question from similar difficulties elsewhere and sources of information.
+- Retire superseded reasoning after a correction and keep the earlier version in the discussion history.
+- Compare new hits with requested papers within the existing two-paper limit. Track which question each passage was read for, including after an interruption.
+
 ## v1.0.0 problem-discovery update · 2026-11-08
 
 - Independently analyze candidates before planning reading around their causal arguments and existing responses.

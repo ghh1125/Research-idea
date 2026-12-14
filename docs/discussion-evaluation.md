@@ -4,6 +4,17 @@
 
 Check software regressions separately from live model behavior. `tests/test_discussion_focus.py` verifies follow-up persistence, restart, failed-attempt recovery, final commit after reading, compatibility with older pauses, and that unanswered questions do not block `/continue`. These tests do not establish that the model understands correctly.
 
+## Compare independent reviews with the default workflow
+
+Use the same topic, source material and constraints in both runs. In one project enter `/agents on` before leaving the direction discussion. Save the two problem discussions without identifying their settings. Vary the order in which readers see them.
+
+- Could a reader state the important remaining problem after granting the best existing result?
+- Would the answer change a decision or explain a previously puzzling observation?
+- Can the proposed clue be obtained under the stated constraints? Could a simpler explanation produce the same clue?
+- Did any objection change what was read or which question was selected? If it did not, does the choice address the objection?
+
+Record the initial preference and the reason for it before reading `report.json`. Check each decisive factual claim against its source. Repeat on different topics, including a specific user question. The same model can repeat a bias in both reviews. Stronger writing alone does not establish better selection.
+
 ## Run a short conversation
 
 From the repository root of an installed checkout, explicitly enable local Codex model calls:

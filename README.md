@@ -20,7 +20,7 @@ The final output focuses on five things: **What does the field need? → What ha
 
 1. **Start with the broader need and the main approaches, then derive the problem.** Preserve the user's research goal. Read introductions, related work, methods, and results to understand the major lines of work. Representative papers explain how these approaches operate and what they have achieved; their datasets do not automatically define the scope of the new research.
 2. **Derive important problems in two ways.** Either an important need remains unmet because existing approaches, even when working as intended, cannot overcome a key obstacle; or approaches solve an earlier problem but introduce new difficulties as they are used or developed. In both cases, explain how the difficulty arises, what it affects, and why ordinary improvements may not resolve it. Acknowledge prior contributions before explaining what remains; do not manufacture motivation by dismissing those contributions.
-3. **Compare genuinely different problems and explain the priority.** Examine the strongest existing responses, the causes of the remaining difficulty, its effect on the original goal, and its research value for each candidate. Favor insight and significance rather than ease of implementation. Alternative directions and their reasoning remain available for discussion.
+3. **Ask what an answer would change.** For each candidate, compare the strongest existing response with another plausible explanation. Where would the explanations lead to different conclusions? If we knew the answer, which other difficulties would remain? This helps separate independent questions from different accounts of the same problem. A specific question can stay the sole focus.
 4. **Compare contributions in detail, rather than rejecting an idea because a title sounds similar.** Find the closest work and examine its question, conditions, available information, and actual progress. Similar methods can be useful building blocks. What matters is whether the proposed question, explanation, or capability is already covered, and why the difference is meaningful. Distinguish authors' claims from the conclusions their experiments support.
 5. **Allow bold, reasonable hypotheses and explain their reasoning.** A new difficulty need not already be documented in a paper. Derive when it might arise from existing mechanisms, explain why it matters, and develop a research proposition from it. Make the assumptions and supporting facts clear. Address foreseeable issues such as unavailable information or contradictory objectives during discussion; an instruction to “make the model identify it accurately” does not explain how the central difficulty can be overcome.
 
@@ -36,6 +36,7 @@ flowchart TD
     D["Direction discussion: question, correct, add, or remove directions"]
     C["Read details that could change the argument; revise affected problems"]
     X["Explore each problem: possible causes → existing responses → remaining difficulty → research value"]
+    V["Optional independent reviews of prior work and access to evidence"]
     E["Select, synthesize, or reframe a question; explain its connection to the goal"]
     P["Problem discussion: clarify causes, revise priorities, and add evidence"]
     R["Targeted search and reading for specific questions"]
@@ -45,6 +46,7 @@ flowchart TD
     U --> I --> A --> B --> D
     D -->|/continue| X
     X --> C --> E --> P
+    X -.-> V -.-> C
     P -->|/continue| O
     D -.clarify.-> R
     P -.clarify.-> R
@@ -56,9 +58,13 @@ flowchart TD
     M -.carry forward.-> O
     classDef work fill:#eff6ff,stroke:#93b4d6,color:#243c55
     classDef discuss fill:#f0f8f4,stroke:#9ac6af,color:#254b38
-    class I,A,B,C,X,E,R,O work
+    class I,A,B,C,X,V,E,R,O work
     class D,P,M discuss
 ```
+
+**What would change if we knew the answer?** Each candidate names the strongest existing response and a plausible competing explanation. The discussion identifies an observation or property that could tell them apart, how to obtain it, and the assumption most likely to fail. The final proposition briefly explains where to start and why it could work.
+
+**Optional multi-agent review.** Before you leave the direction discussion, type `/agents on` or enable **选题多 Agent 复核** in Web settings. The same model reads the whole set twice in separate contexts. One reviewer asks what would remain even if prior work achieved everything it claimed. The other checks whether the information needed to tell explanations apart is obtainable. Their questions guide focused reading and the final choice. This normally costs two additional model calls for the whole set, with no extra pause or vote. See [workflow](docs/workflow.md) and [design sources](docs/sources.md).
 
 **Different starting points need different reasoning.** A broad direction invites comparison of distinct important questions. An existing, coherent idea calls for refining its whole argument. A request to critique a problem calls for examining its premises and the strongest existing responses. The system makes this interpretation before search, shows it briefly, and lets you correct it in ordinary conversation.
 
@@ -72,7 +78,9 @@ Use `/memory` to inspect the current interpretation and its source words. During
 
 **Breadth and depth have separate roles.** Abstract notes live outside the body-reading quota and continue to inform ideation even when a paper is not selected for body reading. `max_papers` now allows up to 6 representative background reads by default, without the old two-thirds reservation; fewer can be selected. Later reading targets specific method or result passages. Discussion receives the overview and compact paper notes, plus up to 6 relevant abstract excerpts; complete abstracts remain stored. Papers can be requested by ID for focused reading. `/papers`, Web literature views, and report exports include skimmed sources; Web paper cards show the notes.
 
-**Feedback triggers source work only when new information is needed.** Wording and argument revisions reuse existing material. Competing explanations are compared against saved readings first. A disputed detail in a known paper calls for relevant passages; an uncovered approach or new research object calls for a targeted search. Each overview retains its original goal and queries, so a changed goal does not silently inherit an old coverage claim. Findings update the affected argument and motivation without restarting every paper. Messages stay in the current discussion; `/continue` advances.
+**Check what would change the argument.** Open the problem details in Web or type `/problems detail` in the CLI. You can see where explanations differ, what the closest work covers, and why the answer matters. A title is a reading lead. The details distinguish abstract claims from passages in the full text.
+
+**Correct a premise in the conversation.** The working argument updates while earlier versions remain in the project history. The system reuses existing readings, reopens a paper for a disputed detail, or searches for a missing approach. If a turn needs both an original and a fresh search, it keeps the first requested paper and compares other named papers with new hits for the second slot. Use **Continue** in Web or `/continue` in the CLI when ready.
 
 **Correct an unwanted expansion directly.** Explain what you meant and which part goes beyond it. The system should revise both its interpretation and the current question, explain what it retains or withdraws, and reuse relevant papers. Your clarification defines your goal; literature is used to discuss scientific hypotheses. The correction carries into later messages and `/continue`, including any reading and follow-up discussion performed in the same turn.
 
@@ -282,6 +290,7 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/topic [direction]` | View or set the topic before research starts; use /new to change topics after tasks exist. | `/topic`<br>`/topic Multi-agent collaboration` |
 | `/input PATH` | Send a UTF-8 text file (up to 128 KiB) as one discussion message. Calls the model. | `/input ./brief.txt` |
 | `/constraints [text]` | View resource constraints, or replace them with new text for later research. | `/constraints One 24GB GPU, two weeks` |
+| `/agents [on\|off]` | Check or change independent reviews before leaving the direction discussion. Off by default. | `/agents`<br>`/agents on`<br>`/agents off` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |
 | `/stop` | Stop the active task while keeping completed work. While input is hidden, press Ctrl+C instead. | `/stop` |
@@ -384,6 +393,7 @@ For **about 30–40 abstract readings, up to 6 representative background reads, 
 | Before the first direction discussion | **About 15–40 minutes and 12–20 main calls** |
 | Complete automated research and synthesis | **About 40–110 minutes** |
 | Total model calls | **About 27–55** |
+| Optional independent reviews | Usually 2 more calls for the entire pool, within the same budget |
 
 These are planning estimates. Before the first discussion, the main steps are interpreting the research intent, search planning, batched abstract reading, landscape synthesis, optional coverage expansion, representative background reading, and direction exploration. Three problems typically involve six main analysis calls: one exploration, three individual deep dives, one comparison, and one final proposition, plus search planning and reading calls. Downloads, reasoning effort, model speed, additional reading, and retries can extend the total.
 
@@ -470,6 +480,7 @@ Every subcommand has a description, argument help, and examples. Use `research-i
 | Positional topic / `--topic-file ./brief.txt` | Supply a topic directly or through a UTF-8 file; choose one |
 | `--papers ./papers paper.pdf` | Import PDF, TXT, Markdown, paper JSON, or a directory |
 | `--constraints "Resource constraints"` | Record equipment, time, data, and other constraints |
+| `--multi-agent` / `--no-multi-agent` | Enable or disable the two independent reviews. Omitting the flag preserves the project setting. |
 | `--literature-preset ai-recent` | Use recent conferences and CS arXiv |
 | `--date-mode rolling --strategy-months 12 --novelty-months 6` | Set rolling arXiv windows; conference date policy is separate |
 | `--conference-policy latest` / `--conference-policy window` | Use the latest public conference edition or filter by the date window |

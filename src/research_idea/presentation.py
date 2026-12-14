@@ -8,6 +8,8 @@ STAGE_LABELS = {
     "read_problem_source": ("read", "读懂已有方法与当前问题的关系"),
     "interpret_research": ("concept", "理解研究目标与关键关切"),
     "reconsider_problems": ("analysis", "根据补读修订问题论证"),
+    "review_prior_work": ("analysis", "独立复核 · 已有工作回答到哪一步"),
+    "review_tractability": ("analysis", "独立复核 · 关键线索能否取得"),
     'plan_search': ('search', '第一阶段 · 文献构思 · 找论文'),
     'screen_papers': ('search', '第一阶段 · 文献构思 · 选择论文'),
     'extract': ('read', '第一阶段 · 文献构思 · 阅读论文'),
@@ -29,6 +31,10 @@ STAGE_LABELS = {
     'refine': ('design', '第二阶段 · 技术参考 · 完善思路'),
     'review': ('review', '第二阶段 · 技术参考 · 讨论关键判断'),
 }
+
+
+SOURCE_RELATION_LABELS = {'same_problem': '直接回应', 'shared_obstacle': '相似困难',
+                          'information_access': '线索来源', 'lead': '仅作检索线索'}
 
 
 def stage_label(stage, phase='ideation'):
@@ -106,6 +112,8 @@ def research_brief_markdown(brief, citations=None):
     ):
         if brief.get(key):
             lines.append('**' + label + '**\n\n' + brief[key])
+    if brief.get('why_tractable'):
+        lines.append('**从哪里入手，为什么有希望**\n\n' + brief['why_tractable'])
     if brief.get('why_priority'):
         lines.append('**为什么优先研究这个问题：** ' + brief['why_priority'])
     if citations:
@@ -228,6 +236,7 @@ def activity_summary(stage, result, citations=None):
             source(target['source_paper_id'])
         for request in result.get('requests', []):
             section(request['question'])
+            add('补读目的', SOURCE_RELATION_LABELS.get(request.get('relation')))
             add('检索', request.get('query'))
             for paper_id in request.get('paper_ids', []):
                 source(paper_id)
@@ -266,6 +275,19 @@ def activity_summary(stage, result, citations=None):
         for seed in result.get('problem_seeds', []):
             section('值得深入的问题 · ' + seed['question'])
             add('为什么考虑它', seed['entry_reason'])
+    elif stage in {'review_prior_work', 'review_tractability'}:
+        prior = stage == 'review_prior_work'
+        for index, item in enumerate(result['findings'], 1):
+            section(item.get('question') or f'问题 {index}')
+            add('值得弄清的地方' if prior else '能从哪里入手', item['upside'])
+            add('最强的已有回应' if prior else '最可能卡在哪一步', item['challenge'])
+            add('对选题的影响', item['implication'])
+            add('值得补读的疑问', item['reading_question'])
+            for ref in item['sources']:
+                source(ref['paper_id'])
+                add('与问题的关系', SOURCE_RELATION_LABELS.get(ref['relation']))
+                source_refs(ref['evidence_ids'], ref['paper_id'])
+        add('放在一起看', result['cross_case_insight'])
     elif stage == 'reconsider_problems':
         for change in result.get('changes', []):
             add('新材料带来的调整', change['reason'])
@@ -283,6 +305,12 @@ def activity_summary(stage, result, citations=None):
                            ('derivation', '由此怎样引出问题'), ('why_it_matters', '解决它有什么价值'),
                            ('research_need', '因此需要研究什么'), ('evidence_ids', '原文依据')):
             add(label, item.get(key))
+        contrast = result.get('contrast', {})
+        add('关键分歧', contrast.get('distinction'))
+        add('弄清后会改变什么', contrast.get('what_changes'))
+        entry = contrast.get('entry', {})
+        add('能利用的线索', entry.get('signal'))
+        add('为什么能区分', entry.get('why_informative'))
         for explanation in result.get('explanation_comparison', []):
             add('另一种需要区分的解释', explanation['explanation'])
             add('它会怎样改变研究重点', explanation['implication'])
@@ -307,6 +335,7 @@ def activity_summary(stage, result, citations=None):
             section('问题比较 · ' + item.get('question', comparison['opportunity_id']))
             add('最值得研究之处', comparison['strongest_case'])
             add('已有回应后仍留下什么', comparison['remaining_obstacle'])
+            add('有了答案之后', comparison.get('if_resolved'))
             add('与其他问题相比', comparison['priority_reason'])
             add('原文依据', item.get('evidence_ids'))
         if result.get('opportunities') and not result.get('problem_comparisons'):

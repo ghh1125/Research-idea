@@ -14,6 +14,7 @@ description: Synthesize literature into important research problems and convinci
 - [摘要泛读与视野](references/landscape.md)：skim_papers、synthesize_landscape，保留候选论文认识、综合主要路线，并按缺失信息补搜。
 - [综合文献](references/synthesis.md)：explore_problems，建立跨论文认识。
 - [比较原因](references/explanations.md)：deepen_problem，先推导原因与动机，让关键疑问指导随后补读。
+- [独立复核](references/reviews.md)：review_prior_work、review_tractability，分别追问研究价值与关键线索。
 - [重新构思](references/reconsider.md)：reconsider_problems，新材料更新受影响的完整论证，保留其他候选。
 - [讨论与选择](references/discussion.md)：讨论、补读规划及 map，记录判断变化。
 - [最终表达](references/framing.md)：frame_question，说明研究理由。

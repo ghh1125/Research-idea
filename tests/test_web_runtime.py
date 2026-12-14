@@ -114,8 +114,12 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(p['model'], 'gpt-6-astra')
         self.assertEqual(p['stage'], 0)
         self.assertNotIn('api_key_env', p['config'])
-        status, changed = self.request('POST', '/api/projects/'+p['id']+'/settings', {'reasoning_effort':'high', 'max_calls':90})
+        self.assertFalse(p['config']['multi_agent'])
+        status, changed = self.request('POST', '/api/projects/'+p['id']+'/settings',
+                                       {'reasoning_effort':'high', 'max_calls':90, 'multi_agent': True})
         self.assertEqual(status, 200)
+        self.assertTrue(changed['config']['multi_agent'])
+        self.assertEqual(self.request('POST', '/api/projects/'+p['id']+'/settings', {'multi_agent':'false'})[0], 400)
         self.assertEqual(changed['config']['reasoning_effort'], 'high')
         self.assertEqual(load_config(Path(p['path']))['max_calls'], 90)
         self.assertEqual(self.request('POST', '/api/projects/'+p['id']+'/settings', {'output_dir':'/escape'})[0], 400)
@@ -125,6 +129,7 @@ class RuntimeTests(unittest.TestCase):
         self.start_server()
         self.assertEqual(self.get(p['id'])['title'], '自演化智能体')
         self.assertEqual(self.get(p['id'])['config']['reasoning_effort'], 'high')
+        self.assertTrue(self.get(p['id'])['config']['multi_agent'])
 
     def test_write_requires_same_origin_and_session_token(self):
         self.assertEqual(self.request('POST', '/api/projects', {}, {'X-Research-Token':''})[0], 403)
@@ -139,14 +144,18 @@ class RuntimeTests(unittest.TestCase):
         p = self.create()
         with patch.object(self.server.workspace, 'work') as worker:
             for command in ('/budget max_calls 230', '/date rolling 18 9', '/venues ACL COLM',
-                            '/reasoning inherit', '/model inherit', '/topic 我的研究问题'):
+                            '/agents on', '/reasoning inherit', '/model inherit', '/topic 我的研究问题'):
                 code, result = self.action(p['id'], 'chat', message=command)
                 self.assertEqual(code, 202, result)
                 self.assertTrue(result['command'].startswith('/'))
+                if command == '/agents on':
+                    self.assertIn('已开启', result['messages'][0]['text'])
+                    self.assertNotIn('multi_agent', result['messages'][0]['text'])
             worker.assert_not_called()
         changed = self.get(p['id'])
         self.assertEqual(changed['title'], '我的研究问题')
         self.assertEqual(changed['config']['max_calls'], 230)
+        self.assertTrue(changed['config']['multi_agent'])
         self.assertEqual(changed['config']['strategy_months'], 18)
         self.assertEqual(changed['config']['novelty_months'], 9)
         self.assertEqual(changed['config']['search_venues'], ['ACL', 'COLM'])

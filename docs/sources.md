@@ -2,6 +2,15 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](sources.zh-CN.md)
 
+## Comparing questions before committing to a direction · 2026-12-14
+
+| Source | Adaptation in Research-idea |
+| --- | --- |
+| [ARIS idea-creator](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md) and [novelty-check](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/novelty-check/SKILL.md) | Compare upside, strongest objection and likely failure across the entire pool. A known mechanism can still yield a new finding. We use two optional calls to the configured model and leave selection with the main researcher. |
+| [Supervisor-Skills idea-evaluator](https://github.com/HKUSTDial/Supervisor-Skills/blob/main/skills/idea-evaluator/SKILL.md) and [assumption probe](https://github.com/HKUSTDial/Supervisor-Skills/blob/main/skills/idea-evaluator/references/paradigm-shift-probe.md) | Identify a shared assumption, then ask exactly where the strongest prior response applies and when it could leave an important need unmet. |
+| [IdeaScientist research views](https://github.com/jiarui-liu/IdeaScientist#readme) and [field definitions](https://github.com/jiarui-liu/IdeaScientist/blob/main/ideascientist/vault/fields.py) | Distinguish a direct answer to the question from a similar obstacle elsewhere. We preserve these purposes through query selection, source attribution and reading. |
+| [IdeaSense cards](https://github.com/liwenyu2002/IdeaSense/blob/main/README_ZH.md) and [post-decision verifier](https://github.com/liwenyu2002/IdeaSense/blob/main/iclr2027_prospective/evaluate_after_decision.py) | Present comparable information before a decision. Our cards omit the initial pitch and keep prior scientific evidence. Research-idea does not predict acceptance, run IdeaSense or assume its reported results transfer to question selection. |
+
 ## ScientistTwo: diagnosis before feedback-driven revision (2026-11-08)
 
 [ScientistTwo v1, §3.1–3.4 and Appendix C](https://arxiv.org/pdf/2609.19644v1) motivates examining how existing methods work and which conditions they rely on, then revising candidates using subsequent feedback. This adaptation uses the paper description, not its system source code. Here, complete problem arguments guide targeted reading, and new material updates only affected analyses. Existing evidence and reasoned conjectures can both motivate candidates. Experiment execution, performance-based acceptance, fixed novelty scores, and repeated automated reviews were not ported. Literature and discussion feedback are not experimental validation.

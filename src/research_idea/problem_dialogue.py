@@ -72,6 +72,8 @@ def problem_text(store, detail=False):
     for route in problem.get('approach_landscape', []):
         lines += ['', '**现有方法 · ' + route['name'] + '**', route['principle'], route['achieved_progress']]
     chosen = {c['opportunity_id']: c['selection_reason'] for c in problem.get('selected_problems', [])}
+    comparisons = {c['opportunity_id']: c for c in problem.get('problem_comparisons', [])}
+    entries = {f['opportunity']['id']: f.get('entry') for f in problem.get('formulation', [])}
     for i, case in enumerate(problem.get('opportunities', []), 1):
         lines += ['', f"### 问题 {i}：{case['question']}"]
         for field, label in [('prior_art_delta', '现有办法已经做了什么，为什么还会遇到困难'),
@@ -79,8 +81,36 @@ def problem_text(store, detail=False):
                              ('why_it_matters', '为什么值得研究'), ('research_need', '由此需要推进什么')]:
             if detail or field in {'prior_art_delta', 'why_it_matters', 'research_need'}:
                 lines += ['', f'**{label}：** ' + (case[field] if detail else concise(case[field]))]
-        if case.get('closest_work_ids'):
-            lines += ['', '**相关论文：** ' + '；'.join(citations.paper(pid) for pid in case['closest_work_ids'])]
+        contrast = problem.get('problem_contrasts', {}).get(case['id'], {})
+        entry = entries.get(case['id']) or contrast.get('entry', {})
+        for field, label in [('alternative', '另一种可能'), ('distinction', '关键分歧'),
+                             ('what_changes', '弄清后会改变什么')]:
+            if contrast.get(field) and (detail or field == 'distinction'):
+                lines += ['', f'**{label}**  ' + contrast[field]]
+        if entry and (detail or case['id'] in chosen):
+            lines += ['', '**从哪里入手**  ' + entry['access'], '', '**为什么有希望**  ' + entry['why_informative']]
+            if detail:
+                lines += ['', '**关键线索**  ' + entry['signal'], '', '**最怕哪一步不成立**  ' + entry['fragile_assumption']]
+                if entry['evidence_ids']:
+                    lines += ['', '**线索来源**  ' + '、'.join(citations.reference(eid) for eid in entry['evidence_ids'])]
+        compared = set()
+        if detail:
+            for response in contrast.get('closest_responses', []):
+                pid = response['paper_id']
+                compared.add(pid)
+                basis = {'full_text': '正文依据', 'abstract': '摘要主张',
+                         'notes': '资料笔记', 'lead': '补读线索'}[response['basis']]
+                locations = list(dict.fromkeys(citations.location(citations.evidence[eid])
+                    for eid in response['evidence_ids'] if eid in citations.evidence))
+                lines += ['', f'**{basis}**  ' + ' · '.join([citations.paper(pid), *locations])]
+                if response['scope']:
+                    lines += ['', response['scope']]
+            remaining = comparisons.get(case['id'], {}).get('if_resolved')
+            if remaining:
+                lines += ['', '**有了答案之后**  ' + remaining]
+        related = [pid for pid in case.get('closest_work_ids', []) if pid not in compared]
+        if related:
+            lines += ['', '**相关论文：** ' + '；'.join(citations.paper(pid) for pid in related)]
         if case['id'] in chosen:
             lines += ['', '**优先考虑这个问题的理由：** ' + chosen[case['id']]]
         if detail:
@@ -209,8 +239,12 @@ def apply_discussion(controller, checkpoint, result, context):
             frame['user_goal'] = controller.store.get('topic') or ''
             working.update(research_frame=frame,
                            approach_landscape=deepcopy(background[0]['approach_landscape']))
-        if not result['updated_problems'] and not result['selected_problems'] and not background:
+        if result.get('updated_intent'):
+            working['research_intent'] = deepcopy(result['updated_intent'][0])
+        if not (result['updated_problems'] or result['selected_problems'] or background or result.get('updated_intent')):
             return working
+        from .problem_discovery import grounded_contrast
+        from .problem_revision import refresh_arguments
         cases = {c['id']: c for c in working['opportunities']}
         updates = result['updated_problems']
         if len({p['id'] for p in updates}) != len(updates):
@@ -223,7 +257,13 @@ def apply_discussion(controller, checkpoint, result, context):
                 raise ValueError('Use actual research route IDs')
             if item['basis'] == 'source_observation' and not item['evidence_ids']:
                 raise ValueError('Observed problems need source evidence; inferred problems are hypotheses')
-            cases[item['id']] = deepcopy(item)
+            case = deepcopy(item)
+            contrast = case.pop('contrast', None)  # pending pre-upgrade discussion turns
+            if contrast is not None:
+                working.setdefault('problem_contrasts', {})[case['id']] = grounded_contrast(contrast, context)
+            elif cases.get(case['id']) != case:
+                working.get('problem_contrasts', {}).pop(case['id'], None)
+            cases[case['id']] = case
         choices = result['selected_problems'] or working['selected_problems']
         ids = [c['opportunity_id'] for c in choices]
         if not ids or len(ids) > controller.config['max_candidates'] or len(set(ids)) != len(ids) or not set(ids) <= cases.keys():
@@ -234,9 +274,7 @@ def apply_discussion(controller, checkpoint, result, context):
         working['problem'] = '；'.join(cases[i]['question'] for i in ids)
         working['research_frame']['research_question'] = working['problem']
         working['opportunity_types'] = list(dict.fromkeys(c['problem_origin'] for c in cases.values()))
-        if updates or result['selected_problems'] or background:
-            working['problem_comparisons'] = []
-            working['formulation'] = []
+        refresh_arguments(checkpoint['current'], working, {item['id'] for item in updates})
     return working
 
 
@@ -249,6 +287,7 @@ def discuss(controller, message):
     checkpoint = deepcopy(store.get('problem_checkpoint'))
     if store.get('workflow') != 'question':
         return _discuss_legacy(controller, message)
+    previous = checkpoint['current']
     if checkpoint.get('source_key') != source_key(controller):
         raise ValueError('论文或研究范围已变化，请 /run 更新讨论。原话与研究要点已保存。')
     kind = checkpoint.get('kind', 'problem')
@@ -315,8 +354,6 @@ def discuss(controller, message):
     intent_changes = revised_intent(controller, result, message)
     current_intent = deepcopy(intent_changes.get('research_intent', store.get('research_intent')))
     if kind == 'problem':
-        if intent_changes:
-            working['formulation'] = []
         working['research_intent'] = current_intent
     result = {**result, 'answer': rendered_answer(result)}
     checkpoint.update(discussion_focus=saved_focus(result, message),
@@ -327,6 +364,11 @@ def discuss(controller, message):
     state = {**intent_changes, 'problem_checkpoint': checkpoint, 'pending_discussion': None,
              'reasoning_notes': revised_reasoning(store, result.get('reasoning_updates', []), message, checkpoint),
              'status': WAITING_BY_KIND[kind]}
+    if kind == 'problem':
+        from .problem_revision import current_analysis_state
+        state.update(current_analysis_state(store, previous, working, state['reasoning_notes'], message['id']))
+    else:
+        state['cross_paper_synthesis'] = working.get('cross_paper_synthesis', [])
     state['problem_exploration' if kind == 'direction' else 'problem_model'] = working
     finish_turn(store, result, supplied, model=controller.config['model'],
                 reasoning_effort=controller.config['reasoning_effort'], **state)

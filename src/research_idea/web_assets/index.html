@@ -66,6 +66,8 @@
         <label>单次调用超时（秒）<input name="timeout_s" type="number" min="1" max="86400" required></label>
       </div>
       <label class="checkbox-label"><input name="auto_search" type="checkbox"> 自动检索文献并尝试读取全文</label>
+      <label class="checkbox-label"><input name="multi_agent" type="checkbox"> 选题多 Agent 复核（通常多 2 次调用）</label>
+      <p class="muted">方向讨论结束后，当前模型会分别核对已有工作的回应和关键信息能否取得。设置不会重跑已完成的选题。</p>
       <details class="settings-section" id="search-settings"><summary>文献范围与阅读</summary>
         <p class="muted small">默认检索会议论文与 CS arXiv。会议取最新公开一届，较新工作优先；arXiv 按下方时间窗口检索。</p>
         <label class="field-label">arXiv 时间范围<select name="search_date_mode"><option value="rolling">动态窗口 · 按运行当天计算</option><option value="fixed">固定起止日期</option></select></label>

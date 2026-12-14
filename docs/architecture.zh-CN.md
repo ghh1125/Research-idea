@@ -12,6 +12,8 @@ Python CLI 组织检索、阅读、问题分析和讨论。SQLite 保存项目�
 | `question_workflow.py` | 当前主流程、两处讨论暂停、确认与恢复、最终研究主张 |
 | `problem_discovery.py` | 方向探索、独立深入与比较交接 |
 | `problem_dialogue.py` | 方向/问题讨论、增量修订、原子保存对话与研究版本 |
+| `problem_revision.py` | 追踪受纠正影响的论证，同步更新当前理由、判断记录及报告数据 |
+| `problem_reviews.py` | 生成可对照的问题卡，将可选复核意见交给对应问题的补读规划 |
 | `discussion_sources.py` | 具体问题触发的有界检索/补读、选择记录与恢复 |
 | `focused_reading.py` | 当前问题与指定编号优先的正文定位，保留连续原文及位置 |
 | `research_context.py` | 来源视图、运行记录压缩与模型输入的可还原去重 |
@@ -76,7 +78,7 @@ flowchart TD
 - checkpoint 保存 `kind/state/revision/original/current/revisions/source_key/confirmed_revision`。
 - `question_cycle` 保存步骤及互动模式；`question_brief_provenance` 记录整理正文使用的版本、确认来源与缓存标识。
 - 用户更改来源或研究范围使讨论失效并重开；控制器自己补查的来源更新保留在同一阶段。模型/思考强度更改保留选择，但影响后续任务缓存。
-- 新报告使用 `schema_version: 18`，包含当前研究主张、问题分析、检索记录、完整会话和记忆。新流程不混入旧技术方案。
+- 新报告使用 `schema_version: 19`，包含当前研究主张、问题分析、检索记录、完整会话和记忆。可选的补读前问题卡、复核意见与当前判断分开保存。缺少这些字段的旧报告仍可显示。
 
 引用校验检查 ID、原文位置、论文归属和实际引文；论文卡区分作者主张、结果及分析。模型可大胆推演新的困难，但不得把推演写成论文已经证明的结果。没有额外科学打分或发表保证门槛。
 
@@ -112,5 +114,13 @@ flowchart TD
 讨论的可选追问保存在 checkpoint.discussion_focus 中，包含助手归属和所回应的消息 ID；同轮答复、问题修订和记忆一起成功后才提交。下一轮模型只接收当前追问，不累积历史问题清单；无追问及 /continue 会清空当前记录，完整会话仍可回查。旧 checkpoint 和已完成但未提交的旧回复缺少该字段时按空处理。参见[多轮讨论行为复测](discussion-evaluation.zh-CN.md)。
 
 ## 问题论证驱动补读
+
+`contrast.entry` 保存关键线索、获取途径和时机、区分解释的理由、最脆弱的假设与关联依据。选择原问题时沿用该记录，综合或重构问题时针对新关系重新推导。`frame_question.why_tractable` 在主张中简短解释当前切入点。
+
+启用 `multi_agent=true` 后，`review_prior_work` 和 `review_tractability` 用项目配置的后端顺序运行。两次调用共用补读前的同一份材料和项目预算，分别缓存。`problem_review_cards` 保存当时的问题卡。`problem_reviews` 按复核任务保存意见，关联初始问题 ID。补读规划只接收对应问题的意见。补读后修订与选题比较使用整组意见，并按问题 ID 追踪合并和替换。后续讨论和成文使用当前论证，初始意见作为历史记录保留。
+
+`deepen_problem` 为每个候选返回 `contrast`。控制器核对依据是否属于所引论文，在 `problem_contrasts` 中标明来源类型。只有标题时保留线索，移除推测的解决范围。`map` 用 `if_resolved` 比较得到答案后还会影响什么。综合或重述问题时，`argument_handoff.member_arguments` 分别保留各来源问题的依据。
+
+讨论修改受影响的论证时，当前报告数据一并提交。检查点另存初始版本和历次修订。补读记录保存选文理由、未选中的指定论文和各问题的实际阅读情况。选中的论文在阅读前保存，重试时复用。若改用已有全文的候补论文，会先保存替换结果再读。
 
 `problem_discovery.py` 在方向确认后保存一份初始材料，先独立深入各候选，再把完整 `problem_analysis` 交给 `discussion_sources.py` 规划定向阅读。检索选文同时携带原因、推导与目标影响。`reconsider_problems` 对新阅读执行一次整体修订，仅以 `case_updates` 更新受影响的完整分析；未改动项由程序复用。新建或改写方向缺少对应分析、ID 无效或变化缺少记录，会触发既有输出修复；不对科学价值打分或按标题否决。`problem_development` 持久保存初始输入、分析和阅读进度，修订输入单独冻结；完整修订前后分析进入报告。

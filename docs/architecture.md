@@ -12,6 +12,8 @@ The Python CLI coordinates search, reading, problem analysis, and discussion. SQ
 | `question_workflow.py` | Main workflow, two discussion checkpoints, confirmation, recovery, and final research proposition |
 | `problem_discovery.py` | Direction exploration, independent analysis, and comparison handoffs |
 | `problem_dialogue.py` | Direction/problem discussion, incremental revision, atomic conversation and research-version commits |
+| `problem_revision.py` | Track which arguments depend on a correction and refresh current reasons, notes and report data |
+| `problem_reviews.py` | Prepare comparable questions and attach optional reviewer findings to the right reading requests |
 | `discussion_sources.py` | Bounded search and follow-up reading for specific questions, saved selections, and recovery |
 | `focused_reading.py` | Passage selection prioritizing the current question and explicit identifiers; contiguous text and locations |
 | `research_context.py` | Source views, compact run records, and reversible deduplication of model inputs |
@@ -76,7 +78,7 @@ History retrieval uses three kinds of clues: this turn's query, the current prob
 - Checkpoints store `kind/state/revision/original/current/revisions/source_key/confirmed_revision`.
 - `question_cycle` stores the step and interaction mode; `question_brief_provenance` records the version, confirmation source, and cache identifier used to frame the final text.
 - User changes to sources or research scope invalidate and reopen discussion. Sources added by the controller's own follow-up remain within the same stage. Changing model or effort preserves selections but affects subsequent task caching.
-- New reports use `schema_version: 18`, containing the current research proposition, problem analyses, search records, complete conversation, and memory. The new workflow does not mix in old technical proposals.
+- New reports use `schema_version: 19`. They include the current proposition, problem analyses, search records, conversation and memory. The optional pre-reading cards and reviews are separate from the current analysis. Older reports can still be displayed without these fields.
 
 Citation validation checks IDs, source locations, paper ownership, and actual quotations. Paper cards distinguish author claims, results, and analysis. Models may boldly infer new difficulties, but must not present those inferences as results already proved by a paper. No additional scientific scoring or publication-guarantee gate is imposed.
 
@@ -109,5 +111,13 @@ When the user changes the goal and requests reading in the same turn, the new go
 The optional follow-up question is stored in `checkpoint.discussion_focus`, attributed to the assistant and linked to the message it answers. It commits with the successful reply, problem revision, and memory. The next model turn receives only the current question, not an accumulating question list. No follow-up or `/continue` clears it; the complete conversation remains searchable. Older checkpoints and completed but uncommitted replies without the field treat it as empty. See [multi-turn discussion evaluation](discussion-evaluation.md).
 
 ## Argument-driven source acquisition
+
+`contrast.entry` records a signal, its source and timing, why it distinguishes explanations, the most fragile assumption and source references. Selection reuses that entry. Synthesis and reframing derive a new one for the combined question. `frame_question.why_tractable` summarizes the current starting point in the brief.
+
+With `multi_agent=true`, `review_prior_work` and `review_tractability` run sequentially through the configured backend. Both see the same input assembled before targeted reading. Each call has its own cache key and shares the project budget. `problem_review_cards` records that projection. `problem_reviews` records the opinions, indexed by stage and linked to the original question IDs. Only the relevant findings go to a question's reading plan. The complete set goes to reconsideration and comparison, alongside the ID changes after reading. Later discussion and writing use the current argument. The original opinions remain available as history.
+
+`deepen_problem` returns a `contrast` per candidate. The controller checks that cited evidence belongs to the named paper and records the basis of each response in `problem_contrasts`. Title-only leads keep their identifiers but lose any suggested claim about coverage. The `map` task compares the consequences of answering each question in `if_resolved`. A synthesis or reframe retains its source cases separately in `argument_handoff.member_arguments`.
+
+Discussion edits replace the affected reasoning and the active report data in one commit. The checkpoint keeps the original and the revisions. The reading ledger records selection reasons, deferred IDs and per-question coverage. The selected IDs are committed before reading so a retry can reuse them. A fallback to an available original is saved before its first reading.
 
 After direction confirmation, `problem_discovery.py` freezes starting material and independently develops each candidate. `discussion_sources.py` receives the complete `problem_analysis`; source selection also carries causes, derivation, and goal impact. One `reconsider_problems` call considers new readings across candidates and returns complete `case_updates` only for affected arguments. Unchanged analyses are reused by the controller. Missing analyses for new/changed directions, invalid IDs, or unrecorded changes use the existing output-repair path; these are structural checks, not scientific scores or title-based vetoes. `problem_development` persists starting inputs, analyses, and reading progress, with a separate fixed revision context. Before/after analyses are included in reports.

@@ -260,6 +260,10 @@ class Chat:
         if self.busy:
             raise ValueError('当前任务正在运行。可用 /status、/evidence、/stop；停止后再修改配置或发送消息。')
 
+    def agents_status(self):
+        return ('选题多 Agent 复核已' + ('开启' if self.cfg['multi_agent'] else '关闭')
+                + '。开启后，在方向讨论结束时分别核对已有回应和研究条件，整组通常多两次调用。不会重跑已完成的选题。')
+
     def settings(self, **updates):
         self.idle_required()
         with project_lock(self.project):
@@ -267,6 +271,9 @@ class Chat:
             cfg.update(updates)
             write_config(self.project, cfg)
         self.cfg = load_config(self.project)
+        if set(updates) == {'multi_agent'}:
+            self.show('system', self.agents_status())
+            return
         labels = {**BUDGET_LABELS, 'model': '模型', 'reasoning_effort': '思考强度', 'constraints': '资源条件',
                   'search_venues': '会议', 'search_date_mode': '日期模式', 'strategy_months': '背景与已有方法窗口（月）',
                   'novelty_months': '第一阶段动机对照窗口（月）', 'search_source': '文献来源', 'auto_search': '自动检索',
@@ -616,11 +623,19 @@ class Chat:
                 '会议：' + ('、'.join(cfg['search_venues']) or '按主题检索'),
                 f"选文：每次查询 {cfg['search_results_per_query']} 篇元数据 → 首批摘要泛读最多40篇 → 背景正文选读上限 {cfg['max_papers']} 篇；问题补读共用总预算",
                 '产出：背景、现有方法、问题、动机与研究主张；方向与问题两处可交互讨论',
+                '选题多 Agent 复核：' + ('开启' if cfg['multi_agent'] else '关闭') + '（/agents）',
                 f"预算：{cfg['max_calls']} 次调用 / {cfg['max_seconds'] / 60:g} 分钟",
                 '输出父目录：' + str(output_parent(self.project, cfg)) + '（文件夹自动命名 idea-时间戳）',
                 '调用失败：每隔 30 秒重试，最多 10 次；每次尝试和等待均计入本项目预算。',
                 '资源条件：' + resource_text(cfg['constraints']),
                 '用 /model、/reasoning、/date、/venues、/budget、/output 修改设置。']))
+        elif command == '/agents':
+            if value and value.lower() not in {'on', 'off'}:
+                raise ValueError('用 /agents on 开启，/agents off 关闭。')
+            if value:
+                self.settings(multi_agent=value.lower() == 'on')
+            else:
+                self.show('system', self.agents_status())
         elif command == '/constraints':
             if value:
                 self.settings(constraints=value)

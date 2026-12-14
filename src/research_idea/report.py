@@ -217,10 +217,13 @@ def export_report(store: Store, output_dir: Path | None = None):
     citations = Citations(papers, evidence)
     demo = store.get("demo", False)
     cards = current_cards(papers, evidence, store.get("paper_cards", {}), store.get("paper_readings", {}))
-    data = {"schema_version": 18, "generated_at": now(), "demo": demo, "topic": store.get("topic"), "status": store.get("status", "initialized"),
+    data = {"schema_version": 19, "generated_at": now(), "demo": demo, "topic": store.get("topic"), "status": store.get("status", "initialized"),
         "problem_response_analyses": store.get("problem_response_analyses", {}),
         "cross_paper_synthesis": store.get("cross_paper_synthesis", []),
         "problem_explanations": store.get("problem_explanations", {}),
+        "problem_contrasts": store.get("problem_contrasts", {}),
+        "problem_review_cards": store.get("problem_review_cards", []),
+        "problem_reviews": store.get("problem_reviews", {}),
         "problem_argument_revisions": store.get("problem_argument_revisions", {}),
         "problem_reconsiderations": store.get("problem_reconsiderations", {}),
         "reasoning_notes": store.get("reasoning_notes", []),
@@ -308,6 +311,11 @@ def export_report(store: Store, output_dir: Path | None = None):
         lines.extend(["## 本次加载的研究 Skill", "", "这些文件提供研究步骤；它们不是论文证据，也不代表其中的脚本或外部工具已执行。", "",
             table(["名称", "来源", "阶段", "SHA-256"], [(s["name"], s.get("origin", "local"), ", ".join(s["stages"]), s["sha256"]) for s in data["active_skills"]]), ""])
     problem = data["problem_model"]
+    if data['problem_reviews']:
+        from .presentation import stage_label
+        lines.extend(['## 选题复核记录', '', '以下是补读和讨论之前的意见，后续修订见当前问题推导。', ''])
+        for stage, review in data['problem_reviews'].items():
+            lines.extend([f"### {stage_label(stage)[1]}", '', activity_summary(stage, review, citations), ''])
     if data['problem_cases']:
         lines.extend(['## 各问题的独立分析', ''])
         for case in data['problem_cases']:

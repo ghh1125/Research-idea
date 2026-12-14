@@ -6,6 +6,7 @@ from .store import digest
 
 READING_INSTRUCTIONS = """
 针对 reading_question 阅读给定原文，帮助研究者理解已有回应，再判断它怎样影响 user_goal 与 research_intent。只使用当前 excerpt，不声称读过未提供的部分。
+acquisition_requests 如有 relation，按用途说明影响。same_problem 要说清实际回答范围，shared_obstacle 需指出相似困难为什么能迁移、条件哪里不同，information_access 需查关键线索如何取得、在本题条件下能否取得。检索用途仅表示阅读目的。把相邻场景的启发写成推断，不能单凭主题相似认定原问题已解决。
 同一次阅读返回 observations（最多六条连续原文引文）和 reading_points（通常六至十条有内容的解释，最多十二条，不为填栏目编造）。
 reading_points.role 可用 research_problem / prior_response / core_intuition / input / information_source / processing / output / research_impact。
 先说原论文具体要解决什么、为什么重要，以及已有主要思路实际做到了哪里。核心 intuition 解释哪个原因使方法可能有效；输入→处理→输出说明实际操作，不复述模块名称。尤其说明标签、反馈、状态或其他关键输入从哪里取得、在哪个阶段可用、其可靠性依据是什么。读到的只有需求而没有取得程序，就说清这一具体区别，不凭空补出接口。
