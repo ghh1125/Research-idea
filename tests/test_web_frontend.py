@@ -177,6 +177,36 @@ assert.equal(input.value,'Existing text\n\n'+draft);
 assert(input.value.includes('Other reason'));
 ''')
 
+    def test_judgment_details_quote_the_weak_link_in_a_draft_and_never_send(self):
+        self.run_ui(r'''
+const a={confidence:'low',level:'初步猜想',judgment:'Claim <name>。',basis:'Reason',
+  assumption:'Missing information。',revisit_if:'A complete log',sources:['正文 · [Paper](https://example.org)']};
+const p=state.project={id:'test',status:'completed',brief:{title:'Question',research_claim:'Claim',sources:[],assessment:a},
+  review_notes:[{label:'研究价值',task:'Priority',findings:[{question:'Case',body:'Issue',assessment:a}]}]};
+let html=renderReport(p);
+for(const text of ['初步猜想','为什么这样判断','Reason','Missing information','A complete log','正文','href="https://example.org"'])
+  assert(html.includes(text),text);
+assert(html.includes('&lt;name&gt;') && !html.includes('<name>'));
+assert(!judgmentPanel(null,'Question','claim'));
+p.busy=true;
+assert(!renderReport(p).includes('data-followup'));
+p.busy=false;
+openResult=(_,value)=>{html=value;};
+showReviews(0);
+const draft=html.match(/data-followup="([^"]+)"/)[1];
+assert(draft.includes('研究价值') && draft.includes('Case') && draft.includes('Missing information'));
+assert(!draft.includes('。」。'));
+const input={value:'My note',focus(){},setSelectionRange(){}};
+globalThis.document={getElementById:id=>id==='composer'?input:{close(){}}};
+setTab=()=>{}; resizeComposer=()=>{}; saveDraft=()=>{};
+action=()=>{throw Error('must not start a model');};
+useFollowup(draft); useFollowup(draft);
+assert.equal(input.value,'My note\n\n'+draft);
+p.brief.score={overall:8,dimensions:[],comparisons:[],assessment:{...a,judgment:'Scorer reason'}};
+showScore();
+assert(html.includes('Scorer reason') && html.includes('评分者的判断'));
+''')
+
     def test_paper_filter_keeps_notes_and_evidence_on_the_right_source(self):
         self.run_ui(r'''
 const index = readingIndex({

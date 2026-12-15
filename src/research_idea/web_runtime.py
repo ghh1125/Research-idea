@@ -19,6 +19,7 @@ import uuid
 
 from .config import load_config, write_config
 from .agent_models import MODEL_FIELDS, for_stage, model_info, model_label, validate_choice
+from .judgments import CONFIDENCE, IMPACT, SOURCE_SCOPE, assessment_sources, current_decisions
 from .conversation import memory_text, transcript
 from .locking import project_lock
 from .output_paths import saved_report
@@ -57,8 +58,17 @@ def reading_views(store, checkpoint, citations, completed, config=None):
     selected = {item['opportunity_id']: item['selection_reason']
                 for item in current.get('selected_problems', [])}
     members = {pid for form in current.get('formulation', []) for pid in form.get('member_ids', [])}
-    decisions = {c['opportunity_id']: c['review_decision'] for c in current.get('problem_comparisons', [])
-                 if c.get('review_decision')}
+    def assessment(item):
+        if not item or item.get('confidence') not in CONFIDENCE:
+            return None
+        return {
+            **{key: readable(item[key]) for key in ('judgment', 'basis', 'assumption', 'revisit_if')},
+            'confidence': item['confidence'], 'level': CONFIDENCE[item['confidence']],
+            'impact': IMPACT.get(item.get('impact'), ''),
+            'sources': assessment_sources(citations, item.get('evidence_ids', [])),
+        }
+
+    decisions = current_decisions(current)
     questions = []
     for case in cases:
         question = {
@@ -69,11 +79,11 @@ def reading_views(store, checkpoint, citations, completed, config=None):
         }
         decision = decisions.get(case.get('id'))
         if decision:
-            question['decision'] = {
-                **{field: readable(decision[field]) for field in ('issue', 'judgment', 'revisit_if')},
-                'included': case.get('id') in members,
-                'sources': list(dict.fromkeys(citations.reference(e) for e in decision['evidence_ids'])),
-            }
+            detail = assessment(decision) or {
+                **{field: readable(decision[field]) for field in ('judgment', 'revisit_if')},
+                'sources': list(dict.fromkeys(citations.reference(e) for e in decision['evidence_ids']))}
+            question['decision'] = {**detail, 'issue': readable(decision.get('issue', '')),
+                                    'included': case.get('id') in members or case.get('id') in selected}
         questions.append(question)
     discussion = {
         'kind': checkpoint.get('kind'),
@@ -99,7 +109,9 @@ def reading_views(store, checkpoint, citations, completed, config=None):
                           'findings': [{
                               'question': readable(item.get('question', '')),
                               'challenge': readable(item['challenge']),
-                              'body': readable(activity_summary(key, {'findings': [item], 'cross_case_insight': ''},
+                              'assessment': assessment(item.get('assessment')),
+                              'body': readable(activity_summary(key, {'findings': [{**item, 'assessment': None}],
+                                                               'cross_case_insight': ''},
                                                                citations, headings=False)),
                           } for item in review['findings']]})
 
@@ -113,6 +125,7 @@ def reading_views(store, checkpoint, citations, completed, config=None):
         ids.extend(citations.evidence[eid]['paper_id'] for eid in brief.get('evidence_ids', [])
                    if eid in citations.evidence)
         summary['sources'] = [citations.paper(pid) for pid in dict.fromkeys(ids)]
+        summary['assessment'] = assessment(brief.get('assessment'))
         summary['model'] = model_label((store.get('question_brief_provenance') or {}).get('model_choice'))
         if config:
             summary['scorer'] = model_label(for_stage(config, 'score_idea'))
@@ -120,14 +133,14 @@ def reading_views(store, checkpoint, citations, completed, config=None):
         if result:
             summary['score'] = {
                 'overall': result['overall'],
+                'assessment': assessment(result.get('assessment')),
                 'model': model_label(store.get('idea_score').get('model_choice')),
                 'can_regrade': bool(config and not current_score(store, config)),
                 **{field: render(result[field]) for field in ('rationale', 'objection', 'improvement')},
                 'dimensions': [{'label': label, 'score': result[key]['score'],
                                 'reason': render(result[key]['reason'])} for key, label in DIMENSIONS.items()],
                 'comparisons': [{'citation': citations.paper(ref['paper_id']),
-                                 'basis': {'lead': '检索线索', 'abstract': '摘要', 'notes': '笔记',
-                                           'full_text': '正文'}[ref['basis']],
+                                 'basis': SOURCE_SCOPE[ref['basis']],
                                  'overlap': render(ref['overlap']), 'difference': render(ref['difference']),
                                  'locations': list(dict.fromkeys(citations.location(citations.evidence[eid])
                                      for eid in ref['evidence_ids'] if eid in citations.evidence))}

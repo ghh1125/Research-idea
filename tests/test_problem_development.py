@@ -328,6 +328,98 @@ class DevelopmentTests(unittest.TestCase):
         self.assertIn('选题复核记录', report)
         self.assertIn('HANDOFF-review_tractability', report)
 
+    def test_focus_is_per_question_and_confidence_never_ranks_the_topic_or_the_score(self):
+        from research_idea.judgments import why_text
+        from research_idea.report import export_report
+        from research_idea.web_runtime import reading_views
+        from research_idea.citations import Citations
+
+        def annotate(task, output):
+            if task.stage in ('review_prior_work', 'review_tractability', 'review_significance'):
+                self.assertNotIn('peer_findings', data(task))
+                output['findings'].reverse()
+                for finding in output['findings']:
+                    first = finding['opportunity_id'] == self.ids[0]
+                    pivotal = 'review_significance' if first else 'review_prior_work'
+                    finding['assessment'].update(
+                        judgment=task.stage + ' ' + finding['opportunity_id'], confidence='low',
+                        impact='pivotal' if task.stage == pivotal else 'supporting')
+            elif task.stage == 'review_alternatives':
+                for thread in data(task)['peer_findings']:
+                    pid = thread['opportunity_id']
+                    role = 'review_significance' if pid == self.ids[0] else 'review_prior_work'
+                    self.assertEqual(thread['focus_roles'], [role])
+                    self.assertEqual(thread['opinions'][role]['assessment']['judgment'], role + ' ' + pid)
+                for finding in output['findings']:
+                    expected = 'review_significance' if finding['opportunity_id'] == self.ids[0] else 'review_prior_work'
+                    self.assertEqual(finding['responds_to'], expected)
+                    finding['assessment']['impact'] = 'supporting'
+            elif task.stage == 'map':
+                for c in output['problem_comparisons']:
+                    c['review_decision'].update(confidence='low' if c['opportunity_id']==self.ids[0] else 'high',
+                                                basis='Reason for the priority decision')
+            elif task.stage == 'frame_question':
+                self.assertIn('Reason for the priority decision', task.prompt)
+                output['assessment'].update(confidence='low', judgment='The author’s own tentative explanation')
+            elif task.stage == 'score_idea':
+                self.assertNotIn('The author’s own tentative explanation', task.prompt)
+                self.assertNotIn('Reason for the priority decision', task.prompt)
+                self.assertNotIn('assessment', data(task)['idea'])
+                output.update(overall='9')
+                output['assessment'].update(confidence='low', judgment='Independent reason for scoring')
+
+        self.backend.hook = annotate
+        c = self.controller(multi_agent=True)
+        with patch('research_idea.discussion_sources.investigate_problem', return_value=None) as read:
+            c.run_questions(interactive=True, continue_problem=True)
+        self.assertEqual([r.kwargs['analysis']['focus_roles'] for r in read.call_args_list],
+                         [['review_significance'], ['review_prior_work']])
+        self.assertEqual(self.store.get('problem_model')['selected_problems'][0]['opportunity_id'], self.ids[0])
+        before = self.store.get('calls_used')
+        c.run_questions(interactive=True, continue_problem=True)
+        self.assertEqual(self.store.get('calls_used'), before+2)
+        self.assertIn('The author’s own tentative explanation', why_text(self.store))
+        self.assertIn('Independent reason for scoring', why_text(self.store, 'score'))
+        self.assertIn('选题时的原始意见', why_text(self.store, 'prior'))
+        views = reading_views(self.store, self.store.get('problem_checkpoint'), Citations.from_store(self.store), True)
+        self.assertEqual(views['brief']['score']['overall'], 9)
+        self.assertEqual(views['brief']['score']['assessment']['level'], '初步猜想')
+        self.assertEqual(views['brief']['assessment']['confidence'], 'low')
+        self.assertEqual(views['discussion']['questions'][0]['decision']['basis'], 'Reason for the priority decision')
+        self.assertIn('assessment', views['review_notes'][0]['findings'][0])
+        md, js = export_report(self.store, self.store.project)
+        report = md.read_text(encoding='utf-8')
+        for text in ['初步猜想', '最拿不准的地方', '什么会改变判断', 'Independent reason for scoring']:
+            self.assertIn(text, report)
+        self.assertEqual(json.loads(js.read_text(encoding='utf-8'))['research_brief']['assessment']['confidence'], 'low')
+        self.assertEqual(self.store.get('calls_used'), before+2)
+
+    def test_high_confidence_does_not_promote_an_abstract_to_full_text_evidence(self):
+        from research_idea.judgments import review_focus
+        def finding(level, impact, source):
+            return {'assessment': dict(confidence=level, impact=impact),
+                    'sources': [dict(basis=source, evidence_ids=['e'])]}
+        self.assertEqual(review_focus({
+            'uncertain_but_peripheral': finding('low', 'supporting', 'lead'),
+            'abstract_only': finding('high', 'pivotal', 'abstract'),
+            'pivotal': finding('low', 'pivotal', 'full_text'),
+            'grounded': finding('high', 'pivotal', 'full_text'),
+            'old': {},
+        }), ['pivotal', 'abstract_only'])
+
+    def test_invalid_decision_evidence_gets_one_repair_and_no_extra_review_or_score(self):
+        def broken_reference(task, result):
+            if task.stage == 'frame_question' and not any(t.stage==task.stage for t in self.backend.calls[:-1]):
+                result['assessment']['evidence_ids'] = ['ev_unknown']
+        self.backend.hook = broken_reference
+        c = self.controller(multi_agent=False)
+        c.run_questions(interactive=True, continue_problem=True)
+        self.assertIn('assessment', self.store.get('problem_model')['problem_comparisons'][0])
+        c.run_questions(interactive=True, continue_problem=True)
+        self.assertEqual([t.stage for t in self.backend.calls[-2:]], ['frame_question','frame_question'])
+        self.assertFalse(any(t.stage.startswith('review_') or t.stage == 'score_idea' for t in self.backend.calls))
+        self.assertEqual(self.store.get('research_brief')['assessment']['evidence_ids'], [])
+
     def test_review_can_redirect_real_selection_reading_and_the_confirmed_claim(self):
         """Only the search transport and model responses are fixtures."""
         from research_idea.literature import normalize_paper
@@ -346,6 +438,7 @@ class DevelopmentTests(unittest.TestCase):
                 row = next(f for f in result['findings'] if f['opportunity_id'] == self.ids[1])
                 row['reading_question'] = question
             elif task.stage == 'plan_problem_reading' and payload['problem_seed']['id'] == self.ids[1]:
+                self.assertEqual(payload['problem_analysis']['focus_roles'][0], 'review_tractability')
                 finding = payload['problem_analysis']['independent_reviews']['review_tractability']
                 result['requests'] = [dict(question=finding['reading_question'], paper_ids=[],
                                            query='agent feedback timing', relation='information_access')]
@@ -367,6 +460,9 @@ class DevelopmentTests(unittest.TestCase):
                                                     evidence_ids=[evidence['id']])
                 result['changes'][0]['evidence_ids'] = [evidence['id']]
             elif task.stage == 'map':
+                decision = result['problem_comparisons'][1]['review_decision']
+                evidence = next(e for e in payload['evidence'] if e['paper_id'] == 'signal')
+                decision.update(confidence='high', basis='Correction arrived late.', evidence_ids=[evidence['id']])
                 form = result['formulation'][0]
                 form.update(member_ids=[self.ids[1]], opportunity=deepcopy(payload['problem_cases'][1]),
                             scope_reason='Timing explains why retrospective correctness may not help.')
@@ -383,6 +479,9 @@ class DevelopmentTests(unittest.TestCase):
         self.assertEqual(self.store.get('problem_model')['selected_problems'][0]['opportunity_id'], self.ids[1])
         self.assertIn('Match the two timestamps', self.store.get('research_brief')['why_tractable'])
         self.assertIn('Timing explains', self.store.get('research_brief')['why_priority'])
+        from research_idea.judgments import why_text
+        self.assertIn('Timestamps in delayed quality control', why_text(self.store))
+        self.assertNotIn('ev_', why_text(self.store))
 
     def test_same_cards_without_author_recommendations_or_proposal_order(self):
         from research_idea.problem_reviews import comparison_cards
@@ -557,6 +656,7 @@ class DevelopmentTests(unittest.TestCase):
         discuss(c, append_message(self.store, 'user', '这条异议的根据是什么？'))
         first = data(self.backend.calls[-1])
         self.assertEqual(first['previous_delivery']['advisory_review'], score)
+        self.assertEqual(first['previous_delivery']['assessment'], self.store.get('research_brief')['assessment'])
         self.assertNotIn('previous_delivery', first.get('research_intent', {}))
         discuss(c, append_message(self.store, 'user', '保留问题，先不采纳这条建议。'))
         self.assertNotIn('previous_delivery', data(self.backend.calls[-1]))

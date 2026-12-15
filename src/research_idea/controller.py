@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .backend_types import Backend, BackendError, TaskSpec
 from .agent_models import for_stage, model_info, model_key, model_label, STAGE_ROLES
+from .judgments import check_assessment
 from .evidence_matching import locate_quote, QuoteMatchError, repair_hint, current_quote_gaps
 from .prompts import make_prompt, PROMPT_VERSION, stage_version
 from .schema import SCHEMAS, task_schema, validate
@@ -1235,9 +1236,11 @@ class Controller:
             if any(not item[key].strip() for item in comparisons for key in
                    ('strongest_case', 'remaining_obstacle', 'priority_reason')):
                 raise ValueError('Explain each problem on its merits and its relative priority')
-            if reviews and any(not item['review_decision'][key].strip() for item in comparisons
-                               for key in ('issue', 'judgment', 'revisit_if')):
-                raise ValueError('Explain the key assumption, your judgment and what could change it')
+            for item in comparisons:
+                decision = item['review_decision'] if reviews else item['assessment']
+                check_assessment(decision)
+                if reviews and not decision['issue'].strip():
+                    raise ValueError('Explain the key disagreement or shared assumption')
             # Preserve what each independent reading actually argued. Selection
             # cannot rewrite the alternatives to make its preferred case win.
             value['opportunities'] = opportunities = deepcopy(cases)

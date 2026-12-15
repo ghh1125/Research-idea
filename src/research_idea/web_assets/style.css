@@ -395,6 +395,14 @@ details[open] > summary { margin-bottom: 9px; }
 .report-article h1 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 18px; }
 .report-article h2 { font-size: 18px; margin: 24px 0 10px; }
 .claim { background: var(--tint); border-left: 3px solid #69a08d; padding: 16px 20px; border-radius: 0 12px 12px 0; }
+.judgment { background: #f6f8f7; margin: 14px 0; padding: 0 14px; border-radius: 10px; }
+.judgment > summary { cursor: pointer; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 11px 0; list-style: none; color: var(--forest); font-size: 14px; line-height: 1.6; }
+.judgment > summary::-webkit-details-marker { display: none; }
+.judgment > summary span { font-size: 13px; font-weight: 450; color: var(--muted); }
+.judgment > summary .icon { margin: 0 0 0 auto; width: 15px; height: 15px; }
+.judgment[open] > summary .icon { transform: rotate(180deg); }
+.judgment > .prose { padding-bottom: 15px; }
+.judgment > .prose h4 { margin: 12px 0 3px; font-size: 14px; }
 
 
 /* Dialogs: keep title, tabs and save controls reachable during long reads. */

@@ -79,7 +79,8 @@ flowchart TD
 - checkpoint 保存 `kind/state/revision/original/current/revisions/source_key/confirmed_revision`。
 - `question_cycle` 保存步骤及互动模式；`question_brief_provenance` 记录整理正文使用的版本、确认来源与缓存标识。
 - 用户更改来源或研究范围使讨论失效并重开；控制器自己补查的来源更新保留在同一阶段。模型/思考强度更改保留选择，但影响后续任务缓存。
-- 新报告使用 `schema_version: 20`，包含当前研究主张、问题分析、检索记录、完整会话和记忆。`idea_score` 存当前评分，未评分时为 null。补读前的问题卡和复核意见与当前判断分开保存。旧报告仍可显示。
+- `judgments.py` 展示主研究者和评分者各自的 `assessment`，以及每个问题的 `review_decision`。合并或重定问题时重新生成 `scope_assessment`。复核判断使用该条意见已经核对过的论文引用，另记 `impact`。控制器根据实际材料标注来源，按问题 ID 归集意见，把 `focus_roles` 交给替代解释复核和定向补读。评分输入不含先前的把握和复核优先级。
+- 新报告使用 `schema_version: 21`，包含当前研究主张、问题分析、检索记录、完整会话和记忆。`idea_score` 存当前评分，未评分时为 null。补读前的问题卡和复核意见与当前判断分开保存。旧报告仍可显示。
 
 引用校验检查 ID、原文位置、论文归属和实际引文；论文卡区分作者主张、结果及分析。模型可大胆推演新的困难，但不得把推演写成论文已经证明的结果。评分供参考，不影响选题。
 

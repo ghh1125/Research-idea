@@ -105,6 +105,12 @@ A separate call evaluates the written claim against the user’s goal, constrain
 
 A 5 means the central link still needs work. A 7 means the contribution and starting point are clear. A 9 or 10 calls for strong support for an insight that could change how the field understands the issue. The overall mark reflects the most consequential argument, with a strong objection and one concrete improvement. It never changes the selection. These are judgment calls, with no calibrated probability of publication.
 
+### Why an agent chose a question
+
+Use `/why` to read the rationale recorded when the decision was made. Each judgment gives its basis, the uncertain assumption and what would overturn it. The three labels (tentative, moderate and high confidence) describe the agent’s own assessment of that specific claim. They do not predict experimental success or set the idea score.
+
+For each question, reviewers mark assumptions that would change the choice. The alternative reviewer and the reader prioritize these uncertainties. Even a confident claim gets flagged for attention when the reviewer only had an abstract, notes or a search lead. The flag never drops a candidate or forces another call. A merged question gets its own rationale. A correction retires outdated decisions from the current discussion. `/why evidence` still shows what the evidence reviewer originally thought, and `/why score` explains the assessment for the current brief.
+
 Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a different scoring model to the finished claim. A provider change alone never starts research. The usual cost is four reviews plus one assessment. A failed or interrupted assessment leaves the brief in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
 
 ## Original dialogue, active requirements, and research versions

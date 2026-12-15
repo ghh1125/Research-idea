@@ -4,6 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import NamedTuple
 
+from .judgments import check_assessment, review_focus
 from .store import digest
 
 
@@ -30,7 +31,7 @@ REVIEW_STAGES = (*INDEPENDENT_STAGES, 'review_alternatives')
 
 
 def _finding_note(finding):
-    return {key: finding[key] for key in ('upside', 'challenge', 'implication', 'sources', 'responds_to')
+    return {key: finding[key] for key in ('upside', 'challenge', 'implication', 'assessment', 'sources', 'responds_to')
             if key in finding}
 
 
@@ -42,9 +43,12 @@ def peer_findings(cards, reviews):
     """
     by_id = {stage: {f['opportunity_id']: f for f in reviews[stage]['findings']}
              for stage in INDEPENDENT_STAGES}
-    return [{'opportunity_id': card['id'],
-             'opinions': {stage: _finding_note(rows[card['id']])
-                          for stage, rows in by_id.items()}} for card in cards]
+    threads = []
+    for card in cards:
+        opinions = {stage: _finding_note(rows[card['id']]) for stage, rows in by_id.items()}
+        threads.append({'opportunity_id': card['id'], 'opinions': opinions,
+                        'focus_roles': review_focus(opinions)})
+    return threads
 
 
 def review_handoff(reviews, cases, changes=()):
@@ -132,6 +136,7 @@ def review_pool(controller, pool, context, analyses):
         for finding in value['findings']:
             if not all(finding[key].strip() for key in ('upside', 'challenge', 'implication')):
                 raise ValueError('Describe the argument, its strongest challenge and what this changes')
+            check_assessment(finding['assessment'])
             for source in finding['sources']:
                 source_basis(source, papers, evidence, notes)
 
@@ -164,4 +169,4 @@ def reviewed_analysis(analysis, reviews):
     pid = analysis['opportunity']['id']
     findings = {stage: next(f for f in review['findings'] if f['opportunity_id'] == pid)
                 for stage, review in reviews.items()}
-    return {**analysis, 'independent_reviews': findings}
+    return {**analysis, 'independent_reviews': findings, 'focus_roles': review_focus(findings)}

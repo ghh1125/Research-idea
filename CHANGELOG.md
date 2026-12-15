@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Explain each research decision and its weakest assumption with `/why` and expandable Web details. Cross-review focuses on claims that could change the choice. Confidence stays separate from the idea score. Report schema 21 keeps these explanations.
+
 - Assign providers, models and supported reasoning levels to the lead and each of five roles. Use **Settings → Agent 模型**, `/agent` or repeated `--agent-model` flags.
 - Add provider-specific model lists, independent cache keys and model attribution for reviews and scores. Changing the scorer allows a separate assessment of a finished claim.
 - Keep unassigned roles on the lead connection. All calls share the existing budget and checkpoints.

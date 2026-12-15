@@ -3,6 +3,7 @@ from copy import deepcopy
 
 from .conversation import MEMORY_INSTRUCTIONS, memory_context, revised_memory, finish_turn, supplied_user_ids, bind_discussion_memory
 from .store import digest, now
+from .judgments import assessment_lines, current_decisions
 
 WAITING = 'awaiting_problem_discussion'
 WAITING_BY_KIND = {'direction': 'awaiting_direction_discussion', 'problem': WAITING}
@@ -73,6 +74,7 @@ def problem_text(store, detail=False):
         lines += ['', '**现有方法 · ' + route['name'] + '**', route['principle'], route['achieved_progress']]
     chosen = {c['opportunity_id']: c['selection_reason'] for c in problem.get('selected_problems', [])}
     comparisons = {c['opportunity_id']: c for c in problem.get('problem_comparisons', [])}
+    decisions = current_decisions(problem)
     entries = {f['opportunity']['id']: f.get('entry') for f in problem.get('formulation', [])}
     outcomes = {f['opportunity']['id']: f.get('outcome') for f in problem.get('formulation', [])}
     for i, case in enumerate(problem.get('opportunities', []), 1):
@@ -117,12 +119,16 @@ def problem_text(store, detail=False):
             remaining = comparisons.get(case['id'], {}).get('if_resolved')
             if remaining:
                 lines += ['', '**有了答案之后**  ' + remaining]
-        decision = comparisons.get(case['id'], {}).get('review_decision')
+        decision = decisions.get(case['id'])
         if decision and (detail or case['id'] in chosen):
-            lines += ['', '**关键争议**  ' + decision['issue'], '', '**取舍理由**  ' + decision['judgment'],
-                      '', '**什么会改变判断**  ' + decision['revisit_if']]
-            if decision['evidence_ids']:
-                lines += ['', '**取舍依据**  ' + '、'.join(citations.reference(eid) for eid in decision['evidence_ids'])]
+            if decision.get('issue'):
+                lines += ['', '**关键争议**  ' + decision['issue']]
+            if decision.get('confidence'):
+                lines += ['', '\n\n'.join(assessment_lines(decision, citations))]
+            else:  # Earlier projects preserved a choice without an assurance level.
+                lines += ['', '**取舍理由**  ' + decision['judgment'], '', '**什么会改变判断**  ' + decision['revisit_if']]
+                if decision['evidence_ids']:
+                    lines += ['', '**取舍依据**  ' + '、'.join(citations.reference(eid) for eid in decision['evidence_ids'])]
         related = [pid for pid in case.get('closest_work_ids', []) if pid not in compared]
         if related:
             lines += ['', '**相关论文：** ' + '；'.join(citations.paper(pid) for pid in related)]

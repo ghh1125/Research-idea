@@ -10,6 +10,7 @@ import time
 
 from .store import digest, now
 from .agent_models import model_info
+from .judgments import check_assessment
 
 
 def _kind(checkpoint):
@@ -238,6 +239,7 @@ def run_questions(controller, interactive=False, continue_problem=False):
                           'motivation', 'research_claim', 'why_tractable', 'why_priority')
                 if any(not isinstance(value.get(field), str) for field in fields):
                     raise ValueError('Describe the research question using the required text fields')
+                check_assessment(value['assessment'])
                 check_references(value, {e['id'] for e in context['evidence']},
                                  {p['id'] for p in context['papers']})
             controller.progress('[concept] 整理背景、现有方法、问题、动机与研究主张。')

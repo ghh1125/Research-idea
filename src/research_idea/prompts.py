@@ -11,14 +11,12 @@ PROMPT_VERSION = "42"
 
 
 def stage_version(stage):
-    if stage in {'frame_question', 'discuss_question'}:
-        return '62'
+    if stage in {'frame_question', 'discuss_question', 'plan_problem_reading', 'map'}:
+        return '63'
     if stage == 'score_idea':
-        return '1'
-    if stage in {'plan_problem_reading', 'map'}:
-        return '61'
-    if stage in REVIEW_STAGES:
         return '2'
+    if stage in REVIEW_STAGES:
+        return '3'
     if stage in {'explore_problems', 'deepen_problem', 'reconsider_problems',
                  'screen_papers'}:
         return '60'
@@ -270,7 +268,12 @@ INSTRUCTIONS['reconsider_problems'] = """
 可以保留、重述、合并、拆分或替换方向。pool 返回完整方向版本。case_updates 只返回受影响方向的完整 PROBLEM_CASE（opportunity、contrast、response_analysis、explanation_comparison、revision_reason），程序复用其他原分析。题目不变但原因、依据或动机改变时也要更新。新建、合并、拆分或修改种子必须同步返回完整分析。没有分析变化时 case_updates=[]。
 changes 用 previous_ids、current_ids、reason、evidence_ids 记录每次变动，包括删除；原因明确说明“原先怎样判断 → 新材料实际说明什么 → 为什么现在这样改”。保持同一方向的 ID，替代方向用新 ID；最多四个方向，用户已聚焦时不用扩展数量。更新在已有材料上完成，不再启动一轮搜索或逐个重写全部候选。允许大胆、有理由的猜想，不把相关标题或尚无直接实验作为否决依据。保留用户明确目标与选择；不选技术，不打分或设通过门槛。
 """ + PROBLEM_ORIGIN_RULES
-_REVIEW_TASK = """
+_ASSESSMENT = """
+选出对这个决定影响最大的一条具体判断，用短句向读者解释。judgment 写你主张什么，basis 写已有材料或明确条件支持哪一步、为何据此作此判断，assumption 写从这里到结论还要假设什么，revisit_if 指出哪条具体事实会让你改判、改向何处。事实与推断分开说。只用给出的依据，允许大胆提出猜想，勿重述整段论证。
+confidence 只描述这条判断的把握。high 表示适用条件内有直接依据且主要替代解释已区分，medium 表示有间接支持但仍依赖一个关键前提，low 表示有理由的初步猜想。请勿给百分比。把握低的解释也可能对应最值得研究的问题。标题相似、未搜到论文或多个角色同意都不能提高把握。
+"""
+_REVIEW_TASK = _ASSESSMENT + """
+每个 finding 的 assessment 只评你负责的关键判断。impact 用 pivotal 表示如果判断反过来会改变优先问题、核心解释或切入点，supporting 表示只影响局部理解。把直接关联的资料放在同一项的 sources，缺少直接材料时说明推断起点。
 你负责选题复核中的一个角度。根据用户关心的结果和原始材料推理，可以大胆提出有理由的猜想。对照 original_directions 与 comparison_cards，留意深入时有没有把原问题换成更容易观察的小问题。卡片顺序没有优先含义。对每个 id 恰好返回一项 findings，opportunity_id 沿用原 id。
 用日常语言各写一句 upside、challenge 和 implication。reading_question 仅在核对原文可能改变判断时提出一个具体疑问，否则留空。sources 只列直接相关的论文，按 paper_id 配该论文自己的 evidence_ids，没有就留空。relation 用 same_problem（回答同一个问题）、shared_obstacle（在别处遇到同一困难）或 information_access（说明关键信息如何获得）。只有标题可用时仅建议找原文，摘要只能转述主张。区分作者说法、实验支持和你的推断。
 cross_case_insight 用一两句话指出比较这些问题后最值得追问的关系，只有一个问题时比较它的不同解释。给主研究者一个有用的判断，避免打分、投票、替用户换题或增加技术模块。无需写实验计划。
@@ -285,9 +288,11 @@ INSTRUCTIONS['review_significance'] = _REVIEW_TASK + """
 独立判断研究价值，暂时搁下工具、数据是否现成。假设明天已经知道答案，谁会因此改变什么判断，为什么这件事决定了背景中的目标能否实现？upside 写出两种答案引向的不同认识或选择。challenge 找出答案即使成立也帮不上原目标的最强情形，例如更上游的条件已经决定了结果。implication 把结果追溯到真正关键的困难，说明相较其他问题它多解释了哪一步，或提出更值得优先的切口。只有一个问题时比较其中不同解释的价值，保留用户指定的研究对象。
 """
 INSTRUCTIONS['review_alternatives'] = _REVIEW_TASK + """
+同一问题内先看 peer_findings.focus_roles 指向的判断，找出一旦不成立就会改变选题的假设。回到材料比较两种解释。若更重要的疑点在别处，仍可选择其他角色并说明原因。responds_to 记录实际回应的意见，assessment 写你自己对竞争解释的判断。
 你在三份独立判断之后交叉复核。按 opportunity_id 查看 peer_findings。review_prior_work 关心前人解决到哪，review_tractability 关心线索能否取得，review_significance 关心什么值得研究。先从原材料推理，再找三者之间最重要的分歧或共同忽略的前提。responds_to 填本题你重点回应的角色键。upside 说明这条判断最值得保留的部分。challenge 提出能让同一现象出现、却会改变研究重点的另一种具体原因，优先探索卡片尚未考虑的解释。implication 指出什么条件下两种解释会给出不同预期，这怎样改变对原问题的看法。若已有证据区分了它们，就说清原因，别为了争论虚构冲突。别人的意见属于分析，引用回到论文本身。
 """
-INSTRUCTIONS['score_idea'] = """
+INSTRUCTIONS['score_idea'] = _ASSESSMENT + """
+assessment 单独说明对自己评分中最关键判断的把握，把直接支撑它的引文放入 assessment.evidence_ids，没有则留空。总分只衡量研究价值。不要把 confidence 换算成分数或用它乘以总分。
 以独立审稿人的角度，评价 idea 里这版研究主张的选题潜力。只评背景、已有方法、问题、动机与核心猜想。无需方法细节、实验计划或实际结果。通俗精炼地写给研究者。给每项 1 到 10 的整数分（按 schema 返回字符串）和一条具体理由。
 importance 看知道答案后会改变哪项重要的认识或选择。novelty 对照最接近的具体工作，承认它的贡献完全成立，再找新问题、新解释或关键条件。reasoning 看背景如何导出问题，困难为何持续并引出这条猜想。tractability 看现有条件下能否取得足以区分不同解释的线索。不要奖励容易但无关的替代指标。
 overall 是综合判断。用 5 分代表值得追问但关键关系还很薄弱，7 分代表能说出具体贡献和可信切入点，9 至 10 分需要一项会改变领域认识、同时有强依据的洞见。rationale 用一句话解释为什么是这个分数。不要按机械均值给分，也不要估计录用概率。
@@ -362,11 +367,21 @@ for _stage in ('discuss_direction', 'discuss_question', 'reconsider_problems', '
     INSTRUCTIONS[_stage] += SCOPE_INSTRUCTIONS
 
 
+INSTRUCTIONS['plan_problem_reading'] += """
+如有 problem_analysis.focus_roles，先看这些角色的 assessment.assumption 和 revisit_if，确认哪个事实会改变对该题的判断。优先沿已有线索核对这个事实。已有材料能解释或必须靠未来研究才知道时无需补读，不能因为把握低就强行搜索。
+"""
+INSTRUCTIONS['discuss_question'] += """
+用户追问为什么这么选、把握有多大时，用当前论证回答。区分已经有依据的事实和还在猜测的联系，指出什么会改变选择。上一版主张或评分中的 assessment 是当时的判断。若新材料改变了前提，更新相关论证，不能照搬原有把握或将提问记成偏好。
+"""
+INSTRUCTIONS['frame_question'] += _ASSESSMENT + """
+assessment 聚焦 research_claim 中最值得追问的核心猜想，讲清为什么看好这一解释，以及它最可能错在哪。基于当前讨论和最新材料独立判断，不能照搬先前的把握。把支持该判断的引文单列在 assessment.evidence_ids，可为空。研究主张正文仍然自然、直接。
+"""
+
 _REVIEW_HANDOFF = """
 independent_reviews 保存补读前的三份独立判断和一次交叉复核。responds_to 对应同一问题中的另一份意见。请按 review_routes 从当前问题找到补读前对应的 previous_ids，阅读材料和用户纠正优先。合并或替换时用 reading_changes 辨明哪些前提仍适用，不将旧结论直接套到新问题上。没有对应意见就从当前论证出发。
 """
 _REVIEW_DECISION = """
-在每项 problem_comparisons 的 review_decision 用三句口语写出真正影响取舍的推理。issue 说清最关键的分歧或共同假设，judgment 说明这次核对了什么、为什么保留或改变判断，revisit_if 指出哪条具体事实会让你改主意。没有实际冲突时解释最有影响的前提即可。evidence_ids 只引用直接支持判断的原文，可以为空。不要复述所有人的意见或写角色名。把结论用在 priority_reason 和最终 scope_reason，允许最值得研究的解释仍有风险。
+每项 problem_comparisons 在 review_decision 里写自己的判断。issue 说清影响取舍的分歧或共同前提。结合补读结果，说明为什么保留或改变判断。无需逐人复述或投票。把结论用在 priority_reason 和最终 scope_reason。
 """
 
 _REVIEW_WRITING = """
@@ -379,8 +394,14 @@ def make_prompt(stage: str, payload: dict, local_guidance: list | None = None) -
     instructions = INSTRUCTIONS[stage]
     if stage in {'reconsider_problems', 'map'} and payload.get('independent_reviews'):
         instructions += _REVIEW_HANDOFF
-        if stage == 'map':
-            instructions += _REVIEW_DECISION
+    if stage == 'map':
+        instructions += _ASSESSMENT
+        instructions += '判断聚焦为什么优先或暂不优先研究这项问题。evidence_ids 只引用直接支持理由的原文，可为空。'
+        instructions += (_REVIEW_DECISION if payload.get('independent_reviews') else
+                         '每项 problem_comparisons 的 assessment 分别说明本题的取舍。')
+        instructions += ('若 formulation 选择原题，scope_assessment=[]。若综合或改写成新问题，'
+                         '在 scope_assessment 数组另写一项，说明为何这些前提共同成立、哪里最可能出错。'
+                         '针对新关系判断把握，不沿用各成员的把握。')
     if stage == 'frame_question' and any(
             (item.get('comparison') or {}).get('review_decision')
             for arg in payload.get('argument_handoff', [])

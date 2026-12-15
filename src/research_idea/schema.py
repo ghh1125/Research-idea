@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .problem_reviews import INDEPENDENT_STAGES
 from .idea_score import DIMENSIONS
+from .judgments import CONFIDENCE, IMPACT
 
 
 def string(enum=None):
@@ -22,6 +23,8 @@ def obj(**properties):
 
 STR = string()
 STRINGS = array(STR)
+JUDGMENT = dict(judgment=STR, confidence=string(CONFIDENCE), basis=STR, assumption=STR, revisit_if=STR)
+ASSESSMENT = obj(**JUDGMENT, evidence_ids=STRINGS)
 DESIGN_AXIS = obj(id=STR, question=STR, why_needed=STR, required_function=STR, search_directions=STRINGS)
 RESEARCH_ROUTE = obj(id=STR, question=STR, why_relevant=STR)
 INTENT_SOURCE = obj(message_id=STR, quote=STR)
@@ -95,7 +98,7 @@ DISCUSS_DIRECTION = obj(discussion_focus=DISCUSSION_FOCUS, answer=STR, memory_up
     reasoning_updates=array(REASONING_NOTE))
 FRAME_QUESTION = obj(title=STR, background=STR, existing_methods=STR, problem=STR,
     motivation=STR, research_claim=STR, why_tractable=STR, why_priority=STR,
-    closest_work_ids=STRINGS, evidence_ids=STRINGS)
+    closest_work_ids=STRINGS, evidence_ids=STRINGS, assessment=ASSESSMENT)
 RESEARCH_ENTRY = obj(signal=STR, access=STR, why_informative=STR, fragile_assumption=STR,
                      evidence_ids=STRINGS)
 PROBLEM_CONTRAST = obj(
@@ -112,10 +115,12 @@ PROBLEM_CASE = obj(opportunity=OPPORTUNITY, revision_reason=STR, contrast=PROBLE
         strongest_response=STR, remaining_obstacle=STR, implication=STR, evidence_ids=STRINGS)),
     response_analysis=array(obj(
     approach=STR, effective_response=STR, remaining_difficulty=STR, why_it_remains=STR)))
-PROBLEM_COMPARISON = obj(opportunity_id=STR, strongest_case=STR, remaining_obstacle=STR,
+COMPARISON_FIELDS = dict(opportunity_id=STR, strongest_case=STR, remaining_obstacle=STR,
     if_resolved=STR, priority_reason=STR)
+PROBLEM_COMPARISON = obj(**COMPARISON_FIELDS, assessment=ASSESSMENT)
 FORMULATION = obj(strategy=string(['select', 'synthesize', 'reframe']), member_ids=STRINGS,
     opportunity=OPPORTUNITY, relationship_assessment=STR, scope_reason=STR,
+    scope_assessment=array(ASSESSMENT),
     outcome=obj(target=STR, same_signal=STR, link=STR), entry=RESEARCH_ENTRY,
     concern_disposition=array(obj(concern_id=STR, treatment=string(['central', 'context', 'revised', 'deferred']), reason=STR)))
 MAP = obj(formulation=array(FORMULATION), approach_landscape=array(APPROACH), research_frame=RESEARCH_FRAME, problem=STR, observations=STRINGS, competing_explanations=STRINGS, unresolved_questions=STRINGS,
@@ -201,20 +206,21 @@ SCHEMAS.update(skim_papers=SKIM_PAPERS, synthesize_landscape=LITERATURE_LANDSCAP
 SCHEMAS['read_problem_source'] = PROBLEM_SOURCE
 REVIEW_FINDING = obj(opportunity_id=STR, upside=STR, challenge=STR,
     implication=STR, reading_question=STR,
+    assessment=obj(**JUDGMENT, impact=string(IMPACT)),
     sources=array(obj(paper_id=STR, evidence_ids=STRINGS, relation=SOURCE_RELATION)))
 PROBLEM_REVIEW = obj(findings=array(REVIEW_FINDING), cross_case_insight=STR)
 SCHEMAS.update({stage: PROBLEM_REVIEW for stage in INDEPENDENT_STAGES})
 SCHEMAS['review_alternatives'] = obj(findings=array(obj(
     **REVIEW_FINDING['properties'], responds_to=string(INDEPENDENT_STAGES))), cross_case_insight=STR)
 
-# Only a reviewed selection has a disagreement to account for. Keep the ordinary
-# selection schema (and existing completed projects) unchanged.
-REVIEW_DECISION = obj(issue=STR, judgment=STR, revisit_if=STR, evidence_ids=STRINGS)
+# Only a reviewed selection has a disagreement to account for. Both modes
+# explain the priority decision once. Keep the existing reviewed field names.
+REVIEW_DECISION = obj(issue=STR, **ASSESSMENT['properties'])
 REVIEWED_MAP = obj(**{**MAP['properties'], 'problem_comparisons': array(
-    obj(**PROBLEM_COMPARISON['properties'], review_decision=REVIEW_DECISION))})
+    obj(**COMPARISON_FIELDS, review_decision=REVIEW_DECISION))})
 MARK = string(str(i) for i in range(1, 11))
 SCHEMAS['score_idea'] = obj(
-    overall=MARK, rationale=STR,
+    overall=MARK, rationale=STR, assessment=ASSESSMENT,
     **{key: obj(score=MARK, reason=STR) for key in DIMENSIONS},
     comparisons=array(obj(paper_id=STR, overlap=STR, difference=STR, evidence_ids=STRINGS)),
     objection=STR, improvement=STR)

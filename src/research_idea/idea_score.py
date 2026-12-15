@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from .store import digest, now
 from .agent_models import for_stage, model_info, model_key
+from .judgments import assessment_lines, check_assessment
 
 
 DIMENSIONS = {
@@ -49,6 +50,8 @@ def delivery_for_discussion(store, checkpoint):
         return {}
     delivery = {'title': brief.get('title'), 'research_claim': brief.get('research_claim'),
                 'why_tractable': brief.get('why_tractable')}
+    if brief.get('assessment'):
+        delivery['assessment'] = brief['assessment']
     record = store.get('idea_score') or {}
     if record.get('brief_version') == _version(store):
         delivery['advisory_review'] = record['result']
@@ -86,6 +89,7 @@ def assess_idea(controller, context=None):
 
     def check(value):
         check_references(value, evidence, papers)
+        check_assessment(value['assessment'])
         if any(not value[k]['reason'].strip() for k in DIMENSIONS) or any(
                 not value[k].strip() for k in ('rationale', 'objection', 'improvement')):
             raise ValueError('Explain the mark, each dimension, the main objection and a specific improvement')
@@ -127,6 +131,7 @@ def score_markdown(result, citations, *, short=False, model=''):
     if model:
         lines.insert(1, f'评分模型 · {model}')
     if not short:
+        lines.extend(assessment_lines(result.get('assessment'), citations))
         for key, label in DIMENSIONS.items():
             part = result[key]
             lines.append(f"**{label} · {part['score']}/10**  {part['reason']}")

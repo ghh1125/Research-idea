@@ -67,6 +67,8 @@ flowchart TD
 
 **Optional multi-agent review.** Before you leave the direction discussion, enter `/agents on` or enable **多 Agent 复核** below the Web input. Three reviewers independently ask what earlier work has answered, what evidence you can obtain and why the question matters. A fourth looks for a different explanation that could change the choice. Open **复核意见** to see the disagreement, the reasoning behind the choice and what would change it.
 
+**Why did an agent pick this question?** Open **为什么这样判断** in the Web app or enter `/why`. See the evidence behind a judgment, which step depends on an assumption and what would change the conclusion. A question can earn a high score even when its proposed explanation is tentative. The three confidence labels reflect the agent’s own assessment. Reading them costs no calls.
+
 **Choose a model for each role.** In **Settings → Agent 模型** or with `/agent`, change just the reviewers you want. For example, keep Codex for the research and use Claude Code for the final score. Unassigned roles follow the lead model. [Model setup and examples](#6-models-and-backends).
 
 **How strong is the idea?** Once you have a finished claim, a fifth agent evaluates it without seeing the selection rationale or earlier reviews. Open **Idea 评分** or enter `/score` to see a mark out of 10, reasons for each of four dimensions, the strongest objection and one change worth making. The score is advisory. You can bring an objection back to the discussion and edit it before sending. These five calls share the project budget and keep both existing discussion stops. See the [workflow](docs/workflow.md) and [design sources](docs/sources.md).
@@ -299,6 +301,7 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/constraints [text]` | View resource constraints, or replace them with new text for later research. | `/constraints One 24GB GPU, two weeks` |
 | `/agents [on\|off]` | Check or change optional reviews and final scoring before leaving the direction discussion. Off by default. | `/agents`<br>`/agents on`<br>`/agents off` |
 | `/agent [role [backend model [effort]]]` | Choose a role and model interactively or set one directly. `inherit` restores the link to the lead. | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
+| `/why [role]` | Read the lead’s current rationale (`main`), an original review (`prior`, `evidence`, `value`, `alternative`), or the current scorer’s rationale (`score`). | `/why`<br>`/why evidence`<br>`/why score` |
 | `/score [run]` | Read the saved assessment for free. Use `run` to assess an unscored idea or apply a newly selected scoring model, even with reviews off. | `/score`<br>`/score run` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |

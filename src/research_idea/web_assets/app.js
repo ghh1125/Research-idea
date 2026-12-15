@@ -260,6 +260,20 @@ function scoreButton(p) {
 function sources(items) {
   return items?.length ? '<ul class="prose sources">'+items.map(s=>'<li>'+inline(s)+'</li>').join('')+'</ul>' : '';
 }
+function judgmentPanel(a, question, key, role='主研究者') {
+  if (!a?.level) return '';
+  const draft=`关于「${question}」，我想追问${role}的判断「${a.judgment}」\n最拿不准的是「${a.assumption}」\n哪些依据支持这一步？如果它不成立，你还会作出同样的判断吗？`;
+  const canDiscuss=state.project && !state.project.busy && (state.project.can_continue || state.project.status==='completed');
+  return `<details class="judgment" data-detail="judgment-${esc(key)}">
+    <summary>为什么这样判断 <span>${esc(a.level)}${a.impact ? ' · '+esc(a.impact) : ''}</span>${icon('down')}</summary>
+    <div class="prose">
+      ${markdown(a.judgment)}
+      <h4>依据是什么</h4>${markdown(a.basis)}${sources(a.sources)}
+      <h4>最拿不准的地方</h4>${markdown(a.assumption)}
+      <h4>什么会改变判断</h4>${markdown(a.revisit_if)}
+      ${canDiscuss ? `<button class="button secondary" data-followup="${esc(draft)}">追问这条判断 · 放入草稿</button>` : ''}
+    </div></details>`;
+}
 function discussionCard(p) {
   const d = p.discussion, direction = d.kind === 'direction';
   const heading = d.focused ? (direction ? '从哪些角度理解你的问题？' : '你的问题还可以怎样深入？')
@@ -277,7 +291,8 @@ function discussionCard(p) {
       <div class="prose">
         ${q.priority ? '<h4>为什么优先选它</h4>'+markdown(q.priority) : ''}
         ${q.reason ? '<h4>为什么值得研究</h4>'+markdown(q.reason) : ''}
-        ${q.decision ? '<h4>复核后的判断</h4>'+markdown(q.decision.judgment) : ''}
+        ${q.decision?.level ? judgmentPanel(q.decision,q.question,'question-'+i) :
+          q.decision ? '<h4>复核后的判断</h4>'+markdown(q.decision.judgment) : ''}
         ${q.sources?.length ? '<h4>最接近的工作</h4>'+sources(q.sources) : ''}
       </div>
     </details>`).join('')}
@@ -291,6 +306,7 @@ function messageCard(p, e, i) {
   if (e.current && e.tag === 'idea' && p.brief) {
     body = `<div class="discussion-card"><h2>${inline(p.brief.title)}</h2>
       <div class="prose">${markdown(p.brief.research_claim)}</div>
+      ${judgmentPanel(p.brief.assessment,p.brief.title,'claim')}
       <div class="actions"><button class="button secondary" data-tab="report">${icon('doc')}查看完整主张</button>${scoreButton(p)}${reviewButton(p)}</div></div>`;
   } else if (e.current && e.tag !== 'idea' && p.discussion?.questions?.length) {
     body = discussionCard(p);
@@ -368,14 +384,16 @@ function showReviews(index) {
   const note=notes[index];
   let body;
   if (index===-1) {
-    body=reviewItems(decisions,({question,decision:d})=>`
+    body=reviewItems(decisions,({question,decision:d})=>d.level ?
+      (d.issue ? '<h4>争议在哪</h4>'+markdown(d.issue) : '')+judgmentPanel(d,question,'decision') : `
       <h4>争议在哪</h4>${markdown(d.issue)}
       <h4>如何取舍</h4>${markdown(d.judgment)}
       <h4>什么会改变判断</h4>${markdown(d.revisit_if)}
       ${sources(d.sources)}${followupButton(question,d.issue)}`);
   } else if (note.findings?.length) {
     body=`<p class="muted">选题时的意见 · ${esc(note.task)}</p>${markdown(note.insight)}
-      ${reviewItems(note.findings,f=>markdown(f.body)+followupButton(f.question,f.challenge))}`;
+      ${reviewItems(note.findings,f=>markdown(f.body)+(f.assessment ?
+        judgmentPanel(f.assessment,f.question,'review',note.label+'复核') : followupButton(f.question,f.challenge)))}`;
   } else body=markdown(note.text);
   openResult('选题复核',
     `<div class="review-nav">${tabs.map(t =>
@@ -388,7 +406,8 @@ function showScore() {
   if (!s) return;
   openResult('Idea 评分',`<div class="score-total"><strong>${esc(s.overall)}<small> / 10</small></strong>
     <div class="prose">${markdown(s.rationale)}</div></div>
-    <p class="muted">${s.model ? '评分模型 · '+esc(s.model) : '独立评阅这版主张'}。总分供讨论参考。</p>
+    <p class="muted">${s.model ? '评分模型 · '+esc(s.model) : '独立评阅这版主张'}。总分衡量选题潜力，判断把握只针对给分理由。</p>
+    ${judgmentPanel(s.assessment,b.title,'grade','评分者')}
     ${s.can_regrade ? `<button class="button secondary" data-action="score" ${state.project.busy ? 'disabled' : ''}>用 ${esc(b.scorer)} 重新评分 · 通常 1 次调用</button>` : ''}
     <div class="prose review-items">
       <h3>最值得改的一点</h3>${markdown(s.improvement)}${followupButton(b.title,s.improvement,true)}
@@ -505,10 +524,13 @@ function showPaper(id) {
 function reportText(p) {
   if (p.report) return p.report;
   if (p.brief) {
-    const b = p.brief;
+    const b = p.brief, a=b.assessment;
     const sections = [['背景',b.background],['现有方法',b.existing_methods],['重要问题',b.problem],
       ['研究动机',b.motivation],['研究主张',b.research_claim],['为什么优先',b.why_priority],
-      ['从哪里入手',b.why_tractable],['相关论文',b.sources.join('\n\n')]];
+      ['从哪里入手',b.why_tractable],
+      ...(a ? [['关键判断 · '+a.level,a.judgment],['为什么这样判断',[a.basis,...a.sources].join('\n\n')],
+        ['最拿不准的地方',a.assumption],['什么会改变判断',a.revisit_if]] : []),
+      ['相关论文',b.sources.join('\n\n')]];
     return ['# '+b.title,...sections.filter(([,text])=>text).map(([name,text])=>'## '+name+'\n\n'+text)].join('\n\n');
   }
   return p.stage >= 2 && p.status !== 'completed' ? p.problem : '';
@@ -522,6 +544,7 @@ function renderReport(p) {
   const argument = b ? `<article class="report-article">
     <h1>${inline(b.title)}</h1>${b.model ? `<p class="muted small">主研究者 · ${esc(b.model)}</p>` : ''}
     <div class="claim prose">${markdown(b.research_claim)}</div>
+    ${judgmentPanel(b.assessment,b.title,'claim')}
     ${parts.filter(([key]) => b[key]).map(([key,label]) => `<h2>${label}</h2><div class="prose">${markdown(b[key])}</div>`).join('')}
     ${b.sources.length ? '<h2>相关论文</h2>'+sources(b.sources) : ''}
   </article>` : `<div class="prose report-prose">${markdown(body)}</div>`;

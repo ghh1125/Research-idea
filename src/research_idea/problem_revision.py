@@ -63,6 +63,8 @@ def refresh_arguments(before, working, updates):
     # Relative priorities depend on the alternatives too. A newly chosen
     # direction can still use its independent analysis.
     working['problem_comparisons'] = []
+    for form in working.get('formulation', []):
+        form.pop('scope_assessment', None)
     if not changed:
         return
     for pid in changed:

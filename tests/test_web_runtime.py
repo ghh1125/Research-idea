@@ -456,6 +456,12 @@ class RuntimeTests(unittest.TestCase):
                 before = self.get(ident)['brief']['score']
                 self.assertIn('Codex', before['model'])
                 self.assertTrue(before['can_regrade'])
+                for command, text in [('/why', original['assessment']['judgment']),
+                                      ('/why score', answer['assessment']['assumption'])]:
+                    code, reply = self.action(ident, 'chat', message=command)
+                    self.assertEqual(code, 202)
+                    self.assertIn(text, reply['messages'][0]['text'])
+                self.assertEqual(self.get(ident)['calls'], calls)
                 self.assertEqual(self.action(ident, 'chat', message='/score')[0], 202)
                 self.assertEqual(received, [])
                 self.assertEqual(self.action(ident, 'chat', message='/score run')[0], 202)

@@ -107,6 +107,11 @@ def validate_formulation(forms, cases, intent):
         raise ValueError('Selection must identify the existing selected problem')
     if form['strategy'] != 'select' and form['opportunity']['id'] in ids:
         raise ValueError('Give a new formulation its own ID to preserve original analyses')
+    if form['strategy'] != 'select':
+        from .judgments import check_assessment
+        if len(form['scope_assessment']) != 1:
+            raise ValueError('Explain the new synthesis or reframing once in scope_assessment')
+        check_assessment(form['scope_assessment'][0])
     for field in ('relationship_assessment', 'scope_reason'):
         if not form[field].strip():
             raise ValueError('Explain the problem relationship and scope choice')
@@ -126,6 +131,7 @@ def apply_formulation(problem, intent):
     form = forms[0]
     # Selection uses the already-developed argument, never a weakened rewrite.
     if form['strategy'] == 'select':
+        form['scope_assessment'] = []
         form['opportunity'] = deepcopy(next(c for c in result['opportunities']
                                            if c['id'] == form['member_ids'][0]))
         entry = result.get('problem_contrasts', {}).get(form['member_ids'][0], {}).get('entry')

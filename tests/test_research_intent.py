@@ -50,6 +50,9 @@ class Backend(DemoBackend):
                 same_signal='保留的内容完全相同，读者仍可能得出相反的结论。',
                 link='查找同一个人阅读前后的判断和理由，分开信息送达和使用。')
             if self.strategy != 'select':
+                form['scope_assessment'] = [dict(judgment='信息送达和使用可能相互影响。',
+                    confidence='low', basis='同一段内容可能引出不同判断。',
+                    assumption='两条记录未必来自同一版本。', revisit_if='如果记录不能对齐，先分开研究。', evidence_ids=[])]
                 form['opportunity']['id'] = 'integrated-question'
                 form['opportunity']['question'] = '两个条件怎样共同影响原目标？'
                 form['entry'] = dict(signal='同一输入在两个条件下的记录', access='按原输入标识对齐两份记录。',
@@ -108,6 +111,8 @@ class IntentTests(unittest.TestCase):
         self.assertEqual(comparison_arguments(model)[-1]['outcome'], selected['outcome'])
         self.assertNotIn('outcome', comparison_arguments(model)[0])
         self.assertEqual([m['id'] for m in selected['member_arguments']], ['conflict', 'order'])
+        from research_idea.judgments import current_decisions
+        self.assertEqual(current_decisions(model)['integrated-question']['judgment'], '信息送达和使用可能相互影响。')
         for member in selected['member_arguments']:
             self.assertEqual(member['contrast'], model['problem_contrasts'][member['id']])
             self.assertEqual(member['comparison']['opportunity_id'], member['id'])

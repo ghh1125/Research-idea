@@ -43,6 +43,7 @@ The browser requests model lists for selected connections. Codex reads the local
 | Adjust paper and problem counts | Settings → Literature scope and reading | The first pass covers up to 40 abstracts. Full texts are read as needed, within the same budget. |
 | Specify hardware, data or time constraints | Settings → General → Resources and research constraints | Leave unknown conditions blank. |
 | Review the questions and score the result | **多 Agent 复核** below the input or Settings → General | Enable before leaving direction discussion. Usually 4 calls for the pool and 1 for the final idea. |
+| Understand a decision | Expand **为什么这样判断** in a question, review, claim or score | Check the evidence and the assumption behind it. **追问这条判断 · 放入草稿** puts a follow-up in the composer for you to edit and send. |
 | Assess a completed idea | **给 Idea 打分**, then **Idea 评分** | Usually 1 call for a new assessment. Viewing a saved score is free. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |

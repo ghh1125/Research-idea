@@ -141,6 +141,28 @@ raise SystemExit(worker.main())
         self.assertFalse(load_config(self.project)['multi_agent'])
         self.assertFalse(self.chat.busy)
 
+    async def test_why_reads_original_decisions_without_a_model_or_changing_the_project(self):
+        store = Store(self.project)
+        self.addCleanup(store.close)
+        brief = {'title': 'A', 'why_priority': 'Legacy reason'}
+        store.set_many({'status': 'completed', 'research_brief': brief, 'calls_used': 5})
+        with patch.object(self.chat, 'start', new_callable=AsyncMock) as start:
+            await self.chat.handle('/why')
+            self.assertIn('Legacy reason', self.events[-1][1])
+            brief['assessment'] = dict(judgment='A tentative idea', confidence='low', basis='A published finding',
+                                       assumption='Two groups may differ', revisit_if='A matched comparison', evidence_ids=[])
+            store.set('research_brief', brief)
+            await self.chat.handle('/why main')
+            for phrase in ('初步猜想', 'A published finding', 'Two groups may differ', 'A matched comparison'):
+                self.assertIn(phrase, self.events[-1][1])
+            await self.chat.handle('/why evidence')
+            self.assertIn('还没有', self.events[-1][1])
+            with self.assertRaisesRegex(ValueError, '/why'):
+                await self.chat.handle('/why unknown')
+            start.assert_not_awaited()
+        self.assertEqual(store.get('calls_used'), 5)
+        self.assertEqual(store.get('research_brief'), brief)
+
     async def test_score_command_only_runs_on_explicit_request_without_current_mark(self):
         from research_idea.store import digest
         from research_idea.idea_score import DIMENSIONS

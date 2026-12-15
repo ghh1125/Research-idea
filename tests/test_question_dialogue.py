@@ -93,6 +93,9 @@ class QuestionDialogueTests(unittest.TestCase):
         cp = self.store.get('problem_checkpoint')
         self.assertEqual(cp['original'], before['original'])
         current = cp['current']
+        from research_idea.judgments import current_decisions
+        self.assertIn(pid, current_decisions(old))
+        self.assertFalse(current_decisions(current))
         self.assertEqual(current['explanation_comparisons'], {other: old['explanation_comparisons'][other]})
         self.assertEqual(current['problem_contrasts'][other], old['problem_contrasts'][other])
         self.assertEqual(current['competing_explanations'], [])

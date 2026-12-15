@@ -257,5 +257,7 @@ def investigate_problem(controller, seed, *, analysis=None):
         arguments[0]['contrast'] = analysis['contrast']
     if analysis and analysis.get('independent_reviews'):
         arguments[0]['independent_reviews'] = analysis['independent_reviews']
+        if analysis.get('focus_roles'):
+            arguments[0]['focus_roles'] = analysis['focus_roles']
     return research_requests(controller, plans[fingerprint]['resolved_requests'], key=['problem', fingerprint],
                              reading_context={'problem_arguments': arguments})

@@ -569,6 +569,13 @@ class Chat:
             finally:
                 store.close()
             await self.start('continue')
+        elif command == '/why':
+            from .judgments import why_text
+            store = Store(self.project, readonly=True)
+            try:
+                self.show('review', why_text(store, value or 'main'), full=True)
+            finally:
+                store.close()
         elif command in {'/problems', '/memory'}:
             if command == '/problems' and value not in {'', 'detail'}:
                 raise ValueError('/problems 查看当前讨论；/problems detail 展开完整论证。')

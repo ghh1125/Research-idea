@@ -31,6 +31,8 @@ BRIEF = {'title': '有限资源下的能力迁移', 'background': '希望提高�
          'motivation': '研究能力迁移受阻的原因。', 'research_claim': '考察条件变化如何影响迁移。',
          'why_tractable': '已有记录能区分原任务和条件变化后的表现。',
          'why_priority': '它直接关系到能力的实际使用。',
+         'assessment': dict(judgment='可能存在迁移困难。', confidence='low', basis='原任务只覆盖单一条件。',
+                            assumption='其他条件下的表现可能不同。', revisit_if='若迁移一直稳定，就转向复用成本。', evidence_ids=[]),
          'closest_work_ids': ['paper1'], 'evidence_ids': ['e1']}
 
 

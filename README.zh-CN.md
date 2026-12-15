@@ -65,6 +65,8 @@ flowchart TD
 
 **选题时，多听几种意见。** 第一次讨论结束前输入 `/agents on`，或打开网页输入框下方的「多 Agent 复核」。三个角色独立阅读同一组问题，分别追问前人解决到了哪一步、关键线索能否取得、知道答案会改变什么。第四个 Agent 读完三方意见，寻找一个可能改变选题的其他解释。点「复核意见」能看到争议在哪、为什么这样选、什么会改变判断。
 
+**为什么选这个问题，有多大把握？** 网页展开「为什么这样判断」，或在 CLI 输入 `/why`。每条判断都说明依据、最拿不准的一步，以及什么发现会让它改判。问题很值得研究，背后的解释也可能只是初步猜想。三档把握由 Agent 自评，和 Idea 分数分开显示。查看记录不消耗模型调用。
+
 **每个 Agent 可以选不同模型。** 打开网页「设置 → Agent 模型」或在 CLI 输入 `/agent`，只改需要单独分配的角色。比如主研究者继续用 Codex，最后用 Claude Code 给 Idea 评分。其他角色默认跟随主研究者。[查看设置和示例](#6-可以绑定的模型与后端)。
 
 **这个 Idea 值得做吗？** 写出研究主张后，第五个 Agent 在看不到前面推荐理由和复核意见的情况下独立评分。点「Idea 评分」或输入 `/score`，就能看到 10 分制总评、四项理由、最强异议和最值得改的一点。分数供参考，你可以把异议带回输入框，编辑后再发送。五次调用共用原有预算，仍只暂停讨论两次。详见[工作流](docs/workflow.zh-CN.md)和[设计参考](docs/sources.zh-CN.md)。
@@ -300,6 +302,7 @@ research-idea start "如何设计帮助 LLM agent 持续学习的交互环境" \
 | `/constraints [文字]` | 查看或保存设备、时间、数据等资源条件。 | `/constraints`<br>`/constraints 单张24GB GPU，两周，可小规模微调` |
 | `/agents [on\|off]` | 查看或切换选题多 Agent 复核和最终评分。默认关闭，第一次讨论结束前可开启。 | `/agents`<br>`/agents on`<br>`/agents off` |
 | `/agent [角色 [连接方式 模型 [强度]]]` | 逐步选择或直接指定各角色的模型。用 `inherit` 恢复跟随主研究者。 | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
+| `/why [角色]` | 默认查看主研究者当前的取舍。`prior` 看已有工作，`evidence` 看证据可得性，`value` 看研究价值，`alternative` 看其他解释，`score` 看当前评分理由。复核意见保留当时的判断。 | `/why`<br>`/why evidence`<br>`/why score` |
 | `/score [run]` | 查看已保存的评分不消耗调用。用 `run` 补评或用新选的模型重新评分，未开启多 Agent 也能用。 | `/score`<br>`/score run` |
 | `/run [研究方向]` | 开始调研，或从已保存的进度继续。 | `/run`<br>`/run 多智能体如何持续改进协作` |
 | `/continue` | 结束当前讨论，进入底部提示的下一步。 | `/continue` |

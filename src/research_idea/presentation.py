@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .problem_reviews import REVIEW_ROLES
+from .judgments import SOURCE_SCOPE, assessment_lines
 
 
 STAGE_LABELS = {
@@ -119,6 +120,7 @@ def research_brief_markdown(brief, citations=None):
         lines.append('**从哪里入手，为什么有希望**\n\n' + brief['why_tractable'])
     if brief.get('why_priority'):
         lines.append('**为什么优先研究这个问题：** ' + brief['why_priority'])
+    lines.extend(assessment_lines(brief.get('assessment'), citations))
     if citations:
         paper_ids = list(brief.get('closest_work_ids', []))
         paper_ids.extend(citations.evidence[eid]['paper_id'] for eid in brief.get('evidence_ids', [])
@@ -286,12 +288,14 @@ def activity_summary(stage, result, citations=None, *, headings=True):
             peer = REVIEW_ROLES.get(item.get('responds_to'))
             if peer:
                 add('重点回应', peer.task)
+            lines.extend(assessment_lines(item.get('assessment'), citations))
             add(role.upside, item['upside'])
             add(role.challenge, item['challenge'])
             add(role.implication, item['implication'])
             add('值得补读的疑问', item['reading_question'])
             for ref in item['sources']:
                 source(ref['paper_id'])
+                add('依据范围', SOURCE_SCOPE.get(ref.get('basis')))
                 add('与问题的关系', SOURCE_RELATION_LABELS.get(ref['relation']))
                 source_refs(ref['evidence_ids'], ref['paper_id'])
         add('放在一起看', result['cross_case_insight'])
@@ -336,6 +340,8 @@ def activity_summary(stage, result, citations=None, *, headings=True):
         for form in result.get('formulation', []):
             add('这些困难有什么关系', form['relationship_assessment'])
             add('为什么这样聚焦', form['scope_reason'])
+            for assessment in form.get('scope_assessment', []):
+                lines.extend(assessment_lines(assessment, citations))
         directions = {item['id']: item for item in result.get('opportunities', [])}
         for comparison in result.get('problem_comparisons', []):
             item = directions.get(comparison['opportunity_id'], {})
@@ -344,9 +350,12 @@ def activity_summary(stage, result, citations=None, *, headings=True):
             add('已有回应后仍留下什么', comparison['remaining_obstacle'])
             add('有了答案之后', comparison.get('if_resolved'))
             add('与其他问题相比', comparison['priority_reason'])
-            decision = comparison.get('review_decision')
+            decision = comparison.get('review_decision') or comparison.get('assessment')
             if decision:
-                add('关键争议', decision['issue'])
+                add('关键争议', decision.get('issue'))
+            if decision and decision.get('confidence'):
+                lines.extend(assessment_lines(decision, citations))
+            elif decision:
                 add('取舍理由', decision['judgment'])
                 add('什么会改变判断', decision['revisit_if'])
                 add('取舍依据', [citations.reference(e) for e in decision['evidence_ids']]
