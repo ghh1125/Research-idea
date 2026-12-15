@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 import tomllib
 from .search_scope import recent_defaults, config_scope
+from .agent_models import PROVIDERS, REASONING_EFFORTS, effort_levels, validated_assignments
 
-REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 RESEARCH_TIMEOUT_S = 1200
 
 DEFAULTS = {
@@ -15,7 +15,7 @@ DEFAULTS = {
     "timeout_s": 180, "max_calls": 200, "max_seconds": 18000,
     "max_output_tokens": 8192, "api_max_tokens_field": "max_completion_tokens",
     "codex_bin": "codex", "codex_profile": "", "reasoning_effort": "",
-    "output_dir": "",
+    "output_dir": "", "agent_models": {},
     "skill_paths": [], "skill_roots": [], "skill_max_chars": 48000, "builtin_skills": True,
     "max_candidates": 3, "max_rounds": 2, "max_papers": 6, "search_results_per_query": 20,
     "source_chars": 24000, "search_source": "arxiv", "auto_search": True, "multi_agent": False,
@@ -87,12 +87,13 @@ def _validated_settings(supplied: dict) -> dict:
     for key, value in PROVIDER_DEFAULTS[data["api_provider"]].items():
         if key not in supplied:
             data[key] = value
-    if data["backend"] not in {"codex", "claude", "api", "demo"}:
-        raise ValueError("backend must be codex, claude, api, or demo")
+    if data["backend"] not in {*PROVIDERS, "demo"}:
+        raise ValueError("backend must be one of " + ", ".join(PROVIDERS) + " or demo")
+    data['agent_models'] = validated_assignments(data['agent_models'])
     if data["reasoning_effort"] not in ("", *REASONING_EFFORTS):
         raise ValueError("reasoning_effort must be empty (inherit) or one of: " + ", ".join(REASONING_EFFORTS))
-    if data["reasoning_effort"] and data["backend"] != "codex":
-        raise ValueError("reasoning_effort currently requires backend=codex; use --reasoning-effort inherit when switching backends")
+    if data["reasoning_effort"] and data["reasoning_effort"] not in effort_levels(data["backend"]):
+        raise ValueError("reasoning_effort requires backend=codex or a supported DeepSeek effort; use --reasoning-effort inherit when switching backends")
     for key in ("timeout_s", "max_calls", "max_seconds", "max_candidates", "max_rounds",
                 "max_papers", "search_results_per_query", "source_chars", "max_output_tokens", "skill_max_chars", "max_paper_read_chunks"):
         if isinstance(data[key], bool) or not isinstance(data[key], int) or data[key] <= 0:
@@ -134,8 +135,14 @@ def load_config(project: Path) -> dict:
 
 def write_config(project: Path, overrides: dict | None = None) -> None:
     settings = _validated_settings(overrides or {})
-    lines = ["# Research-idea configuration. Put credentials in environment variables."]
+    lines = ["# Research-idea configuration. Put credentials in environment variables.",
+             "# api_provider, base_url and api_key_env apply to the custom 'api' connection."]
     for key, value in settings.items():
+        if key == 'agent_models':
+            continue
         literal = str(value).lower() if isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
         lines.append(f"{key} = {literal}")
+    for role, choice in settings['agent_models'].items():
+        lines.extend(['', f'[agent_models.{role}]'])
+        lines.extend(f'{key} = {json.dumps(value, ensure_ascii=False)}' for key, value in choice.items())
     (project / "research.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")

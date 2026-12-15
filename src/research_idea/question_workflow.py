@@ -9,6 +9,7 @@ from copy import deepcopy
 import time
 
 from .store import digest, now
+from .agent_models import model_info
 
 
 def _kind(checkpoint):
@@ -76,7 +77,7 @@ def _fresh_cycle(controller, previous):
              'stage': 'reading', 'confirmations': {}}
     store.set_many({'question_cycle': cycle, 'research_brief': None, 'idea_score': None,
                     'question_brief_provenance': None, 'problem_model': None,
-                    'problem_exploration': None, 'problem_reviews': {},
+                    'problem_exploration': None, 'problem_reviews': {}, 'problem_review_models': {},
                     'problem_review_cards': [], 'current_problem_changes': [], 'cohort': None})
     return cycle
 
@@ -245,6 +246,7 @@ def run_questions(controller, interactive=False, continue_problem=False):
                 'argument_handoff': argument_handoff(problem)}, check_brief)
             store.set_many({'research_brief': brief, 'problem_model': problem, 'idea_score': None,
                 'question_brief_provenance': {'key': brief_key, 'created_at': now(),
+                    'model_choice': model_info(controller.config),
                     'source_key': cycle['source_key'], 'confirmed_revision': checkpoint['confirmed_revision'],
                     'confirmed_by': checkpoint.get('confirmed_by'),
                     'selected_problems': deepcopy(problem.get('selected_problems', [])),

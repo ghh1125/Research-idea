@@ -1,7 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const state = {
-  token: '', projects: [], project: null, tab: 'discussion', models: [],
+  token: '', projects: [], project: null, tab: 'discussion',
+  providers: [], roles: [], routing: null, catalogs: new Map(), loading: new Map(),
   busy: false, fetching: false, epoch: 0, fingerprint: '', toastTimer: null,
   connected: true, details: false, viewStates: new Map(), paperFilters: new Map(),
   groups: [], follow: new Set()
@@ -254,7 +255,7 @@ function reviewButton(p) {
 function scoreButton(p) {
   if (p.status !== 'completed' || !p.brief) return '';
   if (p.brief.score) return `<button class="button secondary score-link" data-show-score>Idea 评分 · ${esc(p.brief.score.overall)}/10</button>`;
-  return `<button class="button secondary" data-action="score" ${p.busy ? 'disabled' : ''}>${p.busy ? '处理中…' : '给 Idea 打分 · 通常 1 次调用'}</button>`;
+  return `<button class="button secondary" data-action="score" ${p.busy ? 'disabled' : ''}>${p.busy ? '处理中…' : '给 Idea 打分 · '+(p.brief.scorer ? esc(p.brief.scorer)+' · ' : '')+'通常 1 次调用'}</button>`;
 }
 function sources(items) {
   return items?.length ? '<ul class="prose sources">'+items.map(s=>'<li>'+inline(s)+'</li>').join('')+'</ul>' : '';
@@ -379,6 +380,7 @@ function showReviews(index) {
   openResult('选题复核',
     `<div class="review-nav">${tabs.map(t =>
       `<button data-review="${t.i}" aria-pressed="${index===t.i}">${esc(t.label)}</button>`).join('')}</div>
+      ${note?.model ? `<p class="muted small">复核模型 · ${esc(note.model)}</p>` : ''}
       <div class="prose review-items">${body}</div>`);
 }
 function showScore() {
@@ -386,7 +388,8 @@ function showScore() {
   if (!s) return;
   openResult('Idea 评分',`<div class="score-total"><strong>${esc(s.overall)}<small> / 10</small></strong>
     <div class="prose">${markdown(s.rationale)}</div></div>
-    <p class="muted">独立评阅这版主张。总分是综合判断，供讨论参考。</p>
+    <p class="muted">${s.model ? '评分模型 · '+esc(s.model) : '独立评阅这版主张'}。总分供讨论参考。</p>
+    ${s.can_regrade ? `<button class="button secondary" data-action="score" ${state.project.busy ? 'disabled' : ''}>用 ${esc(b.scorer)} 重新评分 · 通常 1 次调用</button>` : ''}
     <div class="prose review-items">
       <h3>最值得改的一点</h3>${markdown(s.improvement)}${followupButton(b.title,s.improvement,true)}
       <h3>最强异议</h3>${markdown(s.objection)}${followupButton(b.title,s.objection)}
@@ -517,7 +520,8 @@ function renderReport(p) {
   const parts = [['background','背景'],['existing_methods','现有方法'],['problem','重要问题'],
     ['motivation','研究动机'],['why_priority','为什么优先研究这个问题'],['why_tractable','从哪里入手，为什么有希望']];
   const argument = b ? `<article class="report-article">
-    <h1>${inline(b.title)}</h1><div class="claim prose">${markdown(b.research_claim)}</div>
+    <h1>${inline(b.title)}</h1>${b.model ? `<p class="muted small">主研究者 · ${esc(b.model)}</p>` : ''}
+    <div class="claim prose">${markdown(b.research_claim)}</div>
     ${parts.filter(([key]) => b[key]).map(([key,label]) => `<h2>${label}</h2><div class="prose">${markdown(b[key])}</div>`).join('')}
     ${b.sources.length ? '<h2>相关论文</h2>'+sources(b.sources) : ''}
   </article>` : `<div class="prose report-prose">${markdown(body)}</div>`;
@@ -592,19 +596,62 @@ function renderContent(force=false) {
   } else region.scrollTop = previous?.scroll || 0;
   trackScroll();
 }
+// A catalogue belongs to one project and connection. Late replies can only
+// refresh matching menus and never choose a model or change a saved setting.
+const catalogKey = backend => state.project.id + '/' + backend;
+const catalogFor = backend => state.catalogs.get(catalogKey(backend));
+const provider = backend => state.providers.find(p=>p.id===backend);
+const usesCLI = backend => ['codex','claude'].includes(backend);
+function fetchCatalog(backend, refresh=false) {
+  const p=state.project, key=catalogKey(backend);
+  if (state.loading.has(key)) return state.loading.get(key);
+  if (!refresh && state.catalogs.has(key)) return Promise.resolve(state.catalogs.get(key));
+  const request=backend==='codex' && p.server_codex ?
+    api('/api/models?backend=codex'+(refresh?'&refresh=1':'')) :
+    api('/api/projects/'+encodeURIComponent(p.id)+'/models',{backend,refresh});
+  const pending=request.catch(error=>({models:[],error:error.message})).then(data=>{
+    state.loading.delete(key);
+    const old=state.catalogs.get(key);
+    if (data.error && !data.models?.length && old?.models.length) {
+      data={...data,models:old.models,error:data.error+' 保留上次读取的列表。'};
+    }
+    state.catalogs.set(key,data);
+    if (state.project?.id===p.id) {
+      if (state.project.config.backend===backend) renderModels();
+      if (state.routing?.id===p.id) renderAgents();
+    }
+    return data;
+  });
+  state.loading.set(key,pending);
+  return pending;
+}
+function modelOptions(choice) {
+  const options = (catalogFor(choice.backend)?.models || []).map(m=>m.id);
+  if (choice.model) options.push(choice.model);
+  if (usesCLI(choice.backend)) options.unshift('');
+  return [...new Set(options)];
+}
+function levelsFor(choice) {
+  const levels=catalogFor(choice.backend)?.models.find(m=>m.id===choice.model)?.levels;
+  return levels?.length ? levels : provider(choice.backend)?.levels || [];
+}
 function renderModels() {
   if (!state.project) return;
-  const cfg = state.project.config, models = state.models;
-  const options = Array.from(new Set(['',...models.map(m=>m.id),cfg.model || '']));
+  const cfg = state.project.config;
+  if (usesCLI(cfg.backend) && !catalogFor(cfg.backend)) fetchCatalog(cfg.backend);
   function choose(control, values, value, label) {
     replaceIfChanged(control,values.map(v => `<option value="${esc(v)}">${esc(label(v))}</option>`).join(''));
     if (control.value!==value) control.value=value;
     control.title=label(value);
   }
-  choose($('model'),options,cfg.model || '',modelName);
-  const levels = models.find(m => m.id === cfg.model)?.levels;
-  const efforts = Array.from(new Set(['',...(levels?.length ? levels : ['low','medium','high']),cfg.reasoning_effort || '']));
+  const options=modelOptions(cfg);
+  if (!usesCLI(cfg.backend) && !catalogFor(cfg.backend)?.models.length) options.push('#fetch');
+  choose($('model'),options,cfg.model || '',id=>id==='#fetch' ? '读取更多模型…' : modelName(id));
+  $('model').title=(provider(cfg.backend)?.label || '')+' · '+modelName(cfg.model);
+  const levels = levelsFor(cfg);
+  const efforts = Array.from(new Set(['',...levels,cfg.reasoning_effort || '']));
   choose($('effort'),efforts,cfg.reasoning_effort || '',effortName);
+  $('effort').closest('label').hidden=!levels.length;
 }
 function nextStep(p) {
   if (!p || p.busy) return null;
@@ -696,11 +743,25 @@ async function createProject() {
     $('composer').focus();
   } finally { state.busy = false; updateControls(); }
 }
-async function configure(values, notice='设置已保存') {
+function savedNotice(values, config) {
+  if (values.agent_models && Object.keys(config.agent_models || {}).length) {
+    return config.multi_agent ? '模型分工已保存，自动复核已开启。' :
+      '模型分工已保存。自动复核已关闭，可在设置中开启。';
+  }
+  if ('multi_agent' in values) {
+    return config.multi_agent ? '已开启选题复核和 Idea 评分，通常多 5 次调用' : '已关闭多 Agent 复核';
+  }
+  return '设置已保存';
+}
+async function configure(values) {
   if (!state.project || state.busy) return;
   state.epoch++;
   state.busy = true; updateControls();
-  try { state.project = await api('/api/projects/'+state.project.id+'/settings', values); render(); notify(notice); }
+  try {
+    state.project = await api('/api/projects/'+state.project.id+'/settings', values);
+    render();
+    notify(savedNotice(values, state.project.config));
+  }
   finally { state.busy = false; updateControls(); }
 }
 async function action(mode, message='') {
@@ -721,9 +782,11 @@ async function action(mode, message='') {
       renderContent(true);
     }
     if(['papers','report','memory'].includes(result.ui))setTab(result.ui);
-    else if(result.ui==='settings')openSettings();
+    else if(result.ui==='settings')openSettings(result.panel);
     else if(result.ui==='help')openHelp();
-    else if(['model','reasoning'].includes(result.ui)) {
+    else if(result.ui==='reasoning' && !levelsFor(state.project.config).length) {
+      notify('当前模型由厂商管理思考强度。可在设置的“Agent 模型”页更换连接。');
+    } else if(['model','reasoning'].includes(result.ui)) {
       const control=$(result.ui==='model'?'model':'effort');control.focus();
       notify('在输入框下方选择'+(result.ui==='model'?'模型':'思考强度')+'，选择后自动保存。');
     } else if(result.messages?.length) showResult(({'/history':'历史对话','/problems':'当前讨论','/status':'研究状态','/details':'最近一步分析','/config':'当前设置','/account':'登录方式'}[result.command]) || '操作结果', result.messages.map(m=>m.text).join('\n\n'));
@@ -736,6 +799,98 @@ function setTab(tab) {
   updateControls(); renderContent(true);
 }
 
+function routingDraft(p) {
+  const {backend,model,reasoning_effort,agent_models={}}=p.config;
+  return {id:p.id,main:{backend,model,reasoning_effort},...structuredClone(agent_models)};
+}
+function routingChanges(draft,p) {
+  if (draft.id!==p.id) throw new Error('当前研究已切换，请重新打开设置。');
+  const {id,main,...agents}=draft, changes={};
+  for (const role of state.roles) {
+    const choice=draft[role.id];
+    if (choice && !usesCLI(choice.backend) && !choice.model) {
+      throw new Error('请给“'+role.label+'”选择模型，或恢复跟随主研究者。');
+    }
+  }
+  if (Object.keys(main).some(k=>main[k]!==p.config[k])) Object.assign(changes,main);
+  if (JSON.stringify(agents)!==JSON.stringify(p.config.agent_models || {})) changes.agent_models=agents;
+  return changes;
+}
+function menu(role,field,name,options,current,disabled=false) {
+  return `<select aria-label="${esc(role.label+' · '+name)}" data-field="${field}" ${disabled?'disabled':''}>
+    ${options.map(([key,label])=>`<option value="${esc(key)}" ${key===current?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
+}
+function agentRow(role,draft) {
+  const choice=draft[role.id], main=draft.main;
+  const backends=state.providers.map(p=>[p.id,p.label]);
+  if (role.id!=='main') backends.unshift(['','跟随主研究者']);
+  const connection=menu(role,'backend','连接方式',backends,choice?.backend || '');
+  let controls;
+  if (!choice) {
+    const label=[provider(main.backend)?.label,main.model || (usesCLI(main.backend)?'默认模型':'待选择'),main.reasoning_effort].filter(Boolean).join(' · ');
+    controls=`<small class="inherited">${esc(label)}</small>`;
+  } else {
+    const levels=levelsFor(choice), options=modelOptions(choice).map(id=>[id,id || '默认模型']);
+    if (!usesCLI(choice.backend) && !choice.model) {
+      const loading=state.loading.has(catalogKey(choice.backend));
+      options.unshift(['',loading?'正在读取…':options.length?'请选择模型':'暂无可选模型']);
+    }
+    controls=menu(role,'model','模型',options,choice.model,!usesCLI(choice.backend) && options.length===1 && !choice.model);
+    if (levels.length) {
+      const choices=[...new Set(['',...levels,choice.reasoning_effort])].map(v=>[v,v?effortName(v):'默认强度']);
+      controls+=menu(role,'reasoning_effort','思考强度',choices,choice.reasoning_effort);
+    } else controls+='<small>后端默认</small>';
+    const data=catalogFor(choice.backend);
+    const loading=state.loading.has(catalogKey(choice.backend));
+    if (!loading && data?.error) {
+      controls+=`<small class="catalog-error">${esc(data.error)}</small>`;
+    }
+  }
+  return `<div class="agent-row" data-role="${esc(role.id)}"><b>${esc(role.label)}</b>${connection}${controls}</div>`;
+}
+function selectedBackends(draft) {
+  return [...new Set(state.roles.map(r=>draft[r.id]?.backend).filter(Boolean))];
+}
+function renderAgents() {
+  const draft=state.routing;
+  if (!draft || draft.id!==state.project.id) return;
+  const active=document.activeElement;
+  const restore=active?.dataset.field && active.closest('.agent-row')?.dataset.role;
+  const header='<div class="agent-columns" aria-hidden="true"><span>角色</span><span>连接方式</span><span>模型</span><span>思考强度</span></div>';
+  replaceIfChanged($('agent-grid'),header+state.roles.map(r=>agentRow(r,draft)).join(''));
+  if (restore && !active.isConnected) {
+    $('agent-grid').querySelector(`[data-role="${restore}"] [data-field="${active.dataset.field}"]`)?.focus({preventScroll:true});
+  }
+  const providers=selectedBackends(draft);
+  $('agent-routing-help').textContent=!$('agent-enabled').checked ?
+    '关闭时保留分工，主研究者照常工作。开启后自动复核和评分，通常多 5 次调用。' :
+    canChooseReviews(state.project) ? '主研究者负责检索、阅读、讨论和写作。下面五个角色通常各调用一次。' :
+    '更改分工只对后续调用生效。已完成的主张可在评分详情里单独重新评分。';
+  $('agent-reset').disabled=Object.keys(draft).length===2;
+  $('agent-refresh').disabled=providers.some(b=>state.loading.has(catalogKey(b)));
+  $('agent-notices').innerHTML=providers.map(backend=>{
+    const data=catalogFor(backend);
+    const note=state.loading.has(catalogKey(backend)) ? provider(backend)?.label+' · 正在读取…' :
+      backend==='claude' ? data?.note : '';
+    return note ? `<p>${esc(note)}</p>` : '';
+  }).join('');
+}
+function changeAgent(role,field,value) {
+  const draft=state.routing;
+  if (field==='backend') {
+    if (!value) delete draft[role];
+    else {
+      draft[role]={backend:value,model:'',reasoning_effort:''};
+      fetchCatalog(value,!!catalogFor(value)?.error);
+    }
+  } else {
+    const choice=draft[role];
+    choice[field]=value;
+    if (field==='model' && !levelsFor(choice).includes(choice.reasoning_effort)) choice.reasoning_effort='';
+  }
+  $('settings-error').textContent='';
+  renderAgents();
+}
 function settingsPanel(key='general') {
   for (const panel of document.querySelectorAll('[data-settings-panel]')) panel.hidden=panel.dataset.settingsPanel!==key;
   for (const b of document.querySelectorAll('[data-settings]')) {
@@ -743,11 +898,17 @@ function settingsPanel(key='general') {
     else b.removeAttribute('aria-current');
   }
   $('settings-body').scrollTop=0;
+  if (key==='agents') {
+    $('agent-enabled').checked=$('settings-form').elements.multi_agent.checked;
+    for (const b of selectedBackends(state.routing)) fetchCatalog(b);
+    renderAgents();
+  }
 }
 function openSettings(panel='general') {
   const p = state.project;
   if (!p || p.busy) return;
   const c=p.config, f=$('settings-form').elements;
+  state.routing=routingDraft(p);
   for (const k of ['max_calls','max_papers','timeout_s','constraints','search_date_mode','strategy_months','novelty_months',
                    'search_since','search_until','conference_policy','search_results_per_query','max_candidates']) {
     f[k].value=c[k] ?? '';
@@ -758,7 +919,8 @@ function openSettings(panel='general') {
   f.auto_search.checked=c.auto_search;
   f.multi_agent.checked=!!c.multi_agent;
   $('agent-setting-help').textContent = canChooseReviews(p) ? $('agent-tip').textContent :
-    '本次已进入选题，调整只影响以后的选题和新建研究。';
+    '修改只影响后续调用。已保存的复核意见和评分会保留。';
+  $('model-note').textContent='主研究者 · '+provider(c.backend)?.label+' · '+(c.model || '默认模型');
   dateFields();
   settingsPanel(panel);
   $('project-path').textContent=p.path;
@@ -816,12 +978,11 @@ function showDiscussion() {
 async function refreshModels() {
   const button=$('refresh-models');
   button.disabled=true;
-  $('model-note').textContent='正在读取本机模型目录…';
+  $('model-note').textContent='正在读取主研究者模型目录…';
   try {
-    const data=await api('/api/models?backend=codex&refresh=1');
-    state.models=data.models || [];
-    renderModels();
-    $('model-note').textContent=`读取到 ${state.models.length} 个模型。${data.note || '在对话输入框下方选择。'}`;
+    const project=state.project;
+    const data=await fetchCatalog(project.config.backend,true);
+    if (state.project.id===project.id) $('model-note').textContent=data.error || `读取到 ${data.models.length} 个模型。${data.note || ''}`;
   } catch(error) { $('model-note').textContent=error.message; }
   finally { button.disabled=false; }
 }
@@ -876,7 +1037,18 @@ function bindEvents() {
   $('composer-form').addEventListener('submit',event=>{event.preventDefault();const text=$('composer').value.trim();if(text&&!$('send').disabled)action('chat',text).catch(handleError);});
   $('model').addEventListener('change',()=>{
     const model=$('model').value;
-    const selection=state.models.find(m=>m.id===model);
+    if (model==='#fetch') {
+      const p=state.project;
+      $('model').value=p.config.model;
+      notify('正在读取模型列表…');
+      fetchCatalog(p.config.backend,true).then(data=>{
+        if (p.id===state.project?.id && p.config.backend===state.project.config.backend) {
+          notify(data.error || `读取到 ${data.models.length} 个模型，请从下拉框选择。`,!!data.error);
+        }
+      });
+      return;
+    }
+    const selection=catalogFor(state.project.config.backend)?.models.find(m=>m.id===model);
     const effort=state.project.config.reasoning_effort;
     const levels=selection?.levels;
     const supported = !model || !levels?.length || levels.includes(effort);
@@ -887,6 +1059,26 @@ function bindEvents() {
   $('budget-open').addEventListener('click',()=>openSettings('budget'));
   $('help-open').addEventListener('click',openHelp);
   $('refresh-models').addEventListener('click',refreshModels);
+  $('assign-agents').addEventListener('click',()=>settingsPanel('agents'));
+  $('settings-dialog').addEventListener('close',()=>{state.routing=null;});
+  $('agent-enabled').addEventListener('change',()=>{
+    $('settings-form').elements.multi_agent.checked=$('agent-enabled').checked;
+    renderAgents();
+  });
+  $('agent-grid').addEventListener('change',event=>{
+    const input=event.target;
+    if (input.dataset.field) changeAgent(input.closest('.agent-row').dataset.role,input.dataset.field,input.value);
+  });
+  $('agent-refresh').addEventListener('click',()=>{
+    for (const b of selectedBackends(state.routing)) fetchCatalog(b,true);
+    renderAgents();
+  });
+  $('agent-reset').addEventListener('click',()=>{
+    const {id,main}=state.routing;
+    state.routing={id,main};
+    $('settings-error').textContent='';
+    renderAgents();
+  });
   $('account-open').addEventListener('click',()=>action('chat','/account').catch(handleError));
   $('settings-form').elements.search_date_mode.addEventListener('change',dateFields);
   $('records-open').addEventListener('click',()=>$('records-dialog').showModal());
@@ -920,7 +1112,7 @@ function bindEvents() {
   $('quick-agents').addEventListener('click',()=>{
     if (!canChooseReviews(state.project) || state.busy) return;
     const value=!state.project.config.multi_agent;
-    configure({multi_agent:value},value ? '已开启选题复核和 Idea 评分，通常多 5 次调用' : '已关闭多 Agent 复核').catch(handleError);
+    configure({multi_agent:value}).catch(handleError);
   });
   $('menu').addEventListener('click',()=>setSidebar($('sidebar').inert));
   $('sidebar-close').addEventListener('click',()=>{ setSidebar(false); $('menu').focus(); });
@@ -944,6 +1136,8 @@ function bindEvents() {
     $('settings-error').textContent='';
     try {
       const changes=editedSettings(form.elements,state.project.config);
+      try { Object.assign(changes,routingChanges(state.routing,state.project)); }
+      catch(error) { settingsPanel('agents'); throw error; }
       if (Object.keys(changes).length) await configure(changes);
       $('settings-dialog').close();
     } catch(error) { $('settings-error').textContent=error.message; }
@@ -983,6 +1177,7 @@ function bindEvents() {
     if(d.paper) showPaper(d.paper);
     if(d.resetPapers!==undefined) updatePaperFilter(true);
     if(d.action) {
+      if(d.action==='score' && $('result-dialog').open) $('result-dialog').close();
       if(d.action==='retry') {
         const last=state.project.messages.findLast(m=>m.role==='user');
         if(last) action('chat',last.content).catch(handleError);
@@ -996,10 +1191,10 @@ async function boot() {
   if(state.booting)return;state.booting=true;
   try {
     const session=await api('/api/session');state.token=session.token;
+    state.providers=session.providers;state.roles=session.roles;
     state.projects=(await api('/api/projects')).projects;
     const selected=storage.get('selected'); const target=state.projects.find(p=>p.id===selected)||state.projects.find(p=>p.id==='main')||state.projects[0];
     if(target)await selectProject(target.id);else await createProject();
-    api('/api/models?backend=codex').then(data=>{state.models=data.models||[];renderModels();}).catch(()=>notify('模型目录暂时不可读取，保留当前模型。'));
     connection(true);
   } catch(error) { connection(false);$('content').innerHTML=emptyPanel('history','暂时无法连接本地研究服务',error.message); }
   finally {state.booting=false;}

@@ -27,7 +27,7 @@ The Python CLI coordinates search, reading, problem analysis, and discussion. SQ
 | `literature.py` / `venues.py` / `fulltext.py` | Academic indexes, conference sources, public full-text retrieval, and deduplication |
 | `schema.py` / `prompts.py` / `local_skills.py` | Task schemas, research guidance, and task-specific skill loading |
 | `store.py` / `report.py` / `presentation.py` | Persistence, Markdown/JSON export, and readable presentation |
-| `backends/` | Codex, Claude Code, OpenAI-compatible, and Anthropic adapters |
+| `agent_models.py` and `backends/` | Role mapping and Codex, Claude Code, OpenAI, Anthropic, DeepSeek and custom API connections |
 
 ## Main workflow
 
@@ -115,9 +115,11 @@ The optional follow-up question is stored in `checkpoint.discussion_focus`, attr
 
 `contrast.entry` records a signal, its source and timing, why it distinguishes explanations, the most fragile assumption and source references. Selection reuses that entry. Synthesis and reframing derive a new one for the combined question. `frame_question.why_tractable` summarizes the current starting point in the brief.
 
-With `multi_agent=true`, `review_prior_work`, `review_tractability` and `review_significance` read the same `problem_review_cards` separately. Each task is cached. `review_alternatives` reads a compact handoff by problem ID and identifies the opinion it addresses. All use the project model and shared call and time budgets. `problem_reviews` retains the original findings. Each reading plan gets just the findings for that case. After a split or merge, `review_routes` links source and current IDs. Unrelated cases inherit no opinions.
+With `multi_agent=true`, `review_prior_work`, `review_tractability` and `review_significance` read the same `problem_review_cards` separately. Each task is cached. `review_alternatives` reads a compact handoff by problem ID and identifies the opinion it addresses. They share the project call and time budgets. Each can override the lead connection. `problem_reviews` retains the original findings. Each reading plan gets just the findings for that case. After a split or merge, `review_routes` links source and current IDs. Unrelated cases inherit no opinions.
 
 `map` attaches `review_decision` to each reviewed comparison. The judgment and the conditions for revisiting it follow the selected arguments into `frame_question`. Discussion revisions invalidate outdated comparisons. Once the brief is saved, `score_idea` reviews a projection that excludes the choice rationale, earlier reviewers and past scores. A digest of the brief and its provenance keeps a saved mark tied to the matching version. A manual assessment can run separately, without rerunning selection or rewriting the text.
+
+`agent_models.for_stage` resolves the five override keys before cache lookup and execution. Main tasks retain their original task keys. Each assigned task uses its resolved backend, model, effort and connection settings in its fingerprint. Retries and schema repairs keep the same route. A changed first opinion can invalidate its cross-examination and affected reading plans. The controller records each reviewer in `problem_review_models`, the lead in `question_brief_provenance.model_choice` and the scorer in `idea_score_model` in the report. These labels stay out of the independent assessment prompt. Reading an old score retains its attribution. An explicit regrade also checks the scorer configuration.
 
 `deepen_problem` returns a `contrast` per candidate. The controller checks that cited evidence belongs to the named paper and records the basis of each response in `problem_contrasts`. Title-only leads keep their identifiers but lose any suggested claim about coverage. The `map` task compares the consequences of answering each question in `if_resolved`. A synthesis or reframe retains its source cases separately in `argument_handoff.member_arguments`.
 

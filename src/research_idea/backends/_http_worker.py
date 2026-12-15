@@ -21,9 +21,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def request_once(spec: dict) -> dict:
+    data = None if spec["body"] is None else json.dumps(spec["body"], ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
-        spec["url"], data=json.dumps(spec["body"], ensure_ascii=False).encode("utf-8"),
-        headers=spec["headers"], method="POST",
+        spec["url"], data=data, headers=spec["headers"], method="GET" if data is None else "POST",
     )
     try:
         with urllib.request.build_opener(NoRedirect).open(request, timeout=spec["timeout_s"]) as response:

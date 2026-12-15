@@ -4,6 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 
 from .store import digest, now
+from .agent_models import for_stage, model_info, model_key
 
 
 DIMENSIONS = {
@@ -19,11 +20,16 @@ def _version(store):
     return digest([provenance.get('key'), store.get('research_brief')])
 
 
-def current_score(store):
+def current_score(store, config=None):
     """Never display a score on a different brief or a reopened discussion."""
     if store.get('status') != 'completed' or not store.get('research_brief'):
         return None
     record = store.get('idea_score') or {}
+    if config is not None:
+        if record.get('model_key') and record['model_key'] != model_key(for_stage(config, 'score_idea')):
+            return None
+        if not record.get('model_key') and config.get('agent_models', {}).get('score'):
+            return None
     if record.get('brief_version') == _version(store):
         return record.get('result')
     return None
@@ -69,7 +75,7 @@ def assess_idea(controller, context=None):
     brief = store.get('research_brief')
     if not brief or store.get('status') != 'completed':
         raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
-    existing = current_score(store)
+    existing = current_score(store, controller.config)
     if existing:
         return existing
     payload = assessment_input(brief, context if context is not None else controller.ideation_context())
@@ -95,8 +101,12 @@ def assess_idea(controller, context=None):
         ref['basis'] = source_basis(ref, papers, evidence, notes)
         if ref['basis'] == 'lead':
             ref['overlap'] = ref['difference'] = ''
+    cfg = for_stage(controller.config, 'score_idea')
+    if current_score(store):
+        store.event('idea_score_archived', store.get('idea_score'))
     store.set('idea_score', {'brief_version': _version(store), 'created_at': now(),
-                             'model': controller.config.get('model'), 'result': result})
+                             'model_key': model_key(cfg), 'model_choice': model_info(cfg),
+                             'model': cfg.get('model'), 'result': result})
     return result
 
 
@@ -112,8 +122,10 @@ def score_after_writing(controller, context):
         return None
 
 
-def score_markdown(result, citations, *, short=False):
+def score_markdown(result, citations, *, short=False, model=''):
     lines = [f"**Idea 评分 · {result['overall']}/10**", result['rationale']]
+    if model:
+        lines.insert(1, f'评分模型 · {model}')
     if not short:
         for key, label in DIMENSIONS.items():
             part = result[key]

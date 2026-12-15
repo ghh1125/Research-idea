@@ -63,7 +63,9 @@ flowchart TD
 
 **知道答案以后，什么判断会改变？** 每个候选都要面对已有方法最有力的回应，也要考虑另一种说得通的解释。讨论时会说明，哪条线索能区分两种解释、从哪里拿到它、哪一步最容易出错。最后用一两句话讲清从哪里入手，为什么有希望。
 
-**选题时，多听几种意见。** 第一次讨论结束前输入 `/agents on`，或打开网页输入框下方的「多 Agent 复核」。当前模型先分三次独立阅读同一组问题，分别追问前人解决到了哪一步、关键线索能否取得、知道答案会改变什么。第四个 Agent 读完三方意见，寻找一个可能改变选题的其他解释。点「复核意见」能看到争议在哪、为什么这样选、什么会改变判断。
+**选题时，多听几种意见。** 第一次讨论结束前输入 `/agents on`，或打开网页输入框下方的「多 Agent 复核」。三个角色独立阅读同一组问题，分别追问前人解决到了哪一步、关键线索能否取得、知道答案会改变什么。第四个 Agent 读完三方意见，寻找一个可能改变选题的其他解释。点「复核意见」能看到争议在哪、为什么这样选、什么会改变判断。
+
+**每个 Agent 可以选不同模型。** 打开网页「设置 → Agent 模型」或在 CLI 输入 `/agent`，只改需要单独分配的角色。比如主研究者继续用 Codex，最后用 Claude Code 给 Idea 评分。其他角色默认跟随主研究者。[查看设置和示例](#6-可以绑定的模型与后端)。
 
 **这个 Idea 值得做吗？** 写出研究主张后，第五个 Agent 在看不到前面推荐理由和复核意见的情况下独立评分。点「Idea 评分」或输入 `/score`，就能看到 10 分制总评、四项理由、最强异议和最值得改的一点。分数供参考，你可以把异议带回输入框，编辑后再发送。五次调用共用原有预算，仍只暂停讨论两次。详见[工作流](docs/workflow.zh-CN.md)和[设计参考](docs/sources.zh-CN.md)。
 
@@ -234,7 +236,7 @@ research-idea web
 
 浏览器会自动打开 **http://127.0.0.1:8769/**。保持终端打开，按 **Ctrl+C** 关闭服务。`research-idea web --no-browser` 只启动服务，`--port 8770` 更换端口；`--codex-bin` 与 `--codex-profile` 指定本机 Codex。
 
-使用 `research-idea web --projects ./research-projects --output ./results` 指定研究和新报告的目录。网页自动发现其中的 CLI 项目，共用 SQLite 记录与检查点。新建项目默认 `gpt-6-astra`；思考档位使用 Codex 原始名称并跟随本机模型目录。关闭网页不停止后台任务，重新打开即可继续查看；“停止运行”保留已完成的步骤。模型目录不等于调用权限验证，其他后端仍通过 CLI 配置。服务仅监听本机地址，写入校验同源地址与会话令牌。更多说明见 [Web 使用说明](docs/web-workbench.zh-CN.md)。
+使用 `research-idea web --projects ./research-projects --output ./results` 指定研究和新报告的目录。网页自动发现其中的 CLI 项目，共用 SQLite 记录与检查点。首个网页项目默认使用 Codex 和 `gpt-6-astra`。新建研究会沿用当前项目的模型分工。打开「设置 → Agent 模型」即可按角色选择厂商和模型。关闭网页后任务继续运行，点击“停止运行”会保留已完成的步骤。服务仅监听本机地址，写入校验同源地址与会话令牌。更多说明见 [Web 使用说明](docs/web-workbench.zh-CN.md)。
 
 **网页操作无需记命令。** 输入框下方可选模型、思考强度，点“＋”添加论文或研究说明。右上角设置可调整日期、会议和预算。点开候选问题能看优先理由，在“文献”中可以搜索论文、查原文依据。“研究主张”先展示核心想法，支持导出完整报告。详见 [功能位置与逐步用法](docs/web-workbench.zh-CN.md#功能在哪里)。
 
@@ -297,14 +299,15 @@ research-idea start "如何设计帮助 LLM agent 持续学习的交互环境" \
 | `/input 路径` | 把文本文件作为一条讨论消息发送给模型。 | `/input ./brief.txt` |
 | `/constraints [文字]` | 查看或保存设备、时间、数据等资源条件。 | `/constraints`<br>`/constraints 单张24GB GPU，两周，可小规模微调` |
 | `/agents [on\|off]` | 查看或切换选题多 Agent 复核和最终评分。默认关闭，第一次讨论结束前可开启。 | `/agents`<br>`/agents on`<br>`/agents off` |
-| `/score [run]` | 查看这版主张的评分，不消耗调用。用 `run` 给已完成且未评分的主张单独补评，未开启多 Agent 也能用。 | `/score`<br>`/score run` |
+| `/agent [角色 [连接方式 模型 [强度]]]` | 逐步选择或直接指定各角色的模型。用 `inherit` 恢复跟随主研究者。 | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
+| `/score [run]` | 查看已保存的评分不消耗调用。用 `run` 补评或用新选的模型重新评分，未开启多 Agent 也能用。 | `/score`<br>`/score run` |
 | `/run [研究方向]` | 开始调研，或从已保存的进度继续。 | `/run`<br>`/run 多智能体如何持续改进协作` |
 | `/continue` | 结束当前讨论，进入底部提示的下一步。 | `/continue` |
 | `/stop` | 停止当前任务，保留已完成的进度。 | `/stop` |
 | `/problems [detail]` | 重看当前方向或问题讨论。 | `/problems`<br>`/problems detail` |
-| `/model [模型ID\|inherit]` | 选择模型，或直接指定模型 ID。 | `/model`<br>`/model gpt-6.1-sol`<br>`/model inherit` |
-| `/reasoning [强度\|inherit]` | 选择 Codex 模型的思考强度。 | `/reasoning`<br>`/reasoning high`<br>`/reasoning inherit` |
-| `/models` | 查看本地模型目录和已记录的思考档位。 | `/models` |
+| `/model [模型ID\|inherit]` | 选择主模型。`inherit` 沿用 CLI 配置。更换厂商用 `/agent main`。 | `/model`<br>`/model gpt-6.1-sol`<br>`/model inherit` |
+| `/reasoning [强度\|inherit]` | 选择 Codex 或 DeepSeek 主模型的思考强度。 | `/reasoning`<br>`/reasoning high`<br>`/reasoning inherit` |
+| `/models [连接方式]` | 查看当前或指定连接的模型和可选思考强度。 | `/models`<br>`/models deepseek` |
 | `/account` | 查看后端、模型、配置档和登录方式。 | `/account` |
 | `/papers [路径…]` | 列出已有论文，或导入论文文件与目录。 | `/papers`<br>`/papers ./papers`<br>`/papers "./my papers/paper.pdf" ./notes.md` |
 | `/scope [ai-recent\|local\|起始日期 截止日期]` | 查看文献范围，或选择联网检索与本地资料。 | `/scope`<br>`/scope ai-recent`<br>`/scope local`<br>`/scope 2025-01-01 2026-10-23` |
@@ -483,7 +486,8 @@ Windows 也可以直接输入 `/output D:\ResearchResults`；带空格的路径�
 | `--project PATH` | 指定项目目录，保存配置、材料、对话和检查点 |
 | `--output PATH` | 指定结果父目录；文件夹固定命名为 `idea-时间戳` |
 | `--backend codex --model MODEL_ID` | 选择后端和模型 |
-| `--reasoning-effort high` | 设置 Codex 思考强度；`inherit` 沿用原配置 |
+| `--reasoning-effort high` | 设置 Codex 或 DeepSeek 的思考强度。`inherit` 沿用后端默认值。 |
+| `--agent-model ROLE=BACKEND:MODEL[@EFFORT]` | 可重复传入，每次设置一个角色。用 `--agent-model score=inherit` 恢复跟随。 |
 | 主题位置参数 / `--topic-file ./brief.txt` | 直接输入主题或使用 UTF-8 文件，二选一 |
 | `--papers ./papers paper.pdf` | 导入 PDF、TXT、Markdown、论文 JSON 或目录 |
 | `--constraints "资源条件"` | 记录设备、时间和数据等条件 |
@@ -538,14 +542,36 @@ research-idea status --project ./research-projects/my-idea
 
 ## 6. 可以绑定的模型与后端
 
-项目不固定某一个模型。**选择后端，再指定该后端和账户实际支持的模型 ID；同一轮研究默认沿用同一个后端与模型。**
+**默认所有角色都跟随主研究者。** 主研究者（`main`）负责和你讨论、规划检索、阅读论文、综合意见和写出主张。下面五个角色可以各自选厂商、模型和支持的思考强度。
+
+| 角色 | 负责回答什么 |
+| --- | --- |
+| 已有工作 `prior` | 最接近的研究已经回答到哪一步？ |
+| 证据来源 `evidence` | 研究这个问题所需的关键证据能拿到吗？ |
+| 研究价值 `value` | 知道答案会改变什么？ |
+| 竞争解释 `alternative` | 还有哪种解释可能改变选题？ |
+| Idea 评分 `score` | 最终主张有多大说服力？ |
+
+网页打开「设置 → Agent 模型」，开启复核，逐行选好连接方式和模型，点击「保存设置」。在 CLI 里，第一次方向讨论结束前输入 `/agents on`，再用 `/agent` 打开菜单。也可以逐行输入下面的命令。
+
+```text
+/agent prior codex gpt-6.1-sol high
+/agent score claude sonnet
+/agents
+```
+
+输入 `/agent score inherit` 让评分重新跟随主研究者。`/agents off` 会保留分工。主张写好后，`/score` 可以看原评分，换了评分模型再用 `/score run` 就能单独重评，无需重跑研究。修改只影响后续调用。所有角色共用项目的时间和调用预算，各厂商收到分配给自己的研究材料并分别计费。
 
 | 后端 | 如何选择模型 | 认证与适用范围 |
 | --- | --- | --- |
 | **Codex CLI**：`--backend codex` | `--model MODEL_ID` 或窗口中的 `/model`；留空则继承 Codex 配置 | 沿用本地 Codex 登录；支持项目内设置思考强度 |
 | **Claude Code CLI**：`--backend claude` | `--model MODEL_ID`；留空则继承 Claude CLI 配置 | 沿用本地 Claude 登录；需要支持适配器参数的 CLI 版本 |
-| **OpenAI-compatible API**：`backend = "api"` | 在项目配置中填写服务支持的 `model` | 支持 `/chat/completions` 和严格 JSON Schema 的云服务或本地兼容服务 |
-| **Anthropic API**：`backend = "api"` | 指定 `api_provider = "anthropic"` 与支持结构化输出的模型 | 使用原生 `/messages` 协议，通过环境变量提供密钥 |
+| **OpenAI API**（`openai`） | 选择支持严格结构化输出的对话模型 | `OPENAI_API_KEY` |
+| **Anthropic API**（`anthropic`） | 选择支持原生结构化输出的模型 | `ANTHROPIC_API_KEY` |
+| **DeepSeek API**（`deepseek`） | 选择支持 JSON 模式的文本模型 | `DEEPSEEK_API_KEY` |
+| **项目 API**（`api`） | 沿用项目的 OpenAI 兼容或 Anthropic 接口 | `research.toml` 中的 `api_key_env` |
+
+使用 API 时，在启动 CLI 或 Web 服务前设置对应的环境变量。自定义服务见[后端配置](docs/advanced-usage.zh-CN.md#后端配置)。
 
 ### Codex 模型与思考强度
 
@@ -556,7 +582,7 @@ research-idea chat --project ./research-projects/my-idea \
 
 进入窗口后随时通过 `/model` 和 `/reasoning` 调整。程序接受 `none/minimal/low/medium/high/xhigh/max/ultra`，具体可用档位以所选模型和 CLI 为准；`inherit` 表示继承。设置只覆盖本项目的调用，不修改 Codex 全局配置。
 
-`/models` 查看本地模型缓存，`/account` 查看后端、模型、配置档与登录方式。模型缓存不是账户的实时授权列表，实际调用由后端处理。当前思考强度参数仅支持 Codex；切换到其他后端时使用 `--reasoning-effort inherit`。
+`/models` 读取当前连接的模型目录。Codex 读取本机目录，Claude Code 提供常用别名，API 查询对应厂商的模型列表。实际权限和结构化输出能力取决于账号和模型。`/account` 可检查主研究者的登录方式和单独分配的连接是否有相应命令或环境变量。
 
 需要已有 Codex profile 时，启动命令附加 `--codex-profile research`；需要指定可执行文件时附加 `--codex-bin /path/to/codex`。认证由 Codex 管理，Research-idea 不复制登录文件或显示密钥。
 

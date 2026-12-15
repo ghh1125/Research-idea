@@ -34,7 +34,7 @@ During selection, `selection_focus` pairs each current direction with its first 
 
 For each question, ask which information could distinguish the competing explanations. Who would record it, when, and under what conditions? If it comes from different sources, can the records be matched to the same subject and time? Identify the single assumption most likely to break this reasoning. A theoretical question can use a property, construction or counterexample.
 
-Enter `/agents on` before leaving the direction discussion to review the entire pool. Each question is presented on the same terms, without the first writer’s ranking. Three calls to the same configured model use separate contexts. They check the strongest existing answer, whether a decisive clue is obtainable, and what knowing the answer would change. A fourth call sees these arguments with their sources and looks for a different explanation that could change the priority. The model can share a bias across roles.
+Enter `/agents on` before leaving the direction discussion to review the entire pool. Each question is presented on the same terms, without the first writer’s ranking. The first three reviewers use separate contexts. They follow the lead by default. Use `/agent` or **Settings → Agent 模型** to assign a different provider or model per role. They check the strongest existing answer, whether a decisive clue is obtainable, and what knowing the answer would change. A fourth call sees these arguments with their sources and looks for a different explanation that could change the priority. Even different models can share assumptions. The lead researcher resolves disagreements against the sources.
 
 The reading planner sees only the findings for its question. A concrete disagreement can guide the existing reading slots. Direct comparisons use the novelty window. Work on a shared obstacle elsewhere or on acquiring the critical signal uses the strategy window. The shortlist interleaves queries before screening. The model can choose either source, both or neither.
 
@@ -105,7 +105,7 @@ A separate call evaluates the written claim against the user’s goal, constrain
 
 A 5 means the central link still needs work. A 7 means the contribution and starting point are clear. A 9 or 10 calls for strong support for an insight that could change how the field understands the issue. The overall mark reflects the most consequential argument, with a strong objection and one concrete improvement. It never changes the selection. These are judgment calls, with no calibrated probability of publication.
 
-Use `/score` to read the result and `/score run` to assess a finished, unscored idea, including older projects. The usual cost is four reviews plus one assessment. A failed or interrupted assessment leaves the brief in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
+Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a different scoring model to the finished claim. A provider change alone never starts research. The usual cost is four reviews plus one assessment. A failed or interrupted assessment leaves the brief in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
 
 ## Original dialogue, active requirements, and research versions
 

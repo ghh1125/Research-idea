@@ -131,6 +131,64 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.get(p['id'])['config']['reasoning_effort'], 'high')
         self.assertTrue(self.get(p['id'])['config']['multi_agent'])
 
+    def test_model_picker_and_agent_commands_project_bound_no_research(self):
+        p = self.create(title='模型分工')
+        project = '/api/projects/'+p['id']
+        session = self.request('GET', '/api/session')[1]
+        self.assertEqual([item['id'] for item in session['roles']],
+                         ['main', 'prior', 'evidence', 'value', 'alternative', 'score'])
+        self.assertIn('deepseek', [item['id'] for item in session['providers']])
+        with patch.object(self.server.workspace, 'work') as worker:
+            status, reply = self.action(p['id'], 'chat', message='/agent')
+            self.assertEqual((status,reply['ui'],reply['panel']), (202,'settings','agents'))
+            self.assertEqual(self.request('POST', project+'/models', {'backend':'claude'},
+                                          {'X-Research-Token':''})[0], 403)
+            status, info = self.request('POST', project+'/models', {'backend':'claude'})
+            self.assertEqual(status, 200)
+            self.assertEqual([item['id'] for item in info['models']], ['sonnet','opus','haiku'])
+            with patch.dict(os.environ, {'OPENAI_API_KEY':'not-for-browser'}), \
+                    patch('research_idea.backends.api.APIBackend.list_models', return_value=[{'id':'reader'},{'id':'author'}]):
+                code, data = self.request('POST', project+'/models', {'backend':'openai'})
+                self.assertEqual(code, 200)
+                self.assertEqual([item['id'] for item in data['models']], ['author','reader'])
+                self.assertNotIn('not-for-browser', json.dumps(data))
+            changes = dict(backend='claude',model='opus',multi_agent=True,
+                           agent_models={'score': {'backend':'codex','model':'r','reasoning_effort':'high'},
+                                         'prior': {'backend':'openai','model':'reader'}})
+            status, saved = self.request('POST', project+'/settings', changes)
+            self.assertEqual(status, 200, saved)
+            self.assertEqual(saved['config']['reasoning_effort'], '')
+            self.assertEqual(saved['config']['agent_models']['score'], changes['agent_models']['score'])
+            inherited = self.create(inherit=p['id'])
+            self.assertEqual(inherited['config'], saved['config'])
+            for bad in ({'backend':'demo'}, {'backend':'openai'}, {'agent_models':[]},
+                        {'agent_models':{'score':{'backend':'api','model':'m','api_key_env':'OTHER_ENV'}}}):
+                self.assertEqual(self.request('POST', project+'/settings', bad)[0], 400)
+            for k in ('base_url','api_key_env','codex_bin','model'):
+                self.assertEqual(self.request('POST', project+'/models', {'backend':'api',k:'unsafe'})[0], 400)
+            self.assertEqual(self.get(p['id'])['config'],saved['config'])
+            self.action(p['id'],'chat',message='/agent score inherit')
+            self.assertNotIn('score',self.get(p['id'])['config']['agent_models'])
+            self.assertIn('score',self.get(inherited['id'])['config']['agent_models'])
+            worker.assert_not_called()
+
+    def test_new_project_inherits_model_assignments_and_review_switch_independently(self):
+        p = self.create()
+        with patch.object(self.server.workspace, 'work') as worker:
+            for change, enabled, model in [
+                ({'agent_models': {'score': {'backend':'claude','model':'sonnet'}}}, False, 'sonnet'),
+                ({'multi_agent': True}, True, 'sonnet'),
+                ({'multi_agent': False, 'agent_models': {'score': {'backend':'claude','model':'opus'}}}, False, 'opus'),
+            ]:
+                code, saved = self.request('POST', '/api/projects/'+p['id']+'/settings', change)
+                self.assertEqual(code, 200, saved)
+                p = self.create(inherit=p['id'])
+                self.assertEqual(p['config'], saved['config'])
+                self.assertEqual(p['config']['multi_agent'], enabled)
+                self.assertEqual(p['config']['agent_models']['score']['model'], model)
+                self.assertEqual(p['calls'], 0)
+            worker.assert_not_called()
+
     def test_write_requires_same_origin_and_session_token(self):
         self.assertEqual(self.request('POST', '/api/projects', {}, {'X-Research-Token':''})[0], 403)
         self.assertEqual(self.request('POST', '/api/projects', {}, {'Origin':'https://evil.example'})[0], 403)
@@ -354,6 +412,70 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(p['status'], 'completed')
             self.assertTrue(all(s['state']=='complete' for s in p['steps']))
             self.assertTrue(any(e['tag']=='idea' for e in p['events']))
+
+    def test_regrade_across_real_process_and_http_boundaries(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from research_idea.config import write_config
+        from research_idea.controller import Controller
+        from research_idea.demo import DemoBackend
+        from research_idea.idea_score import assess_idea
+        p = self.create(title='Can we distinguish these explanations?')
+        ident, path = p['id'], Path(p['path'])
+        store = Store(path)
+        try:
+            cfg = dict(load_config(path), auto_search=False)
+            controller = Controller(store, DemoBackend(), cfg)
+            controller.run_questions()
+            assess_idea(controller)
+            # Replay the original on-wire schema, before the UI turns the score into an integer.
+            answer = json.loads(store.db.execute("SELECT output FROM tasks WHERE stage='score_idea'").fetchone()[0])
+            original = store.get('research_brief')
+            calls = store.get('calls_used')
+        finally:
+            store.close()
+        answer['rationale'] = 'This assessment came from the local API.'
+        received = []
+        class LocalScorer(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                received.append((self.path, self.headers.get('Authorization'), body))
+                result = {'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps(answer)}}]}
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode())
+
+        with HTTPServer(('127.0.0.1', 0), LocalScorer) as local:
+            write_config(path, {**cfg, 'api_key_env': '', 'base_url': f'http://127.0.0.1:{local.server_port}/v1'})
+            thread = threading.Thread(target=local.serve_forever, daemon=True)
+            thread.start()
+            try:
+                self.assertEqual(self.action(ident, 'chat', message='/agent score api reviewer-v2')[0], 202)
+                before = self.get(ident)['brief']['score']
+                self.assertIn('Codex', before['model'])
+                self.assertTrue(before['can_regrade'])
+                self.assertEqual(self.action(ident, 'chat', message='/score')[0], 202)
+                self.assertEqual(received, [])
+                self.assertEqual(self.action(ident, 'chat', message='/score run')[0], 202)
+                after = self.wait(ident)
+                self.assertEqual(after['last_job']['state'], 'done', after['events'][-2:])
+                self.assertEqual(after['brief']['research_claim'], original['research_claim'])
+                self.assertEqual(after['calls'], calls+1)
+                self.assertIn('reviewer-v2', after['brief']['score']['model'])
+                self.assertFalse(after['brief']['score']['can_regrade'])
+                self.assertIn(answer['rationale'], after['report'])
+                self.assertEqual(self.action(ident, 'chat', message='/score run')[0], 202)
+                self.assertEqual(self.wait(ident)['calls'], calls+1)
+                self.assertEqual(len(received), 1)
+                endpoint, auth, body = received[0]
+                self.assertEqual((endpoint, auth, body['model']), ('/v1/chat/completions', None, 'reviewer-v2'))
+                self.assertTrue(body['response_format']['json_schema']['strict'])
+                self.assertNotIn('review_decision', body['messages'][-1]['content'])
+            finally:
+                local.shutdown()
+                thread.join()
 
     def test_score_action_and_slash_command_use_real_worker_without_rerunning_selection(self):
         from research_idea.controller import Controller

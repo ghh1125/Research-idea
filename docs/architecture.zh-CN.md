@@ -27,7 +27,7 @@ Python CLI 组织检索、阅读、问题分析和讨论。SQLite 保存项目�
 | `literature.py` / `venues.py` / `fulltext.py` | 学术索引、会议来源、公开全文获取及去重 |
 | `schema.py` / `prompts.py` / `local_skills.py` | 任务输出结构、研究规范及按任务加载的 skill |
 | `store.py` / `report.py` / `presentation.py` | 持久化、Markdown/JSON 和可读显示 |
-| `backends/` | Codex、Claude Code、OpenAI-compatible、Anthropic 适配器 |
+| `agent_models.py` 和 `backends/` | 角色分配与 Codex、Claude Code、OpenAI、Anthropic、DeepSeek 和项目 API 连接 |
 
 ## 当前主流程
 
@@ -118,9 +118,11 @@ flowchart TD
 
 `contrast.entry` 保存关键线索、获取途径和时机、区分解释的理由、最脆弱的假设与关联依据。选择原问题时沿用该记录，综合或重构问题时针对新关系重新推导。`frame_question.why_tractable` 在主张中简短解释当前切入点。
 
-启用 `multi_agent=true` 后，`review_prior_work`、`review_tractability` 和 `review_significance` 分别阅读同一组 `problem_review_cards`，各自缓存。`review_alternatives` 按问题 ID 阅读精简意见，指明主要回应哪一方。所有任务共用项目的模型、调用和时间预算。`problem_reviews` 保留最初的意见，每个问题的补读规划只拿到对应内容。拆分或合并后，`review_routes` 将来源问题与当前问题对应起来，新加入的无关问题不继承以前的意见。
+启用 `multi_agent=true` 后，`review_prior_work`、`review_tractability` 和 `review_significance` 分别阅读同一组 `problem_review_cards`，各自缓存。`review_alternatives` 按问题 ID 阅读精简意见，指明主要回应哪一方。所有任务共用项目的调用和时间预算。各角色可单独指定连接方式和模型。`problem_reviews` 保留最初的意见，每个问题的补读规划只拿到对应内容。拆分或合并后，`review_routes` 将来源问题与当前问题对应起来，新加入的无关问题不继承以前的意见。
 
-`map` 在复核过的每项对比中记录 `review_decision`，将取舍和改变判断的条件随对应论证传给 `frame_question`。讨论后失效的对比会清除。主张保存后，`score_idea` 使用单独整理的材料，排除选题理由、先前复核意见及旧评分。主张内容和来源版本共同决定评分能否复用，也可手动补评，不重跑选题或改写主张。
+`map` 在复核过的每项对比中记录 `review_decision`，将取舍和改变判断的条件随对应论证传给 `frame_question`。讨论后失效的对比会清除。主张保存后，`score_idea` 使用单独整理的材料，排除选题理由、先前复核意见及旧评分。主张内容和来源版本共同决定旧评分是否对应这一版主张。手动补评不会重跑选题或改写主张。
+
+`agent_models.for_stage` 在查询缓存和执行前解析五个角色的分工。主研究任务保留原缓存键，复核和评分使用各角色实际采用的连接、模型和强度计算缓存键。重试和格式修正沿用该角色的配置。初次意见变化时，交叉复核和相关问题的补读计划会根据新内容重新判断。报告用 `problem_review_models` 记录复核者，用 `question_brief_provenance.model_choice` 记录主研究者，用 `idea_score_model` 记录评分者。这些标签不会传入独立评分提示。查看原评分保留当时的来源，显式重评时还会比较评分模型配置。
 
 `deepen_problem` 为每个候选返回 `contrast`。控制器核对依据是否属于所引论文，在 `problem_contrasts` 中标明来源类型。只有标题时保留线索，移除推测的解决范围。`map` 用 `if_resolved` 比较得到答案后还会影响什么。综合或重述问题时，`argument_handoff.member_arguments` 分别保留各来源问题的依据。
 

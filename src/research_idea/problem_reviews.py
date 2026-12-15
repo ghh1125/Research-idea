@@ -100,6 +100,7 @@ def review_pool(controller, pool, context, analyses):
     """Preserve independent first opinions before testing a shared assumption."""
     from .controller import check_references
     from .problem_discovery import source_basis
+    from .agent_models import for_stage, model_info
 
     cases = {a['opportunity']['id']: a['opportunity'] for a in analyses}
     papers = {p['id']: p for p in context['papers']}
@@ -134,7 +135,7 @@ def review_pool(controller, pool, context, analyses):
             for source in finding['sources']:
                 source_basis(source, papers, evidence, notes)
 
-    reviews = {}
+    reviews, model_choices = {}, {}
     for index, stage in enumerate(REVIEW_STAGES, 1):
         # The cross-examination cache key includes the opinions it actually saw.
         task_data = payload
@@ -150,7 +151,8 @@ def review_pool(controller, pool, context, analyses):
                 if source['basis'] == 'lead':
                     source['relation'] = 'lead'
         reviews[stage] = result
-        controller.store.set('problem_reviews', reviews)
+        model_choices[stage] = model_info(for_stage(controller.config, stage))
+        controller.store.set_many({'problem_reviews': reviews, 'problem_review_models': model_choices})
         controller.activity(stage, result, controller.store.get('calls_used', 0) == before)
     return reviews
 

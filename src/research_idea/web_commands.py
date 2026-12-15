@@ -17,14 +17,15 @@ WEB_USAGE = {
     '/input': '点击输入框旁“＋” → 研究说明，选择文本文件；内容会放入输入框，确认后发送。网页不接受本机文件路径。',
     '/constraints': '右上角“研究设置”中的“资源与研究约束”可以填写设备、周期和数据条件。',
     '/agents': '在方向讨论结束前，点击输入框下方“多 Agent 复核”，或在设置的“常用”页开启。选题复核与交叉检查通常多 4 次调用，最终评分多 1 次。不会重跑已完成的选题。',
-    '/score': '研究主张页可打开 Idea 评分。/score 只查看，/score run 仅在这版主张没有评分时调用模型一次，不改变选题。',
+    '/agent': '在设置的“Agent 模型”页给主研究者和各角色选择连接方式、模型与思考强度。可恢复跟随主研究者。',
+    '/score': '研究主张页可打开 Idea 评分。没有评分或更换评分模型后，可单独评分，通常调用 1 次，不改变选题。',
     '/run': '等讨论回复完成后，点击输入框上方“开始文献调研”；中断后这里显示“恢复研究”。也可 /run 研究方向。',
     '/continue': '点击输入框上方“继续深入分析”或“继续整理主张”。请先发送并讨论尚未提交的修改意见。',
     '/stop': '点击运行提示右侧“停止运行”。保留已完成步骤；关闭网页不会停止任务。',
     '/problems': '弹窗重看当前方向或问题的论证；/problems detail 查看完整版本。修改意见直接发到讨论中。',
-    '/model': '使用输入框下方的模型下拉框；“刷新模型”重新读取本机 Codex 目录。inherit 表示沿用后端配置。',
+    '/model': '使用输入框下方的主模型下拉框。“刷新模型”读取当前连接的目录。用“Agent 模型”更换连接。',
     '/reasoning': '使用模型右侧的思考强度下拉框。可选档位随模型目录变化，inherit 沿用后端配置。',
-    '/models': '查看本机模型目录；它不是账户调用权限或余额查询。',
+    '/models': '查看当前连接的模型目录。目录不代表调用权限或余额。',
     '/account': '研究设置 → 查看登录方式。只显示登录类型、后端和模型，不显示密钥或查询余额。',
     '/papers': '在“文献”页按关键词查找，点“详情”看摘要、泛读笔记和原文依据。输入框旁“＋”可导入 PDF、文本或论文 JSON。',
     '/scope': '在研究设置的“常用”页关闭自动检索可沿用已有资料。/scope ai-recent 恢复推荐范围，local 关闭自动检索。',
@@ -86,7 +87,7 @@ class WebChat(Chat):
     def settings(self, **updates):
         self.workspace.configure(self.ident, updates)
         self.cfg = load_config(self.project)
-        if set(updates) == {'multi_agent'}:
+        if 'multi_agent' in updates or 'agent_models' in updates or 'backend' in updates:
             self.show('system', '设置已保存。' + self.agents_status())
             return
         self.show('system', '设置已保存，后续调用生效。\n' + '\n'.join(
@@ -134,6 +135,8 @@ class WebChat(Chat):
                 if candidate.is_absolute() and candidate.resolve() != path:
                     raise ValueError(WEB_USAGE['/open'])
                 self.reply['project_id'] = ident
+        elif command == '/agent' and len(value.split()) < 3 and not value.endswith(' inherit'):
+            self.reply.update(ui='settings', panel='agents')
         elif command in {'/model', '/reasoning'} and not value:
             self.reply['ui'] = command[1:]
         elif command == '/details' and value in {'on', 'off'}:

@@ -24,9 +24,12 @@ from .conversation import memory_text, history_text
 from .citations import Citations, EVIDENCE_ID
 from .output_paths import output_parent, saved_report
 from .command_help import BUDGET_LABELS, COMMANDS, COMMAND_SUMMARIES, help_text
+from .agent_models import (API_PRESETS, ROLE_LABELS, assignment_summary, connection_checks, effort_levels,
+                           model_label, validate_choice)
+from .model_discovery import provider_catalog
 
 INTRO = '''1. 输入你的研究方向，与模型讨论；第一条输入默认成为正式研究主题。
-2. /model 选择模型，/reasoning 选择思考强度；设置会保存在当前项目。
+2. /model 选择主模型，/reasoning 选择思考强度。/agent 给各角色选厂商和模型，/agents on 开启复核。
 3. 对话中的补充会带入下一轮研究；/topic 查看主题，/constraints 保存资源条件。
 4. /scope ai-recent 使用各会议最新公开一届 + 近期 CS arXiv；/date 调整范围，/papers 路径 导入论文。
 5. /budget 查看预算，准备好后输入 /run。讨论与研究共用本项目累计预算。
@@ -262,8 +265,9 @@ class Chat:
 
     def agents_status(self):
         return ('选题多 Agent 复核已' + ('开启' if self.cfg['multi_agent'] else '关闭')
-                + '。当前模型分工核对已有工作、证据来源、问题价值，交叉检查其他解释，最后独立评分。'
-                + '整组通常多 5 次调用。不会重跑已完成的选题。')
+                + '。整组通常多 5 次调用，共用项目预算。不会重跑已完成的选题。\n'
+                + assignment_summary(self.cfg)
+                + '\n/agent 选择角色和模型 · /agents on 开启 · /agents off 关闭')
 
     def settings(self, **updates):
         self.idle_required()
@@ -272,7 +276,7 @@ class Chat:
             cfg.update(updates)
             write_config(self.project, cfg)
         self.cfg = load_config(self.project)
-        if set(updates) == {'multi_agent'}:
+        if 'multi_agent' in updates or 'agent_models' in updates or 'backend' in updates:
             self.show('system', self.agents_status())
             return
         labels = {**BUDGET_LABELS, 'model': '模型', 'reasoning_effort': '思考强度', 'constraints': '资源条件',
@@ -410,27 +414,57 @@ class Chat:
     async def account(self):
         from .backends.cli import _codex_command
         cfg = self.cfg
-        details = f"后端：{cfg['backend']}\n模型：{cfg['model'] or '沿用后端配置'}\n配置档：{cfg['codex_profile'] or '默认'}"
+        checks = connection_checks(cfg)
+        details = '主研究者 · ' + model_label(cfg)
         if cfg['backend'] == 'codex':
-            proc = await asyncio.create_subprocess_exec(*_codex_command(cfg), 'login', 'status',
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-            try:
-                raw, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
-            except asyncio.TimeoutError:
-                proc.kill()
-                await proc.wait()
-                raise ValueError('登录状态检查超时') from None
-            value = raw.decode(errors='replace').lower()
-            login = ('ChatGPT 登录' if proc.returncode == 0 and 'chatgpt' in value else
-                     'API key 登录' if proc.returncode == 0 and 'api key' in value else
-                     '未登录' if 'not logged in' in value else '无法确定，请直接运行 codex login status')
-            details += '\n登录方式：' + login + '\nCodex 路径：' + cfg['codex_bin']
-        elif cfg['backend'] == 'api':
-            key = cfg['api_key_env']
-            details += f"\n认证变量：{key}；{'已设置' if os.environ.get(key) else '未设置'}"
+            details += '\n配置档：' + (cfg['codex_profile'] or '默认')
+            if not shutil.which(os.path.expanduser(cfg['codex_bin'])):
+                details += '\n未找到 Codex CLI，请检查安装位置。'
+            else:
+                details += '\n登录方式：' + await self.codex_login(_codex_command(cfg))
+                details += '\nCodex 路径：' + cfg['codex_bin']
+        elif cfg['backend'] in (*API_PRESETS, 'api'):
+            check = checks['main']
+            if check.get('invalid'):
+                details += '\n请检查项目 API 地址和认证变量名。只有本机回环地址允许留空。'
+            elif key := check['requirement']:
+                details += f"\n认证变量 {key} · {'已设置' if check['ready'] else '未设置'}"
+            else:
+                details += '\n本机 API · 未指定认证变量'
         else:
-            details += '\n登录方式：由 Claude CLI 管理；本界面不读取认证文件。'
+            details += '\n登录方式由 Claude Code 管理。'
+        if cfg.get('agent_models'):
+            details += '\n\n单独分配的 Agent · 本地检查'
+            for role, check in checks.items():
+                if role == 'main':
+                    continue
+                if check['backend'] in ('claude', 'codex'):
+                    note = '已找到命令，请确认本机登录' if check['ready'] else '未找到命令'
+                elif check.get('invalid'):
+                    note = '请检查项目 API 地址和认证变量名'
+                else:
+                    note = (check['requirement'] + (' 已设置' if check['ready'] else ' 未设置')
+                            if check['requirement'] else '未指定认证变量')
+                details += f"\n{ROLE_LABELS[role]} · {model_label(check)} · {note}"
         self.show('account', details)
+
+    @staticmethod
+    async def codex_login(command):
+        try:
+            proc = await asyncio.create_subprocess_exec(*command, 'login', 'status',
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        except OSError:
+            return '无法运行 Codex CLI，请检查安装位置'
+        try:
+            raw, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            return '登录状态检查超时'
+        value = raw.decode(errors='replace').lower()
+        return ('ChatGPT 登录' if proc.returncode == 0 and 'chatgpt' in value else
+                'API key 登录' if proc.returncode == 0 and 'api key' in value else
+                '未登录' if 'not logged in' in value else '无法确定，请直接运行 codex login status')
 
     async def send(self, text):
         self.idle_required()
@@ -477,27 +511,46 @@ class Chat:
                     self.show('analysis', '\n'.join(outline(last['result'], citations=citations)), full=True)
                 else:
                     self.show('system', '还没有研究分析。输入 /run 开始。')
+        elif command == '/agent':
+            from .agent_picker import choose_assignment
+            self.idle_required()
+            updates = await choose_assignment(self, value)
+            if updates:
+                self.settings(**updates)
         elif command in {'/model', '/reasoning'}:
             self.idle_required()
-            models, note = model_catalog()
+            backend = self.cfg['backend']
+            if command == '/reasoning' and not value and not effort_levels(backend):
+                self.show('system', '当前连接沿用后端的思考强度。用 /agent main 可以更换主研究者连接。')
+                return True
+            if not value:
+                catalog = await asyncio.to_thread(provider_catalog, self.cfg, backend)
+                models, note = catalog['models'], catalog['error'] or catalog['note']
+            else:
+                models, note = model_catalog() if backend == 'codex' else ([], '')
             if command == '/model':
                 if not value:
                     self.show('system', note)
-                    value = await self.pick('选择模型（也可以直接输入 ID）', list(dict.fromkeys([self.cfg['model'] or 'gpt-6.1-sol'] + [m['id'] for m in models] + ['inherit'])))
+                    items = [self.cfg['model']] + [m['id'] for m in models]
+                    if backend in {'codex', 'claude'}:
+                        items.append('inherit')
+                    value = await self.pick('选择模型（也可以直接输入 ID）', list(dict.fromkeys(filter(None, items))))
                 if value:
-                    if any(c.isspace() for c in value) or '\x00' in value:
-                        raise ValueError('模型 ID 不能包含空白或空字符')
-                    self.settings(model='' if value == 'inherit' else value)
+                    model = validate_choice(dict(backend=backend, model='' if value == 'inherit' else value))['model']
+                    levels = next((m['levels'] for m in models if m['id'] == model), [])
+                    self.settings(model=model, **({'reasoning_effort': ''} if levels and
+                                  self.cfg['reasoning_effort'] not in levels else {}))
             else:
-                levels = next((m['levels'] for m in models if m['id'] == self.cfg['model']), list(REASONING_EFFORTS))
+                levels = next((m['levels'] for m in models if m['id'] == self.cfg['model']), None) or effort_levels(backend)
                 value = value or await self.pick('思考强度（依赖模型与客户端支持）', ['inherit', *levels])
                 if value:
                     if value != 'inherit' and value not in levels:
                         raise ValueError('该模型的本地目录未列出此强度；可用：' + ', '.join(levels))
                     self.settings(reasoning_effort='' if value == 'inherit' else value)
         elif command == '/models':
-            models, note = model_catalog()
-            self.show('system', note + '\n' + '\n'.join(m['id'] + ' · ' + ', '.join(m['levels']) for m in models))
+            catalog = await asyncio.to_thread(provider_catalog, self.cfg, value or self.cfg['backend'])
+            self.show('system', (catalog['error'] or catalog['note']) + '\n' + '\n'.join(
+                m['id'] + (' · ' + ', '.join(m['levels']) if m['levels'] else '') for m in catalog['models']), full=True)
         elif command == '/account':
             await self.account()
         elif command == '/topic':
@@ -582,9 +635,13 @@ class Chat:
                 raise ValueError('用 /score 查看评分，/score run 可给完成的主张补评。')
             store = Store(self.project, readonly=True)
             try:
-                result = current_score(store)
+                result = current_score(store, self.cfg if value == 'run' else None)
                 if result:
-                    self.show('review', score_markdown(result, Citations.from_store(store)))
+                    scorer = model_label(store.get('idea_score').get('model_choice'))
+                    message = score_markdown(result, Citations.from_store(store), model=scorer)
+                    if not current_score(store, self.cfg):
+                        message += '\n\n评分模型已变更，用 /score run 按新设置重新评分。'
+                    self.show('review', message)
                     return True
                 ready = store.get('status') == 'completed' and store.get('research_brief')
             finally:
@@ -644,6 +701,7 @@ class Chat:
                 f"选文：每次查询 {cfg['search_results_per_query']} 篇元数据 → 首批摘要泛读最多40篇 → 背景正文选读上限 {cfg['max_papers']} 篇；问题补读共用总预算",
                 '产出：背景、现有方法、问题、动机与研究主张；方向与问题两处可交互讨论',
                 '选题多 Agent 复核：' + ('开启' if cfg['multi_agent'] else '关闭') + '（/agents）',
+                assignment_summary(cfg),
                 f"预算：{cfg['max_calls']} 次调用 / {cfg['max_seconds'] / 60:g} 分钟",
                 '输出父目录：' + str(output_parent(self.project, cfg)) + '（文件夹自动命名 idea-时间戳）',
                 '调用失败：每隔 30 秒重试，最多 10 次；每次尝试和等待均计入本项目预算。',

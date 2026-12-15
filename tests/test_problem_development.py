@@ -48,6 +48,94 @@ class DevelopmentTests(unittest.TestCase):
     def controller(self, **config):
         return Controller(self.store, self.backend, dict(self.config, **config))
 
+    def test_mixed_agents_both_pauses_repair_score_and_model_provenance(self):
+        # Keep routing, prompts, validation, budget, cache and exports real.
+        # Only the final calls to vendor backends return synthetic responses.
+        from research_idea.agent_models import ROLE_STAGES, model_info
+        from research_idea.backends import APIBackend, ClaudeBackend, CodexBackend
+        from research_idea.idea_score import assess_idea, current_score
+        from research_idea.report import export_report
+        from research_idea.web_runtime import reading_views
+        from research_idea.citations import Citations
+        choices = {'prior': dict(backend='claude', model='sonnet'),
+                   'evidence': dict(backend='deepseek', model='same', reasoning_effort='max'),
+                   'value': dict(backend='openai', model='same'),
+                   'alternative': dict(backend='codex', model='other', reasoning_effort='low'),
+                   'score': dict(backend='anthropic', model='judge')}
+        config = dict(backend='codex', model='writer', reasoning_effort='high',
+                      multi_agent=True, agent_models=choices)
+        routed = []
+        def fake_generate(client, task):
+            routed.append((task.stage, model_info(client.config), task.model, task.task_id))
+            result = DemoBackend().generate(task)
+            if len(routed) == 1:
+                result.output.pop('findings')  # exercises repair on the selected connection
+            return result
+        for client in (APIBackend, ClaudeBackend, CodexBackend):
+            self.enterContext(patch.object(client, 'generate', fake_generate))
+        initial = self.store.get('calls_used')
+        before = len(self.backend.calls)
+        self.controller(**config).run_questions(interactive=True, continue_problem=True)
+        self.assertEqual(self.store.get('status'), 'awaiting_problem_discussion')
+        self.assertEqual([r[0] for r in routed], [ROLE_STAGES['prior'], *list(ROLE_STAGES.values())[:-1]])
+        self.controller(**config).run_questions(interactive=True, continue_problem=True)
+        self.assertEqual(self.store.get('status'), 'completed')
+        self.assertEqual([r[0] for r in routed], [ROLE_STAGES['prior'], *ROLE_STAGES.values()])
+        self.assertTrue(all(t.model == 'writer' for t in self.backend.calls[before:]))
+        self.assertEqual(self.backend.calls[-1].stage, 'frame_question')
+        self.assertEqual(self.store.get('calls_used')-initial, len(routed)+len(self.backend.calls)-before)
+        for role, (stage, choice, model, _) in zip(ROLE_STAGES, routed[1:], strict=True):
+            self.assertEqual(choice, model_info(choices[role]))
+            self.assertEqual(model, choices[role]['model'])
+        self.assertEqual(routed[0], routed[1])
+        old = current_score(self.store)
+        self.assertTrue(old)
+        brief = self.store.get('research_brief')
+        cfg = {**config, 'agent_models': {**choices, 'score':dict(backend='openai', model='judge')}}
+        self.assertIsNone(current_score(self.store, cfg))
+        views = reading_views(self.store, self.store.get('problem_checkpoint'), Citations.from_store(self.store),
+                              True, cfg)
+        self.assertTrue(views['brief']['score']['can_regrade'])
+        self.assertIn('Anthropic', views['brief']['score']['model'])
+        self.assertIn('OpenAI', views['brief']['scorer'])
+        self.assertIn('DeepSeek', views['review_notes'][1]['model'])
+        calls = self.store.get('calls_used')
+        assess_idea(self.controller(**cfg))
+        assess_idea(self.controller(**cfg))
+        self.assertEqual(self.store.get('calls_used'), calls+1)
+        self.assertEqual(routed[-1][1]['backend'], 'openai')
+        self.assertNotEqual(routed[-1][3], routed[-2][3])
+        self.assertEqual(brief, self.store.get('research_brief'))
+        md, js = export_report(self.store, self.store.project)
+        exported = json.loads(js.read_text(encoding='utf-8'))
+        self.assertEqual(exported['idea_score_model']['backend'], 'openai')
+        self.assertEqual(exported['problem_review_models']['review_prior_work']['model'], 'sonnet')
+        self.assertIn('主研究者 · Codex CLI · writer', md.read_text(encoding='utf-8'))
+        self.assertIn('复核模型 · Claude Code · sonnet', md.read_text(encoding='utf-8'))
+        self.assertIn('评分模型 · OpenAI API · judge', md.read_text(encoding='utf-8'))
+
+    def test_change_one_reviewer_reuses_peers_and_rechecks_changed_explanation(self):
+        from research_idea.backends import ClaudeBackend
+        calls = []
+        def generate(client, task):
+            calls.append((task.stage, task.model))
+            result = DemoBackend().generate(task)
+            if task.stage == 'review_prior_work':
+                result.output['findings'][0]['challenge'] = 'Distinct condition from ' + task.model
+            return result
+        self.enterContext(patch.object(ClaudeBackend, 'generate', generate))
+        choices = {k:dict(backend='claude', model='model-a') for k in ('prior','value','evidence','alternative')}
+        config = dict(backend='codex', model='writer', multi_agent=True, agent_models=choices)
+        self.controller(**config).discover_problems(pool=self.pool)
+        self.assertEqual(len(calls), 4)
+        calls.clear()
+        choices['prior'] = dict(backend='claude', model='model-b')
+        self.controller(**config).discover_problems(pool=self.pool)
+        self.assertEqual(calls, [('review_prior_work', 'model-b'), ('review_alternatives', 'model-a')])
+        calls.clear()
+        self.controller(**config).discover_problems(pool=self.pool)
+        self.assertEqual(calls, [])
+
     def test_comparison_distinguishes_full_text_abstract_and_title_only(self):
         context = {'papers': [dict(id='a', content_kind='full_text'),
                               dict(id='b', content_kind='abstract'), dict(id='c', content_kind='abstract')],

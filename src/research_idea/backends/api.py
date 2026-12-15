@@ -30,7 +30,7 @@ class APITransportError(BackendError):
         self.transport_attempts = attempts
 
 
-def _request_once(url: str, body: dict[str, Any], headers: dict[str, str], timeout_s: float) -> dict[str, Any]:
+def _request_once(url: str, body: dict[str, Any] | None, headers: dict[str, str], timeout_s: float) -> dict[str, Any]:
     """Run one HTTP exchange in a child that can be forcibly cancelled."""
     spec = {"url": url, "body": body, "headers": headers, "timeout_s": timeout_s}
     worker = Path(__file__).with_name("_http_worker.py")
@@ -78,17 +78,21 @@ class APIBackend:
         default_url = "https://api.anthropic.com/v1" if self.provider == "anthropic" else "https://api.openai.com/v1"
         self.url = endpoint_url(str(config.get("base_url") or default_url), self.provider)
 
-    def _headers(self) -> dict[str, str]:
+    def credential_env(self) -> str:
+        """Check the endpoint's key requirement without reading or sending a credential."""
         default_env = "ANTHROPIC_API_KEY" if self.provider == "anthropic" else "OPENAI_API_KEY"
         env_name = self.config.get("api_key_env", default_env)
         if env_name == "" and _local_hostname(urllib.parse.urlsplit(self.url).hostname):
-            key = ""
-        else:
-            if not isinstance(env_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
-                raise BackendError("api_key_env must name an environment variable")
-            key = os.environ.get(env_name, "")
-            if not key:
-                raise BackendError(f"Set the {env_name} environment variable before using the API backend")
+            return ""
+        if not isinstance(env_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", env_name):
+            raise BackendError("api_key_env must name an environment variable")
+        return env_name
+
+    def _headers(self) -> dict[str, str]:
+        env_name = self.credential_env()
+        key = os.environ.get(env_name, "") if env_name else ""
+        if env_name and not key:
+            raise BackendError(f"Set the {env_name} environment variable before using the API backend")
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self.provider == "anthropic":
             headers["anthropic-version"] = "2023-06-01"
@@ -99,6 +103,9 @@ class APIBackend:
         return headers
 
     def _post(self, body: dict[str, Any], timeout_s: float) -> tuple[dict[str, Any], str, int]:
+        return self._exchange(self.url, body, timeout_s)
+
+    def _exchange(self, url, body, timeout_s):
         deadline = time.monotonic() + positive_timeout(timeout_s)
         try:
             headers = self._headers()
@@ -108,7 +115,7 @@ class APIBackend:
         if remaining <= 0:
             raise ProviderError('timeout', transport_attempts=0)
         try:
-            transport = _request_once(self.url, body, headers, remaining)
+            transport = _request_once(url, body, headers, remaining)
         except BackendError as exc:
             category = getattr(exc, 'category', 'network')
             raise ProviderError(category, transport_attempts=1,
@@ -131,8 +138,11 @@ class APIBackend:
                 detail = base64.b64decode(transport.get('body_base64', ''), validate=True).decode('utf-8', errors='replace')
             except (ValueError, TypeError):
                 detail = ''
-            hint = ('Verify model, endpoint and native strict JSON-schema support (no fallback was attempted).'
-                    if status in {400, 404, 422} else '')
+            hint = ''
+            if status in {400, 404, 422}:
+                hint = ('Verify model, endpoint and JSON mode support.'
+                        if self.config.get('backend') == 'deepseek' else
+                        'Verify model, endpoint and native strict JSON-schema support (no fallback was attempted).')
             raise ProviderError(classify_provider_error(detail, status), status=status,
                                 transport_attempts=1, diagnostic=hint)
         if kind == "connection_error":
@@ -140,6 +150,28 @@ class APIBackend:
         if kind == "oversize":
             raise APITransportError("API response exceeded the size limit", 1)
         raise ProviderError('api', transport_attempts=1)
+
+    def list_models(self, timeout_s: float = 10) -> list[dict]:
+        """Use the generation connection's own credentials, redirect policy and time limit."""
+        suffix = '/messages' if self.provider == 'anthropic' else '/chat/completions'
+        base = self.url.removesuffix(suffix) + '/models'
+        url, deadline, models, cursors = base, time.monotonic() + timeout_s, [], set()
+        for _ in range(10):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            page, _, _ = self._exchange(url, None, remaining)
+            rows = page.get('data')
+            if not isinstance(rows, list):
+                raise BackendError('Invalid model list')
+            models.extend(row for row in rows if isinstance(row, dict))
+            cursor = page.get('last_id')
+            if (self.provider != 'anthropic' or not page.get('has_more') or not isinstance(cursor, str)
+                    or not cursor or cursor in cursors):
+                break
+            cursors.add(cursor)
+            url = base + '?' + urllib.parse.urlencode({'after_id': cursor})
+        return models
 
     def generate(self, task: TaskSpec) -> BackendResult:
         model = task.model or self.config.get("model")
@@ -165,6 +197,13 @@ class APIBackend:
                     "name": "research_result", "strict": True, "schema": task.output_schema,
                 }},
             }
+            if self.config.get('backend') == 'deepseek':
+                body["response_format"] = {"type": "json_object"}
+                body["messages"].insert(0, {"role": "system", "content":
+                    "Return only a JSON object matching this JSON Schema:\n" +
+                    json.dumps(task.output_schema, ensure_ascii=False)})
+                if effort := self.config.get('reasoning_effort'):
+                    body['reasoning_effort'] = effort
         envelope, raw, attempts = self._post(body, task.timeout_s)
         if envelope.get('error'):
             raise ProviderError(classify_provider_error(envelope['error']), transport_attempts=attempts)

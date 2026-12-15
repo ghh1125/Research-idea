@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from research_idea.backend_types import Backend, BackendError
+from research_idea.agent_models import API_PRESETS, api_settings
 from .api import APIBackend
 from .cli import ClaudeBackend, CodexBackend
 
@@ -15,9 +16,9 @@ def make_backend(config: dict[str, Any], workspace: Path) -> Backend:
         return CodexBackend(config, workspace)
     if name == "claude":
         return ClaudeBackend(config, workspace)
-    if name == "api":
-        return APIBackend(config, workspace)
-    raise BackendError(f"Unsupported backend: {name!r}; choose codex, claude, or api")
+    if name in (*API_PRESETS, "api"):
+        return APIBackend(api_settings(config), workspace)
+    raise BackendError(f"Unsupported backend: {name!r}")
 
 
 __all__ = ["make_backend", "CodexBackend", "ClaudeBackend", "APIBackend"]

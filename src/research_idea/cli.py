@@ -11,6 +11,7 @@ import sys
 import time
 
 from . import __version__
+from .agent_models import PROVIDERS, connection_checks, parse_assignment
 from .config import load_config, write_config, DEFAULTS, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
 from .controller import Controller, BudgetExhausted
 from .backend_types import BackendError
@@ -189,6 +190,8 @@ def apply_scope_options(args, cfg):
 def execution_config(args, project):
     cfg = load_config(project)
     changed = apply_scope_options(args, cfg)
+    if getattr(args, 'backend', None) and args.backend != cfg['backend']:
+        cfg.update(model='', reasoning_effort='')
     if getattr(args, 'output_dir', None) is not None:
         cfg['output_dir'] = str(args.output_dir.expanduser().resolve())
         changed = True
@@ -200,6 +203,9 @@ def execution_config(args, project):
             cfg[key] = (_binary_setting(value) if key == "codex_bin" else
                         "" if key == "reasoning_effort" and value == "inherit" else value)
             changed = True
+    for assignment in getattr(args, 'agent_model', None) or ():
+        cfg.update(parse_assignment(cfg, assignment))
+        changed = True
     # A full literature comparison can exceed the short transport default.
     # Give a new Codex batch project the same allowance as chat and Web.
     if (cfg["backend"] == "codex" and getattr(args, "timeout_s", None) is None
@@ -207,7 +213,8 @@ def execution_config(args, project):
         cfg["timeout_s"] = RESEARCH_TIMEOUT_S
         changed = True
     launcher_binary = os.environ.get("RESEARCH_IDEA_CODEX_BIN")
-    if (launcher_binary and cfg["backend"] == "codex" and cfg["codex_bin"] == "codex"
+    if (launcher_binary and (cfg["backend"] == "codex" or any(
+            choice["backend"] == "codex" for choice in cfg["agent_models"].values())) and cfg["codex_bin"] == "codex"
             and getattr(args, "codex_bin", None) is None):
         cfg["codex_bin"] = _binary_setting(launcher_binary)
         changed = True
@@ -379,13 +386,15 @@ def build_parser():
                        help="允许的 arXiv 分类，例如 cs.CL cs.AI；命令行中 cs.* 建议加引号")
     def backend_args(p):
         scope_args(p)
-        p.add_argument("--backend", choices=["codex", "claude", "api"], default=None,
-                       help="模型后端：本地 Codex CLI、Claude Code CLI 或 API；省略时沿用项目设置")
+        p.add_argument("--backend", choices=list(PROVIDERS), default=None,
+                       help="主研究者连接方式。未单独设置的 Agent 跟随主研究者。")
+        p.add_argument("--agent-model", action="append", metavar="ROLE=BACKEND:MODEL[@EFFORT]",
+                       help="逐个指定 prior、evidence、value、alternative 或 score。可重复，如 score=claude:sonnet，score=inherit 恢复跟随。")
         p.add_argument("--model", default=None, help="后端与账户支持的模型 ID，例如 gpt-6.1-sol；省略时沿用项目设置")
         p.add_argument('--output', dest='output_dir', type=Path,
                        help='结果父目录；程序自动创建 idea-时间戳 文件夹')
         p.add_argument("--reasoning-effort", choices=["inherit", *REASONING_EFFORTS], default=None,
-                       help="Codex 思考强度；inherit 沿用后端配置，可用档位依模型而定")
+                       help="Codex 或 DeepSeek 思考强度。inherit 沿用后端配置，可用档位依模型而定")
         p.add_argument("--constraints", default=None, help="设备、时间、数据等研究资源条件；包含空格时加引号")
         p.add_argument("--multi-agent", action=argparse.BooleanOptionalAction, default=None,
                        help="开启选题复核、交叉检查与最终 Idea 评分。整组通常多 5 次模型调用，默认关闭")
@@ -540,13 +549,23 @@ def execute(args):
     if command == "doctor":
         project = args.project.expanduser().resolve() if args.project else None
         cfg = load_config(project) if project else dict(DEFAULTS)
-        key_name = cfg.get("api_key_env")
+        connections = connection_checks(cfg)
+        primary = connections.get('main', {})
+        key_name = (primary.get('requirement') if not primary.get('invalid')
+                    and cfg['backend'] not in {'codex', 'claude', 'demo'} else None)
         codex_path = shutil.which(os.path.expanduser(cfg["codex_bin"]))
         warnings = []
         if cfg["backend"] == "codex" and not codex_path:
             warnings.append("Codex executable not found. Set codex_bin in research.toml or use --codex-bin /path/to/codex with start/run.")
         if cfg["backend"] == "claude" and not shutil.which("claude"):
             warnings.append("Claude Code executable not found. Install it and ensure claude is on PATH before running.")
+        for role, check in connections.items():
+            if role != 'main' and not cfg['multi_agent']:
+                continue
+            if check.get('invalid'):
+                warnings.append(f"Check base_url and api_key_env for {role}. Only loopback URLs allow an empty key name.")
+            elif not check['ready'] and (role != 'main' or check['backend'] not in ('codex', 'claude')):
+                warnings.append(f"Missing {check['requirement']} for {role} ({check['backend']}).")
         selected = []
         try:
             selectors = (builtin_skill_paths() if cfg["builtin_skills"] else []) + cfg["skill_paths"]
@@ -558,7 +577,7 @@ def execute(args):
               "executables": {x: shutil.which(x) is not None for x in ("codex", "claude", "pdftotext")},
               "codex_bin": cfg["codex_bin"], "codex_resolved_path": str(Path(codex_path).resolve()) if codex_path else None,
               "codex_profile": cfg["codex_profile"], "reasoning_effort": cfg["reasoning_effort"],
-              "selected_skills": skill_metadata(selected),
+              "selected_skills": skill_metadata(selected), "connections": connections,
               "builtin_skills": cfg["builtin_skills"],
               "discovery_roots": discovery_roots(project=project, extra_roots=cfg["skill_roots"]), "warnings": warnings,
               "api_key_env": key_name, "api_key_present": bool(os.environ.get(key_name, "")) if key_name else None,

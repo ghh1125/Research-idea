@@ -73,18 +73,31 @@ def configure_launch(args):
         raise ValueError('Project already has a different topic; choose a new project directory')
     args.backend = args.backend or cfg['backend']
     if args.model is None:
-        preferred = cfg['model'] or ('gpt-6.1-sol' if args.backend == 'codex' else '')
-        options = ([preferred] if preferred else []) + ['沿用后端配置', '手动输入模型 ID']
-        selected = options[choose('模型（不是账户可用模型的实时列表）', options)]
+        preferred = cfg['model'] if cfg['backend'] == args.backend else ''
+        options = [preferred] if preferred else []
+        if args.backend == 'codex' and not preferred:
+            options.append('gpt-6.1-sol')
+        if args.backend not in {'codex', 'demo'}:
+            from .model_discovery import provider_catalog
+            catalog = provider_catalog(cfg, args.backend)
+            print(catalog['error'] or catalog['note'])
+            options.extend(item['id'] for item in catalog['models'] if item['id'] != preferred)
+        if args.backend in {'codex', 'claude', 'demo'}:
+            options.append('沿用后端配置')
+        options.append('手动输入模型 ID')
+        selected = options[choose('模型', options)]
         args.model = '' if selected == '沿用后端配置' else ask('模型 ID') if selected == '手动输入模型 ID' else selected
         if selected == '手动输入模型 ID' and not args.model:
             raise ValueError('Model ID cannot be empty; choose 沿用后端配置 to inherit')
-    if args.reasoning_effort is None and args.backend == 'codex':
+    if args.reasoning_effort is None and args.backend in {'codex', 'deepseek'}:
         levels = ['inherit', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'minimal', 'none']
         if args.model == 'gpt-6.1-sol':
             levels = [level for level in levels if level not in {'minimal', 'none'}]
-        print('思考强度依赖所选模型与 Codex 版本；inherit 沿用 Codex 配置。')
-        default = cfg['reasoning_effort'] or ('inherit' if existing else 'medium')
+        if args.backend == 'deepseek':
+            from .agent_models import effort_levels
+            levels = ['inherit', *effort_levels('deepseek')]
+        print('可用档位取决于所选模型，inherit 沿用后端配置。')
+        default = (cfg['reasoning_effort'] if cfg['backend'] == args.backend else '') or ('inherit' if existing else 'medium')
         if default not in levels:
             default = 'inherit'
         args.reasoning_effort = levels[choose('思考强度', levels, levels.index(default))]

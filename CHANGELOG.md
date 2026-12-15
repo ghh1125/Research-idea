@@ -2,6 +2,12 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](CHANGELOG.zh-CN.md)
 
+## Unreleased
+
+- Assign providers, models and supported reasoning levels to the lead and each of five roles. Use **Settings → Agent 模型**, `/agent` or repeated `--agent-model` flags.
+- Add provider-specific model lists, independent cache keys and model attribution for reviews and scores. Changing the scorer allows a separate assessment of a finished claim.
+- Keep unassigned roles on the lead connection. All calls share the existing budget and checkpoints.
+
 ## v1.5.0 · Multi-agent discussion and idea scoring · 2026-12-14
 
 - Compare prior work, access to evidence and research value independently. A fourth reader looks for a rival explanation in the arguments and sources for each question.

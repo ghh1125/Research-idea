@@ -223,6 +223,52 @@ CCFA idea optimizer/reviewer and experiment designer can be explicit supplements
 
 Each project has its own `research.toml`. Keys are read only from environment variables; keep them out of configuration, papers, and Git.
 
+### Model assignments
+
+Use `/agents on` and then `/agent` in a CLI conversation, or **Settings → Agent 模型** in the browser. The default is one lead connection. The reviewer keys are `prior` (prior work), `evidence` (access to evidence), `value` (importance), `alternative` (competing explanations) and `score` (final assessment). A role can use a different model on the same connection or a different provider altogether.
+
+To prepare a project without sending a prompt, repeat `--agent-model` for each override. Replace example models with ones you can use.
+
+```sh
+research-idea start "How do agents adapt to changing environments?" \
+  --project ./research-projects/adaptation --multi-agent \
+  --agent-model prior=codex:gpt-6.1-sol@high \
+  --agent-model score=claude:sonnet --setup-only
+```
+
+Open the result with `research-idea chat --project ./research-projects/adaptation`. Use `/agents` to inspect the assignments. To remove one override, enter `/agent prior inherit` or use `--agent-model prior=inherit` on a later run. If editing `research.toml` directly, keep all top-level settings above the role tables.
+
+```toml
+backend = "codex"
+model = "gpt-6.1-sol"
+reasoning_effort = "high"
+multi_agent = true
+
+[agent_models.prior]
+backend = "codex"
+model = "gpt-6.1-sol"
+reasoning_effort = "medium"
+
+[agent_models.score]
+backend = "claude"
+model = "sonnet"
+```
+
+Each role table accepts only `backend`, `model` and optional `reasoning_effort`. Removing a table restores live inheritance. An explicit CLI choice with an empty model uses that CLI's default. A role with no effort override uses the chosen connection's default. The CLI menu and Web controls offer effort choices for Codex and DeepSeek where supported.
+
+| Connection | Where the model list comes from | Local setup |
+| --- | --- | --- |
+| `codex` | Local CLI cache or a fresh catalog for the selected profile | Sign in to Codex |
+| `claude` | [Claude Code aliases](https://code.claude.com/docs/en/model-config#model-aliases) such as `sonnet` | Sign in to Claude Code |
+| `openai` | [OpenAI models](https://developers.openai.com/api/reference/resources/models/methods/list) | `OPENAI_API_KEY` |
+| `anthropic` | [Anthropic models](https://platform.claude.com/docs/en/api/models/list) | `ANTHROPIC_API_KEY` |
+| `deepseek` | [DeepSeek models](https://api-docs.deepseek.com/api/list-models) | `DEEPSEEK_API_KEY` |
+| `api` | The project's custom endpoint with `/models` beside `/chat/completions` or `/messages` | The project's `api_key_env` |
+
+The three named API connections use fixed vendor endpoints and their own key variables. They preserve the custom connection so it can be used alongside them. Choose a chat model that supports the required format. OpenAI and Anthropic use native structured output. DeepSeek uses [JSON mode](https://api-docs.deepseek.com/guides/json_mode) with the schema in the request. All routes use the same local output and citation checks. If a custom endpoint lacks a model list, use `/agent value api MODEL_ID` in the CLI. The Web picker retains saved IDs.
+
+Run `research-idea doctor --project ./research-projects/adaptation` to inspect executable and environment-variable availability. This local check does not verify billing, permissions or model quality. Each assigned provider receives that role’s prompt, which can include your research question, constraints, corrections, references, paper text and other reviewers' findings as needed. Providers bill separately. Every retry and repair uses the same provider and counts against the shared project budget.
+
 ### Codex CLI
 
 ```toml

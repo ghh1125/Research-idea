@@ -11,7 +11,9 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
-from .model_discovery import discover_models
+from .agent_models import PROVIDERS, ROLE_LABELS, effort_levels
+from .config import load_config
+from .model_discovery import discover_models, provider_catalog
 from .web_runtime import WebWorkspace
 
 
@@ -68,7 +70,10 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
                 self.reply(200, files('research_idea').joinpath('web_assets', url.path[1:]).read_bytes(),
                            'text/javascript; charset=utf-8' if url.path.endswith('.js') else 'text/css; charset=utf-8')
             elif url.path == '/api/session':
-                self.reply(200, {'token': token, 'projects_root': str(workspace.root)})
+                self.reply(200, {'token': token, 'projects_root': str(workspace.root),
+                                 'providers': [{'id': key, 'label': label, 'levels': effort_levels(key)}
+                                               for key, label in PROVIDERS.items()],
+                                 'roles': [{'id': key, 'label': label} for key, label in ROLE_LABELS.items()]})
             elif url.path == '/api/help':
                 from .web_commands import help_text
                 self.reply(200, {'text': help_text()})
@@ -92,7 +97,7 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
                 params = parse_qs(url.query)
                 if params.get('backend', ['codex'])[0] != 'codex':
                     self.reply(200, {'models': [], 'source': 'unsupported', 'error': '',
-                                     'note': '此连接方式尚未接入模型发现；可沿用后端默认配置。'})
+                                     'note': '请在设置的“Agent 模型”中读取项目对应的模型列表。'})
                     return
                 if not lock.acquire(blocking=False):
                     self.reply(409, {'error': '模型列表正在刷新，请稍后重试'})
@@ -133,13 +138,18 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
                 if match := re.fullmatch(r'/api/trash/([\w-]+)/restore', path):
                     self.reply(200, workspace.restore(match[1]))
                     return
-                match = re.fullmatch(r'/api/projects/([\w-]+)/(settings|actions)', path)
+                match = re.fullmatch(r'/api/projects/([\w-]+)/(settings|actions|models)', path)
                 if not match:
                     self.reply(404, {'error': 'Not found'})
                     return
                 ident, route = match.groups()
                 if route == 'settings':
                     self.reply(200, workspace.configure(ident, data))
+                elif route == 'models':
+                    if set(data) - {'backend', 'refresh'} or type(data.get('refresh', False)) is not bool:
+                        raise ValueError('请选择连接方式。')
+                    cfg = load_config(workspace.project(ident))
+                    self.reply(200, provider_catalog(cfg, data.get('backend'), refresh=data.get('refresh', False)))
                 elif data.get('action') == 'stop':
                     self.reply(200, workspace.stop(ident))
                 elif data.get('action') == 'pin':

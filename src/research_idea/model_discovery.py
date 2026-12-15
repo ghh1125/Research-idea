@@ -1,16 +1,19 @@
-"""Read public Codex model metadata without exposing credentials or starting turns."""
+"""Read model metadata without exposing credentials or starting turns."""
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
 import queue
+import shutil
 import subprocess
 import threading
 import time
 
 from . import __version__
 from .config import REASONING_EFFORTS
+from .agent_models import API_PRESETS, MODEL_ID, PROVIDERS, api_settings, effort_levels
+from .backend_types import BackendError
 
 
 def normalize_models(items):
@@ -142,3 +145,53 @@ def discover_models(*, refresh=False, codex_bin='codex', profile=None):
         cached['error'] = '读取 CLI 目录失败，请检查 Codex 安装与登录后重试。'
         cached['note'] = '刷新失败，显示本地缓存' if cached['models'] else '暂时无法读取模型列表'
         return cached
+
+
+def _api_choices(backend, rows):
+    """Expose only valid IDs and supported effort controls to the UI."""
+    models = {}
+    for row in rows:
+        name = row.get('id')
+        if not isinstance(name, str) or not MODEL_ID.fullmatch(name) or name in models:
+            continue
+        levels, default = list(effort_levels(backend)), ''
+        effort = row.get('effort')
+        if backend == 'deepseek' and isinstance(effort, dict):
+            supported = effort.get('supported_levels')
+            if isinstance(supported, list):
+                levels = ['none', *dict.fromkeys(x for x in supported if x in levels and x != 'none')]
+                if effort.get('default_level') in levels:
+                    default = effort['default_level']
+        models[name] = {'id': name, 'name': name, 'levels': levels, 'default_effort': default}
+    return sorted(models.values(), key=lambda m: (m['id'].casefold(), m['id']))
+
+
+def provider_catalog(config, backend, *, refresh=False):
+    """Fetch only the selected provider. No prompts, project text or secrets in the response."""
+    if not isinstance(backend, str) or backend not in PROVIDERS:
+        raise ValueError('请选择有效的模型连接方式。')
+    if backend == 'codex':
+        return discover_models(refresh=refresh, codex_bin=config.get('codex_bin') or 'codex',
+                               profile=config.get('codex_profile') or None)
+    source, error, models = backend, '', []
+    if backend == 'claude':
+        models = [{'id': name, 'name': name, 'levels': [], 'default_effort': ''}
+                  for name in ('sonnet', 'opus', 'haiku')]
+        note = 'Claude Code 常用别名，实际可用性取决于本机登录与权限。'
+        if not shutil.which('claude'):
+            note += ' 当前环境未找到 claude 命令，使用前请先安装并登录。'
+    else:
+        from .backends.api import APIBackend
+        api = api_settings({**config, 'backend': backend})
+        note = PROVIDERS[backend] + ' 返回的模型。请选择支持文本对话和所需 JSON 输出的模型。'
+        if backend in API_PRESETS and not os.environ.get(api['api_key_env']):
+            error = f"请在启动前设置 {api['api_key_env']}，重启后刷新模型。"
+        else:
+            try:
+                models = _api_choices(backend, APIBackend(api, Path('.')).list_models())
+            except (BackendError, OSError, ValueError):
+                error = '读取模型列表失败，请检查认证、网络和 API 的模型列表接口。'
+        if not models:
+            source, note = 'unavailable', ''
+            error = error or '接口没有返回可选模型，请检查账号权限。'
+    return dict(models=models, source=source, updated_at='', error=error, note=note)

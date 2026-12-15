@@ -43,9 +43,54 @@ class FrontendTests(unittest.TestCase):
         script = r'''
 const fs=require('fs'), vm=require('vm'), assert=require('assert').strict;
 const code=fs.readFileSync(process.argv[1],'utf8');
-vm.runInNewContext(code+'\n'+process.argv[2],{assert});
+vm.runInNewContext(code+'\n'+process.argv[2],{assert,structuredClone});
 '''
         subprocess.run(['node', '-e', script, str(ASSETS / 'app.js'), checks], check=True)
+
+    def test_per_role_dropdown_inheritance_reset_and_late_provider_replies(self):
+        self.run_ui(r'''
+state.providers=[{id:'codex',label:'Codex CLI',levels:['low','high']},
+  {id:'claude',label:'Claude Code',levels:[]},{id:'openai',label:'OpenAI API',levels:[]}];
+state.roles=[{id:'main',label:'主研究者'},{id:'value',label:'研究价值'},{id:'score',label:'Idea 评分'}];
+state.project={id:'p1',config:{backend:'codex',model:'lead',reasoning_effort:'high',
+  agent_models:{score:{backend:'claude',model:'sonnet',reasoning_effort:''}}}};
+state.catalogs.set('p1/codex',{models:[{id:'lead',levels:['low','high']},{id:'second',levels:['low']}]});
+state.catalogs.set('p1/claude',{models:[{id:'sonnet'},{id:'opus'}]});
+const draft=state.routing=routingDraft(state.project);
+assert.equal(Object.keys(routingChanges(draft,state.project)).length,0);
+const value=agentRow(state.roles[1],draft);
+assert(value.includes('跟随主研究者') && value.includes('Codex CLI · lead · high'));
+const score=agentRow(state.roles[2],draft);
+assert(score.includes('sonnet') && score.includes('opus') && !score.includes('lead'));
+assert(!score.includes('data-field="reasoning_effort"'));
+draft.main.model='second';
+assert.equal(levelsFor(draft.main).join(','),'low');
+draft.score.model='opus';
+assert.equal(state.project.config.agent_models.score.model,'sonnet');
+delete draft.score;
+assert.equal(Object.keys(routingChanges(draft,state.project).agent_models).length,0);
+draft.score={backend:'openai',model:'',reasoning_effort:''};
+assert.throws(()=>routingChanges(draft,state.project),/Idea 评分/);
+draft.score.model='stored-model';
+state.catalogs.set('p1/claude',{models:[{id:'late-reply'}]});
+const updated=agentRow(state.roles[2],draft);
+assert(!updated.includes('late-reply') && updated.includes('stored-model'));
+state.project.id='p2';
+assert(!catalogFor('claude'));
+assert.throws(()=>routingChanges(draft,state.project),/已切换/);
+''')
+
+    def test_assignment_only_does_not_toggle_review_and_notice_uses_saved_settings(self):
+        self.run_ui(r'''
+const p={id:'p',config:{backend:'codex',model:'lead',reasoning_effort:'',multi_agent:false}};
+const draft=routingDraft(p);
+draft.score={backend:'claude',model:'sonnet',reasoning_effort:''};
+const changes=routingChanges(draft,p);
+assert.deepEqual(Object.keys(changes),['agent_models']);
+assert.match(savedNotice(changes,{...p.config,...changes}),/自动复核已关闭/);
+assert.match(savedNotice(changes,{...p.config,...changes,multi_agent:true}),/自动复核已开启/);
+assert.match(savedNotice({multi_agent:false},{multi_agent:false}),/已关闭/);
+''')
 
     def test_starter_keeps_the_original_subject_and_never_sends_it(self):
         self.run_ui(r'''

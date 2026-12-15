@@ -337,20 +337,22 @@ def score(project):
     with project_lock(project):
         store = Store(project)
         try:
-            result = current_score(store)
+            cfg = load_config(project)
+            result = current_score(store, cfg)
             if not result:
                 if store.get('status') != 'completed' or not store.get('research_brief'):
                     raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
                 if store.get('demo'):
                     raise ValueError('合成演示项目不调用真实模型。')
-                cfg = load_config(project)
                 controller = Controller(store, make_backend(cfg, project), cfg, progress=progress)
                 try:
                     result = assess_idea(controller)
                 finally:
                     controller.checkpoint_time()
                 export_report(store)
-            event('review', score_markdown(result, Citations.from_store(store)))
+            from .agent_models import model_label
+            event('review', score_markdown(result, Citations.from_store(store),
+                                          model=model_label(store.get('idea_score').get('model_choice'))))
         finally:
             store.close()
 

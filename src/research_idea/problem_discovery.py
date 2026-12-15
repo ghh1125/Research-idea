@@ -258,7 +258,8 @@ def develop_problem_pool(controller, context, check_refs, pool=None):
     pool = pool or explore_problem_pool(controller, context, check_refs)
     work = _development_work(controller, pool, context) if supplied_pool else None
     context = work['context'] if work else context
-    controller.store.set_many({'problem_reviews': {}, 'problem_review_cards': [], 'current_problem_changes': []})
+    controller.store.set_many({'problem_reviews': {}, 'problem_review_models': {},
+                               'problem_review_cards': [], 'current_problem_changes': []})
     analyses = []
     # Give every candidate the same source snapshot before planning more reading.
     for index, seed in enumerate(pool['problem_seeds'], 1):
@@ -280,9 +281,16 @@ def develop_problem_pool(controller, context, check_refs, pool=None):
     if work is not None:
         from .discussion_sources import investigate_problem
         for seed, analysis in zip(pool['problem_seeds'], analyses):
-            if seed['id'] not in work['readings']:
-                work['readings'][seed['id']] = investigate_problem(
-                    controller, seed, analysis=reviewed_analysis(analysis, reviews))
+            pid = seed['id']
+            argument = reviewed_analysis(analysis, reviews)
+            # A changed reviewer may redirect this question's reading on resume.
+            # Keep the original cases and unaffected reading decisions intact.
+            inputs = work.setdefault('reading_inputs', {})
+            key = digest(argument)
+            if pid not in work['readings'] or inputs.get(pid, None if reviews else key) != key:
+                work['readings'][pid] = investigate_problem(controller, seed, analysis=argument)
+                inputs[pid] = key
+                work.pop('revision_context', None)
                 controller.store.set('problem_development', work)
         readings = [work['readings'][seed['id']] for seed in pool['problem_seeds']]
         if any(entry and entry.get('readings') for entry in readings):

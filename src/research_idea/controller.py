@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from .backend_types import Backend, BackendError, TaskSpec
+from .agent_models import for_stage, model_info, model_key, model_label, STAGE_ROLES
 from .evidence_matching import locate_quote, QuoteMatchError, repair_hint, current_quote_gaps
 from .prompts import make_prompt, PROMPT_VERSION, stage_version
 from .schema import SCHEMAS, task_schema, validate
@@ -244,7 +245,14 @@ class Controller:
         return self.config["max_seconds"] - elapsed
 
     def generate(self, task_id, stage, prompt, repair=False, *, output_schema=None):
+        cfg = for_stage(self.config, stage)
+        backend = self.backend
+        if cfg is not self.config:
+            from .backends import make_backend
+            backend = make_backend(cfg, self.store.project)
+        label = ' · ' + model_label(cfg) if stage in STAGE_ROLES else ''
         self.store.event('model_context', {'task_id': task_id, 'stage': stage,
+            'model_choice': model_info(cfg),
             'characters': len(prompt), 'utf8_bytes': len(prompt.encode('utf-8'))})
         if stage in {'explore_problems', 'deepen_problem', *REVIEW_STAGES,
                      'map', 'propose', 'develop', 'refine', 'review'}:
@@ -254,14 +262,14 @@ class Controller:
             self.checkpoint_time()
             self.store.begin_task(task_id, stage)
             self.store.set('calls_used', self.store.get('calls_used', 0) + 1)
-            self.progress(f"{stage} (call {self.store.get('calls_used')}/{self.config['max_calls']})" +
+            self.progress(f"{stage} (call {self.store.get('calls_used')}/{self.config['max_calls']})" + label +
                           (' · 修正输出格式或引用' if repair else ''))
             spec = TaskSpec(task_id=task_id, stage=stage, prompt=prompt,
                             output_schema=output_schema or SCHEMAS[stage], workspace=self.store.project,
                             timeout_s=min(float(self.config['timeout_s']), remaining),
-                            model=self.config.get('model') or None)
+                            model=cfg.get('model') or None)
             try:
-                return self.backend.generate(spec)
+                return backend.generate(spec)
             except BackendError as error:
                 attempts = getattr(error, 'transport_attempts', None)
                 if isinstance(attempts, int):
@@ -285,9 +293,16 @@ class Controller:
         guidance = task_guidance(self.skills, stage, payload)
         schema = task_schema(stage, payload)
         manifest = [{k: s[k] for k in ("path", "sha256", "stages")} for s in guidance]
-        fingerprint = [stage_version(stage), stage, payload, self.config["backend"], self.config.get("model"), self.config.get("api_provider"), self.config.get("base_url"), self.config.get("codex_bin"), self.config.get("codex_profile"), manifest]
-        if self.config.get("reasoning_effort"):
-            fingerprint.append({"reasoning_effort": self.config["reasoning_effort"]})
+        cfg = for_stage(self.config, stage)
+        if stage in STAGE_ROLES:
+            fingerprint = [stage_version(stage), stage, payload, model_key(cfg), manifest]
+        else:
+            # Preserve prior non-agent task IDs, including expensive paper readings.
+            fingerprint = [stage_version(stage), stage, payload, cfg["backend"], cfg.get("model"),
+                           cfg.get("api_provider"), cfg.get("base_url"), cfg.get("codex_bin"),
+                           cfg.get("codex_profile"), manifest]
+            if cfg.get("reasoning_effort"):
+                fingerprint.append({"reasoning_effort": cfg["reasoning_effort"]})
         task_id = stage + "_" + digest(fingerprint)[:20]
         previous = self.store.task(task_id)
         if (stage == 'paper_card' and previous and previous['status'] == 'failed'
@@ -321,7 +336,8 @@ class Controller:
                     checker(result.output)
                 self.store.finish_task(task_id, result.output, result.usage)
                 self.checkpoint_time()
-                self.store.event("task_completed", {"task_id": task_id, "stage": stage, "backend": self.backend.name, "usage": result.usage})
+                self.store.event("task_completed", {"task_id": task_id, "stage": stage, "backend": cfg['backend'],
+                                                    "model_choice": model_info(cfg), "usage": result.usage})
                 if publish:
                     self.activity(stage, result.output, False)
                 return result.output

@@ -221,6 +221,52 @@ skill_max_chars = 48000
 
 每个项目有自己的 `research.toml`。密钥只通过环境变量读取；不要把密钥写进配置、论文或 Git。
 
+### 按角色分配模型
+
+在 CLI 对话里输入 `/agents on` 和 `/agent`，或打开网页「设置 → Agent 模型」。默认跟随主研究者。`prior` 负责已有工作，`evidence` 看证据能否获得，`value` 看问题的重要性，`alternative` 研究竞争解释，`score` 负责最后评分。每个角色都可以用同一厂商的其他模型，也可以换厂商。
+
+只想创建项目、先不发送研究材料时，加上 `--setup-only`。每设置一个角色就写一次 `--agent-model`。示例中的模型请换成账号可用的选项。
+
+```sh
+research-idea start "How do agents adapt to changing environments?" \
+  --project ./research-projects/adaptation --multi-agent \
+  --agent-model prior=codex:gpt-6.1-sol@high \
+  --agent-model score=claude:sonnet --setup-only
+```
+
+用 `research-idea chat --project ./research-projects/adaptation` 打开项目，输入 `/agents` 查看分配。输入 `/agent prior inherit` 或在以后运行时加上 `--agent-model prior=inherit` 可以恢复跟随。直接改 `research.toml` 时，所有顶层参数都要放在角色配置之前。
+
+```toml
+backend = "codex"
+model = "gpt-6.1-sol"
+reasoning_effort = "high"
+multi_agent = true
+
+[agent_models.prior]
+backend = "codex"
+model = "gpt-6.1-sol"
+reasoning_effort = "medium"
+
+[agent_models.score]
+backend = "claude"
+model = "sonnet"
+```
+
+每个角色只接受 `backend`、`model` 和可选的 `reasoning_effort`。删除对应配置表后，角色会重新跟随主研究者。单独选了 CLI 但模型留空时，沿用该 CLI 自己的默认模型。单独分配后没有指定强度，则使用所选连接的默认强度。Codex 和 DeepSeek 可在菜单里选择支持的强度。
+
+| 连接 | 模型列表来源 | 本机准备 |
+| --- | --- | --- |
+| `codex` | 本机 CLI 缓存或指定配置档的目录 | 登录 Codex |
+| `claude` | [Claude Code 模型别名](https://code.claude.com/docs/en/model-config#model-aliases)，如 `sonnet` | 登录 Claude Code |
+| `openai` | [OpenAI 模型目录](https://developers.openai.com/api/reference/resources/models/methods/list) | `OPENAI_API_KEY` |
+| `anthropic` | [Anthropic 模型目录](https://platform.claude.com/docs/en/api/models/list) | `ANTHROPIC_API_KEY` |
+| `deepseek` | [DeepSeek 模型目录](https://api-docs.deepseek.com/api/list-models) | `DEEPSEEK_API_KEY` |
+| `api` | 项目自定义接口，与 `/chat/completions` 或 `/messages` 同级的 `/models` | 项目中的 `api_key_env` |
+
+三种具名 API 分别使用固定的官方地址和对应环境变量，可以和已有的自定义接口同时使用。选模型时，请选支持所需输出格式的对话模型。OpenAI 与 Anthropic 使用原生结构化输出。DeepSeek 使用 [JSON 模式](https://api-docs.deepseek.com/guides/json_mode)，请求中附上结构要求。所有连接都执行相同的本地结构和引用校验。如果项目的自定义接口没有模型列表，在 CLI 里用 `/agent value api MODEL_ID` 即可设置。网页会保留已存的模型 ID。
+
+用 `research-idea doctor --project ./research-projects/adaptation` 检查本机命令与环境变量。实际调用权限、费用和输出质量需在使用时确认。各厂商会收到对应角色的任务材料，其中可能包含课题、限制、你的纠正、引用、论文片段和其他角色的意见。厂商分别计费，所有角色共用项目预算。重试和格式修复沿用原角色的连接，同样计入预算。
+
 ### Codex CLI
 
 ```toml

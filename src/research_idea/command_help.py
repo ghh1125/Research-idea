@@ -50,7 +50,7 @@ COMMAND_HELP = (
         '这里的时间和资源描述用于研究讨论；程序调用上限由 /budget 设置。',
         ('/constraints', '/constraints 单张24GB GPU，两周，可小规模微调')),
     CommandHelp('研究与讨论', '/agents [on|off]', '查看或切换选题时的多 Agent 复核。',
-        '在方向讨论结束前开启。同一模型先分别研究已有工作、证据来源与问题价值，再交叉检查其他解释，最后独立评估给你的研究主张。\n'
+        '在方向讨论结束前开启。三个角色分别研究已有工作、证据来源与问题价值，再交叉检查其他解释，最后独立评分。\n'
         '整组通常多 5 次模型调用，共用项目预算。设置本身不调用模型，也不重跑已完成的选题。',
         ('/agents', '/agents on', '/agents off')),
     CommandHelp('研究与讨论', '/run [研究方向]', '开始调研，或从已保存的进度继续。',
@@ -75,21 +75,26 @@ COMMAND_HELP = (
         '例如：这个问题为什么妨碍原目标？请把原因讲清楚，再更新当前论证。\n'
         '修订过程中看这里；满意后 /continue，再用 /report 查看更新后的最终主张。',
         ('/problems', '/problems detail')),
-    CommandHelp('模型与账户', '/model [模型ID|inherit]', '选择模型，或直接指定模型 ID。',
+    CommandHelp('模型与账户', '/agent [角色 [连接方式 模型 [强度]|inherit]]', '给每个角色单独选择厂商和模型。',
+        '直接输入 /agent 逐步选择。main 主研究者，prior 已有工作，evidence 证据来源，value 问题价值，alternative 替代解释，score 评分。\n'
+        '可选 codex、claude、openai、anthropic、deepseek 或 api（项目 API）。各角色材料会发给所选厂商，费用由各连接分别结算。\n'
+        '用 inherit 恢复跟随主研究者。/agents 查看分配，/agents on 开启复核。只调整设置不会重跑已完成的步骤。',
+        ('/agent', '/agent score claude sonnet', '/agent value codex gpt-6.1-sol high', '/agent score inherit')),
+    CommandHelp('模型与账户', '/model [模型ID|inherit]', '选择主模型，或直接指定模型 ID。',
         '不带参数打开选择菜单；也可以手动填写当前后端与账户支持的模型 ID。\n'
         'inherit 清除本项目的模型覆盖，沿用后端配置。设置保存到当前项目，下次调用生效。\n'
-        '这只切换模型，不切换后端；后端在启动时通过 --backend 选择。',
+        '更改主研究者连接方式用 /agent main。使用 API 时需要明确选择模型。',
         ('/model', '/model gpt-6.1-sol', '/model inherit')),
-    CommandHelp('模型与账户', '/reasoning [强度|inherit]', '选择 Codex 模型的思考强度。',
+    CommandHelp('模型与账户', '/reasoning [强度|inherit]', '选择 Codex 或 DeepSeek 的思考强度。',
         '不带参数打开菜单；可用档位取决于模型和 CLI。常用 low、medium、high。\n'
         '程序接受 none、minimal、low、medium、high、xhigh、max、ultra；不代表每个模型都支持。\n'
-        'inherit 沿用 Codex 配置；其他后端应使用 inherit。仅影响本项目后续调用。',
+        'inherit 沿用后端配置。仅影响本项目后续调用。',
         ('/reasoning', '/reasoning high', '/reasoning inherit')),
-    CommandHelp('模型与账户', '/models', '查看本地模型目录和已记录的思考档位。',
-        '读取本地 Codex 模型缓存，不是账户权限的实时查询。没有缓存时仍可用 /model 模型ID 手动设置。',
-        ('/models',)),
+    CommandHelp('模型与账户', '/models [连接方式]', '查看当前或指定连接方式的模型目录。',
+        '读取 Codex 目录、Claude Code 常用别名或所选厂商的 API 模型列表。具体权限取决于账号。',
+        ('/models', '/models deepseek')),
     CommandHelp('模型与账户', '/account', '查看后端、模型、配置档和登录方式。',
-        'Codex 使用本地登录状态；API 后端显示密钥环境变量是否已设置；Claude 登录由其 CLI 管理。\n'
+        '主研究者使用 Codex 时查看本机登录方式。单独分配的角色会检查本机命令或密钥环境变量是否存在。\n'
         '不显示密钥，不查询实时余额，也不消耗研究模型调用预算。',
         ('/account',)),
     CommandHelp('文献与检索', '/papers [路径…]', '列出已有论文，或导入论文文件与目录。',
@@ -120,8 +125,8 @@ COMMAND_HELP = (
         '显示项目路径、主题、阶段、模型、调用与时间预算、论文和证据数量。讨论暂停时会提示如何继续。',
         ('/status',)),
     CommandHelp('记录与结果', '/score [run]', '查看 Idea 评分，或给已完成的主张单独补评。',
-        '/score 只读本版评分。/score run 在没有评分时调用当前模型一次，给出总评、四项理由、最强异议与一处改进。\n'
-        '已有评分直接复用，不重新检索或改题。评分供讨论参考。',
+        '/score 只读本版评分。没有评分或更换评分模型后，/score run 可单独评分，通常调用 1 次。\n'
+        '同一主张和评分配置可复用评分，不重新检索或改题。评分供讨论参考。',
         ('/score', '/score run')),
     CommandHelp('记录与结果', '/report', '查看当前保存的研究主张。',
         '显示背景、现有方法、问题、动机、核心研究主张，以及为什么有希望做成。只读取结果，不重新调用模型。\n'

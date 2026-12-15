@@ -65,7 +65,9 @@ flowchart TD
 
 **What would change if we knew the answer?** Each candidate names the strongest existing response and a plausible competing explanation. The discussion identifies an observation or property that could tell them apart, how to obtain it, and the assumption most likely to fail. The final proposition briefly explains where to start and why it could work.
 
-**Optional multi-agent review.** Before you leave the direction discussion, enter `/agents on` or enable **多 Agent 复核** below the Web input. Three separate calls to your chosen model ask what earlier work has answered, what evidence you can obtain and why the question matters. A fourth looks for a different explanation that could change the choice. Open **复核意见** to see the disagreement, the reasoning behind the choice and what would change it.
+**Optional multi-agent review.** Before you leave the direction discussion, enter `/agents on` or enable **多 Agent 复核** below the Web input. Three reviewers independently ask what earlier work has answered, what evidence you can obtain and why the question matters. A fourth looks for a different explanation that could change the choice. Open **复核意见** to see the disagreement, the reasoning behind the choice and what would change it.
+
+**Choose a model for each role.** In **Settings → Agent 模型** or with `/agent`, change just the reviewers you want. For example, keep Codex for the research and use Claude Code for the final score. Unassigned roles follow the lead model. [Model setup and examples](#6-models-and-backends).
 
 **How strong is the idea?** Once you have a finished claim, a fifth agent evaluates it without seeing the selection rationale or earlier reviews. Open **Idea 评分** or enter `/score` to see a mark out of 10, reasons for each of four dimensions, the strongest objection and one change worth making. The score is advisory. You can bring an objection back to the discussion and edit it before sending. These five calls share the project budget and keep both existing discussion stops. See the [workflow](docs/workflow.md) and [design sources](docs/sources.md).
 
@@ -235,7 +237,7 @@ research-idea web
 
 The browser opens **http://127.0.0.1:8769/** automatically. Keep the terminal open; press **Ctrl+C** to stop. Use `--no-browser` to suppress opening the browser, `--port 8770` to change the port, or `--codex-bin` / `--codex-profile` to select the local Codex installation and profile.
 
-Use `research-idea web --projects ./research-projects --output ./results` to choose the project root and the output directory for new research. Existing CLI projects share their SQLite records and checkpoints. New Web projects default to `gpt-6-astra`; effort choices use Codex's original names from its local model catalog. Closing the browser leaves research running; Stop preserves completed checkpoints. A model catalog is not an entitlement check; other backends remain configurable through the CLI. The service listens only on loopback and checks origins and session tokens for writes. See the [Web guide](docs/web-workbench.md).
+Use `research-idea web --projects ./research-projects --output ./results` to choose the project root and the output directory for new research. Existing CLI projects share their SQLite records and checkpoints. The first Web project starts with Codex and `gpt-6-astra`. New projects inherit the active project's settings, including model assignments. Use **Settings → Agent 模型** to select providers and models. Closing the browser leaves research running. Stop preserves completed checkpoints. The service listens only on loopback and checks origins and session tokens for writes. See the [Web guide](docs/web-workbench.md).
 
 **You can use the browser without typing commands.** Choose a model and reasoning effort below the input. Use **＋** for papers or a research brief and **Settings** for dates, venues and budgets. Expand a question to see why it matters. **Literature** lets you search the papers and inspect evidence. **Research proposition** shows the main claim first and lets you export the full report. See the [Web guide](docs/web-workbench.md).
 
@@ -296,15 +298,16 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/input PATH` | Send a UTF-8 text file (up to 128 KiB) as one discussion message. Calls the model. | `/input ./brief.txt` |
 | `/constraints [text]` | View resource constraints, or replace them with new text for later research. | `/constraints One 24GB GPU, two weeks` |
 | `/agents [on\|off]` | Check or change optional reviews and final scoring before leaving the direction discussion. Off by default. | `/agents`<br>`/agents on`<br>`/agents off` |
-| `/score [run]` | Read the saved assessment for free. Use `run` to score a completed, unscored idea once, even with reviews off. | `/score`<br>`/score run` |
+| `/agent [role [backend model [effort]]]` | Choose a role and model interactively or set one directly. `inherit` restores the link to the lead. | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
+| `/score [run]` | Read the saved assessment for free. Use `run` to assess an unscored idea or apply a newly selected scoring model, even with reviews off. | `/score`<br>`/score run` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |
 | `/stop` | Stop the active task while keeping completed work. While input is hidden, press Ctrl+C instead. | `/stop` |
 | `/problems [detail]` | Review the current direction/problem discussion; detail expands its full argument. | `/problems`<br>`/problems detail` |
-| `/model [MODEL_ID\|inherit]` | Open the model menu or set a supported model ID; inherit removes the project override. Does not switch backends. | `/model`<br>`/model gpt-6.1-sol`<br>`/model inherit` |
-| `/reasoning [level\|inherit]` | Open the reasoning menu or set Codex reasoning effort; support depends on the model. Other backends use inherit. | `/reasoning`<br>`/reasoning high`<br>`/reasoning inherit` |
-| `/models` | Read the local Codex model catalog and recorded reasoning levels; not a live account-access check. | `/models` |
-| `/account` | Inspect backend, model, profile, and sign-in method; does not expose keys or query live balance. | `/account` |
+| `/model [MODEL_ID\|inherit]` | Choose the lead model. `inherit` uses the CLI default. To change providers, use `/agent main`. | `/model`<br>`/model gpt-6.1-sol`<br>`/model inherit` |
+| `/reasoning [level\|inherit]` | Set the lead model’s reasoning effort on Codex or DeepSeek. Available levels depend on the model. | `/reasoning`<br>`/reasoning high`<br>`/reasoning inherit` |
+| `/models [backend]` | List the current or requested provider’s models and available effort levels. | `/models`<br>`/models deepseek` |
+| `/account` | Check the lead connection and local prerequisites for assigned roles. Keys and balances stay private. | `/account` |
 | `/papers [PATH…]` | List saved papers and full-text status, or import PDF/TXT/Markdown/JSON files and directories without model reading. | `/papers`<br>`/papers "./my papers/paper.pdf" ./notes.md` |
 | `/scope [ai-recent\|local\|START END]` | View scope, restore the recent-literature preset, disable automatic search, or set fixed dates. | `/scope`<br>`/scope ai-recent`<br>`/scope local`<br>`/scope 2025-01-01 2026-10-23` |
 | `/date [operation arguments…]` | View/edit arXiv windows and conference editions; fixed dates also set conferences to window mode. | `/date`<br>`/date rolling 12 6`<br>`/date fixed 2025-01-01 2026-10-23`<br>`/date conference latest`<br>`/date conference window` |
@@ -482,7 +485,8 @@ Every subcommand has a description, argument help, and examples. Use `research-i
 | `--project PATH` | Project directory for configuration, materials, conversation, and checkpoints |
 | `--output PATH` | Output parent directory; the generated folder is always named `idea-TIMESTAMP` |
 | `--backend codex --model MODEL_ID` | Select the backend and model |
-| `--reasoning-effort high` | Set Codex reasoning effort; `inherit` uses the existing configuration |
+| `--reasoning-effort high` | Set Codex or DeepSeek reasoning effort. `inherit` uses the backend default. |
+| `--agent-model ROLE=BACKEND:MODEL[@EFFORT]` | Repeat once per override. Use `--agent-model score=inherit` to clear a scoring override. |
 | Positional topic / `--topic-file ./brief.txt` | Supply a topic directly or through a UTF-8 file; choose one |
 | `--papers ./papers paper.pdf` | Import PDF, TXT, Markdown, paper JSON, or a directory |
 | `--constraints "Resource constraints"` | Record equipment, time, data, and other constraints |
@@ -537,14 +541,36 @@ Use `/output` to inspect the result location at any time. Successful tasks can b
 
 ## 6. Models and backends
 
-The project is not tied to one model. **Choose a backend and a model ID supported by that backend and your account. A research run uses the same backend and model by default.**
+**By default, every role follows the lead researcher.** The lead (`main`) handles discussion, literature search planning, reading, synthesis and writing. You can assign a different provider, model and supported effort level to any of the five roles.
+
+| Role | What it checks |
+| --- | --- |
+| `prior` | How far the closest work has already gone |
+| `evidence` | Whether you can obtain the evidence needed to answer the question |
+| `value` | What the answer would change |
+| `alternative` | Which competing explanation could change the selection |
+| `score` | How strong the finished research claim is |
+
+In the browser, open **Settings → Agent 模型**, enable review, choose the connections and models, and save. In a CLI conversation, use `/agents on` before leaving the direction discussion. Type `/agent` for the menu, or enter one command per assignment.
+
+```text
+/agent prior codex gpt-6.1-sol high
+/agent score claude sonnet
+/agents
+```
+
+`/agent score inherit` restores the lead model for scoring. `/agents off` keeps your choices for later. With a finished idea, `/score` shows the saved assessment and `/score run` applies a new scoring choice without rerunning the research. Changes apply to future calls. The roles share the project's time and call limits. Each chosen provider receives its role’s materials and handles billing for its calls.
 
 | Backend | Model selection | Authentication and requirements |
 | --- | --- | --- |
 | **Codex CLI**: `--backend codex` | `--model MODEL_ID` or `/model`; omitted values inherit the Codex configuration | Uses the local Codex sign-in and supports project-specific reasoning effort |
 | **Claude Code CLI**: `--backend claude` | `--model MODEL_ID`; omitted values inherit the Claude CLI configuration | Uses the local Claude sign-in; requires a CLI version supporting the adapter's arguments |
-| **OpenAI-compatible API**: `backend = "api"` | Set the provider-supported `model` in the project configuration | Cloud or local services supporting `/chat/completions` and strict JSON Schema |
-| **Anthropic API**: `backend = "api"` | Set `api_provider = "anthropic"` and a model supporting structured output | Uses the native `/messages` protocol with an API key supplied through an environment variable |
+| **OpenAI API** (`openai`) | Choose a chat model with strict structured output | `OPENAI_API_KEY` |
+| **Anthropic API** (`anthropic`) | Choose a model with native structured output | `ANTHROPIC_API_KEY` |
+| **DeepSeek API** (`deepseek`) | Choose a text model with JSON mode | `DEEPSEEK_API_KEY` |
+| **Project API** (`api`) | Uses your existing OpenAI-compatible or Anthropic endpoint | `api_key_env` from `research.toml` |
+
+Set the relevant variables **before** launching the CLI or Web service. For a custom connection, see [backend configuration](docs/advanced-usage.md#backend-configuration).
 
 ### Codex model and reasoning effort
 
@@ -555,7 +581,7 @@ research-idea chat --project ./research-projects/my-idea \
 
 Use `/model` and `/reasoning` inside the window to change these settings. Accepted values are `none/minimal/low/medium/high/xhigh/max/ultra`; actual support depends on the selected model and CLI. `inherit` uses the existing setting. These overrides affect only calls from the current project, not the global Codex configuration.
 
-`/models` reads the local model cache. `/account` shows the backend, model, profile, and sign-in method. The cache is not a live list of account permissions; the backend determines access when called. Reasoning-effort overrides currently apply only to Codex; use `--reasoning-effort inherit` with other backends.
+`/models` reads the current provider's directory. Codex uses its local catalog, Claude Code offers common aliases, and API connections request their models endpoint. Availability and structured-output support depend on the account and model. `/account` checks the lead connection and the local prerequisites for assigned roles.
 
 Add `--codex-profile research` to use an existing Codex profile, or `--codex-bin /path/to/codex` to choose the executable. Codex manages authentication; Research-idea does not copy sign-in files or display secret keys.
 

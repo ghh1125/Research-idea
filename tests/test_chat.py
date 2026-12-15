@@ -104,6 +104,29 @@ raise SystemExit(worker.main())
         await self.chat.handle('/scope ai-recent')
         self.assertEqual(load_config(self.project)['conference_policy'], 'latest')
 
+    async def test_agent_picker_switches_roles_and_cancels_without_writing(self):
+        await self.chat.handle('/agents on')
+        with patch.object(self.chat, 'pick', AsyncMock(side_effect=['score','claude','sonnet'])):
+            await self.chat.handle('/agent')
+        cfg = load_config(self.project)
+        self.assertEqual(cfg['agent_models']['score'], dict(backend='claude', model='sonnet', reasoning_effort=''))
+        self.assertIn('Claude Code · sonnet', self.events[-1][1])
+        with patch.object(self.chat, 'pick', AsyncMock(side_effect=['claude',''])):
+            await self.chat.handle('/agent prior')
+        self.assertEqual(load_config(self.project), cfg)
+        await self.chat.handle('/agent value codex judge high')
+        await self.chat.handle('/agent main claude opus')
+        self.assertEqual(self.chat.cfg['reasoning_effort'], '')
+        self.assertEqual(self.chat.cfg['agent_models']['value']['reasoning_effort'], 'high')
+        await self.chat.handle('/agent score inherit')
+        await self.chat.handle('/agents off')
+        self.assertEqual(list(self.chat.cfg['agent_models']), ['value'])
+        self.assertEqual(self.chat.cfg['backend'], 'claude')
+        self.assertFalse(self.chat.busy)
+        await self.chat.handle('/models')
+        self.assertIn('haiku', self.events[-1][1])
+        self.assertNotIn('gpt-', self.events[-1][1])
+
     async def test_optional_reviewer_setting_does_not_start_research(self):
         await self.chat.handle('/agents')
         self.assertIn('已关闭', self.events[-1][1])
@@ -397,6 +420,17 @@ raise SystemExit(worker.main())
         await self.chat.handle('/account')
         self.assertIn('API key 登录', self.events[-1][1])
         self.assertNotIn('sk-secret-sentinel', self.events[-1][1])
+
+    async def test_account_uses_each_providers_credential_name_without_values(self):
+        await self.chat.handle('/agent main anthropic chosen')
+        await self.chat.handle('/agent score deepseek verifier high')
+        with patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'secret-sentinel', 'DEEPSEEK_API_KEY': ''}):
+            await self.chat.handle('/account')
+        result = self.events[-1][1]
+        self.assertIn('ANTHROPIC_API_KEY', result)
+        self.assertIn('DEEPSEEK_API_KEY 未设置', result)
+        self.assertNotIn('secret-sentinel', result)
+        self.assertNotIn('OPENAI_API_KEY', result)
 
     async def test_topic_change_after_research_is_rejected(self):
         self.chat.topic('first')

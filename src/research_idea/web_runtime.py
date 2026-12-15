@@ -18,6 +18,7 @@ import time
 import uuid
 
 from .config import load_config, write_config
+from .agent_models import MODEL_FIELDS, for_stage, model_info, model_label, validate_choice
 from .conversation import memory_text, transcript
 from .locking import project_lock
 from .output_paths import saved_report
@@ -26,16 +27,16 @@ from .store import Store
 from .landscape import research_mode, source_records
 
 
-SETTINGS = {'model', 'reasoning_effort', 'max_calls', 'max_seconds', 'timeout_s',
+SETTINGS = {*MODEL_FIELDS, 'agent_models', 'max_calls', 'max_seconds', 'timeout_s',
             'max_papers', 'max_candidates', 'constraints', 'auto_search', 'multi_agent',
             'search_results_per_query', 'search_date_mode', 'strategy_months', 'novelty_months',
             'search_since', 'search_until', 'conference_policy', 'search_venues', 'search_source',
             'arxiv_categories'}
-PUBLIC_SETTINGS = SETTINGS | {'backend', 'output_dir', 'search_source'}
+PUBLIC_SETTINGS = SETTINGS | {'output_dir'}
 STEPS = ['明确方向', '文献调研', '方向讨论', '深入分析', '问题讨论', '研究主张']
 
 
-def reading_views(store, checkpoint, citations, completed):
+def reading_views(store, checkpoint, citations, completed, config=None):
     """Build the short Web views from saved results, including CLI-only projects."""
     from .presentation import activity_summary
     from .problem_reviews import REVIEW_ROLES
@@ -87,10 +88,12 @@ def reading_views(store, checkpoint, citations, completed):
     }
     notes = []
     reviews = store.get('problem_reviews') or {}
+    reviewers = store.get('problem_review_models') or {}
     for key, role in REVIEW_ROLES.items():
         review = reviews.get(key)
         if review:
             notes.append({'stage': key, 'label': role.label, 'task': role.task,
+                          'model': model_label(reviewers.get(key)),
                           'text': readable(activity_summary(key, review, citations)),
                           'insight': readable(review.get('cross_case_insight', '')),
                           'findings': [{
@@ -110,10 +113,15 @@ def reading_views(store, checkpoint, citations, completed):
         ids.extend(citations.evidence[eid]['paper_id'] for eid in brief.get('evidence_ids', [])
                    if eid in citations.evidence)
         summary['sources'] = [citations.paper(pid) for pid in dict.fromkeys(ids)]
+        summary['model'] = model_label((store.get('question_brief_provenance') or {}).get('model_choice'))
+        if config:
+            summary['scorer'] = model_label(for_stage(config, 'score_idea'))
         result = current_score(store)
         if result:
             summary['score'] = {
                 'overall': result['overall'],
+                'model': model_label(store.get('idea_score').get('model_choice')),
+                'can_regrade': bool(config and not current_score(store, config)),
                 **{field: render(result[field]) for field in ('rationale', 'objection', 'improvement')},
                 'dimensions': [{'label': label, 'score': result[key]['score'],
                                 'reason': render(result[key]['reason'])} for key, label in DIMENSIONS.items()],
@@ -160,15 +168,12 @@ class WebWorkspace:
         previous = load_config(self.project(inherit)) if inherit else None
         model = model if model is not None else previous['model'] if previous else 'gpt-6-astra'
         effort = effort if effort is not None else previous['reasoning_effort'] if previous else 'medium'
-        from .config import REASONING_EFFORTS
-        if not isinstance(model, str) or model and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]{0,149}', model):
-            raise ValueError('无效的模型名称')
-        if effort not in ('', *REASONING_EFFORTS):
-            raise ValueError('无效的思考强度')
+        backend = previous['backend'] if previous else 'codex'
+        validate_choice(dict(backend=backend, model=model, reasoning_effort=effort))
         from .chat import initialize
         from .cli import build_parser
         ident = 'idea-' + datetime.now().strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:6]
-        args = ['chat', '--project', str(self.root / ident), '--backend', 'codex',
+        args = ['chat', '--project', str(self.root / ident), '--backend', backend,
                 '--model', model, '--reasoning-effort', effort or 'inherit', '--codex-bin', self.codex_bin,
                 '--output', str(self.output)]
         if self.profile:
@@ -322,8 +327,10 @@ class WebWorkspace:
             for message in messages:
                 if message.get('role') == 'assistant' and 'ev_' in message.get('content', ''):
                     message['display_text'] = citations.text(message['content'], compact=True)
-            result.update(reading_views(store, checkpoint, citations, status == 'completed'))
+            result.update(reading_views(store, checkpoint, citations, status == 'completed', cfg))
             result.update(config={k: cfg[k] for k in PUBLIC_SETTINGS}, path=str(project),
+                          server_codex=(cfg['codex_bin'] == self.codex_bin and
+                                        (cfg['codex_profile'] or None) == (self.profile or None)),
                           checkpoint_time=checkpoint.get('created_at'),
                           messages=messages, events=events,
                           memory=memory_text(store), problem=problem_text(store, detail=True),
@@ -342,9 +349,6 @@ class WebWorkspace:
     def configure(self, ident, values):
         if not isinstance(values, dict) or not values or set(values) - SETTINGS:
             raise ValueError('不支持的设置字段')
-        if 'model' in values and (not isinstance(values['model'], str) or values['model'] and
-                not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]{0,149}', values['model'])):
-            raise ValueError('无效的模型名称')
         if 'search_venues' in values:
             from .venues import normalize_venues
             raw = values['search_venues']
@@ -356,7 +360,11 @@ class WebWorkspace:
             self.require_idle(ident)
             with project_lock(project):
                 cfg = load_config(project)
+                if values.get('backend', cfg['backend']) != cfg['backend']:
+                    cfg.update(model='', reasoning_effort='')
                 cfg.update(values)
+                if any(k in values for k in MODEL_FIELDS):
+                    validate_choice(model_info(cfg))
                 write_config(project, cfg)
         return self.snapshot(ident)
 

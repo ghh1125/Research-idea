@@ -23,18 +23,27 @@ The browser opens `http://127.0.0.1:8769/`. Keep the terminal running the servic
 
 Open the top-right **? User guide** at any time for these instructions and the location of each feature. No CLI commands are required. Control names below are English translations of the current Chinese interface labels.
 
+## Choose a different model for one role
+
+1. Open **Settings → Agent 模型**. The first row is the lead researcher. The other rows cover prior work, evidence, value, competing explanations and scoring.
+2. For example, change only **Idea 评分** to **Claude Code** and choose `sonnet`. Keep **跟随主研究者** for roles that should change whenever the lead model changes. **全部跟随主研究者** clears all five overrides.
+3. Enable **选题多 Agent 复核** before the first Continue to include the reviewers. Click **保存设置** to apply the choices. Cancel leaves the previous settings intact. Changing providers clears that row's old model and effort.
+4. Verify the saved model in **复核意见** or **Idea 评分**. Changing a setting leaves earlier opinions and marks intact. To ask a different model to assess the same finished claim, select it for scoring, save, open **Idea 评分** and click **重新评分**. A new assessment usually takes one call.
+
+The browser requests model lists for selected connections. Codex reads the local catalog and Claude Code offers common aliases. API choices need the corresponding environment variable in the process that launched the Web service. After changing it, restart the service and use **刷新所选模型列表**. Only choose providers you want to receive that role’s research material. [See the connection options](advanced-usage.md#backend-configuration).
+
 ## Where to find each feature
 
 | What you want to do | Web control | How it works |
 | --- | --- | --- |
-| Change model or reasoning effort | Two dropdowns below the input | Saves automatically and affects subsequent calls. |
-| Refresh models or check sign-in method | Settings → General → Refresh models / Sign-in method | Reads the local Codex setup without displaying keys or querying your balance. |
+| Change the lead model or effort | Dropdowns below the input | Saves automatically for subsequent calls. The effort control appears on supported connections. |
+| Refresh models or check sign-in method | Settings → General → Refresh models / Sign-in method | Reads the current connection’s catalog or checks local setup without revealing keys. |
 | Change call and time limits | Settings → Budget and storage, or Adjust in the sidebar | Enter time in minutes. Raising limits preserves usage already recorded. |
 | Change paper dates and venues | Settings → Literature scope and reading | Use rolling months or fixed dates; venues can independently use their latest public edition. |
 | Adjust paper and problem counts | Settings → Literature scope and reading | The first pass covers up to 40 abstracts. Full texts are read as needed, within the same budget. |
 | Specify hardware, data or time constraints | Settings → General → Resources and research constraints | Leave unknown conditions blank. |
 | Review the questions and score the result | **多 Agent 复核** below the input or Settings → General | Enable before leaving direction discussion. Usually 4 calls for the pool and 1 for the final idea. |
-| Assess a completed idea | **给 Idea 打分**, then **Idea 评分** | Usually 1 call if unscored. Viewing a saved score is free. |
+| Assess a completed idea | **给 Idea 打分**, then **Idea 评分** | Usually 1 call for a new assessment. Viewing a saved score is free. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |
 | Inspect search, skills and analysis | Process records in the discussion → Details | Search a group of records by keyword or category. Open any step to see the full entry. |
@@ -49,7 +58,7 @@ Open the top-right **? User guide** at any time for these instructions and the l
 
 You can select up to 10 attachments at once, totaling 8 MB. PDF import requires local `pdftotext`; scanned documents need extractable text first. Importing does not call the model. Papers are not merged merely because their titles are similar; repeated imports are deduplicated by existing source identifiers.
 
-The default budget is **200 model calls and 300 minutes of cumulative running time**. Existing research keeps its saved settings. Time spent waiting for you to read or type is not counted. New research inherits the current budget, model, and literature scope.
+The default budget is **200 model calls and 300 minutes of cumulative running time**. Existing research keeps its saved settings. Time spent waiting for you to read or type is not counted. New research inherits the budget limits, model assignments and literature scope. Its usage starts at zero.
 
 ## Stopping, resuming, and storage
 
