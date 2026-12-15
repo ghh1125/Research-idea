@@ -332,6 +332,12 @@ details[open] > summary { margin-bottom: 9px; }
 .question-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .question-heading h2, .discussion-card > h2 { font-size: 21px; }
 .discussion-card > h2 { margin-bottom: 10px; }
+.idea-card { overflow-wrap: anywhere; }
+.idea-card section { margin-top: 16px; }
+.idea-card h3 { color: var(--ink); font-size: 15px; margin: 0 0 4px; }
+.idea-card p { margin: 0; line-height: 1.8; }
+.idea-card .claim { margin: 20px 0; color: var(--forest); line-height: 1.75; }
+.idea-card .claim strong { display: block; margin-bottom: 3px; }
 .question-heading button { font-size: 13px; min-height: 32px; padding: 5px 10px; }
 .context-block { margin: 12px 0 16px; padding: 10px 15px; background: var(--tint); border-radius: 10px; }
 .context-block summary, .question summary { display: flex; align-items: center; gap: 9px; list-style: none; }

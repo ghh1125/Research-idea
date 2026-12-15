@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import tomllib
 from .search_scope import recent_defaults, config_scope
-from .agent_models import PROVIDERS, REASONING_EFFORTS, effort_levels, validated_assignments
+from .agent_models import PROVIDERS, REASONING_EFFORTS, TEAM_LABELS, effort_levels, grouped, validated_assignments
 
 RESEARCH_TIMEOUT_S = 1200
 
@@ -18,7 +18,8 @@ DEFAULTS = {
     "output_dir": "", "agent_models": {},
     "skill_paths": [], "skill_roots": [], "skill_max_chars": 48000, "builtin_skills": True,
     "max_candidates": 3, "max_rounds": 2, "max_papers": 6, "search_results_per_query": 20,
-    "source_chars": 24000, "search_source": "arxiv", "auto_search": True, "multi_agent": False,
+    "source_chars": 24000, "search_source": "arxiv", "auto_search": True, "multi_agent": True,
+    "team_mode": "single", "group_max_calls": 0, "group_max_seconds": 0,
     "deep_reading": True, "max_paper_read_chunks": 3, "max_followup_reads": 2,
     "search_date_mode": "rolling", "strategy_months": 12, "novelty_months": 6,
     "conference_policy": "latest",
@@ -35,6 +36,20 @@ PROVIDER_DEFAULTS = {
         "base_url": "https://api.anthropic.com/v1", "api_key_env": "ANTHROPIC_API_KEY",
     },
 }
+
+
+def budget_key(cfg, key):
+    return 'group_' + key if grouped(cfg) and key in {'max_calls', 'max_seconds'} else key
+
+
+def limit(cfg, key):
+    """0 is an explicit uncapped project budget in group mode only. Never persist infinity."""
+    return cfg.get(budget_key(cfg, key), 0) or float('inf')
+
+
+def limit_text(cfg, key, divisor=1):
+    value = cfg.get(budget_key(cfg, key), 0)
+    return f'{value / divisor:g}' if value else '∞'
 
 
 def _validated_settings(supplied: dict) -> dict:
@@ -90,6 +105,11 @@ def _validated_settings(supplied: dict) -> dict:
     if data["backend"] not in {*PROVIDERS, "demo"}:
         raise ValueError("backend must be one of " + ", ".join(PROVIDERS) + " or demo")
     data['agent_models'] = validated_assignments(data['agent_models'])
+    if not isinstance(data['team_mode'], str) or data['team_mode'] not in TEAM_LABELS:
+        raise ValueError('team_mode must be single or groups')
+    for key in ('group_max_calls', 'group_max_seconds'):
+        if type(data[key]) is not int or data[key] < 0:
+            raise ValueError(f'{key} must be a nonnegative integer (0 means unlimited)')
     if data["reasoning_effort"] not in ("", *REASONING_EFFORTS):
         raise ValueError("reasoning_effort must be empty (inherit) or one of: " + ", ".join(REASONING_EFFORTS))
     if data["reasoning_effort"] and data["reasoning_effort"] not in effort_levels(data["backend"]):

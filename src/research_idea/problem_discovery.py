@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from .store import digest
+from .agent_models import MAX_GROUPS, grouped
 from .problem_reviews import REVIEW_STAGES, review_handoff, review_pool, reviewed_analysis
 
 
@@ -73,8 +74,8 @@ def reconsider_after_reading(controller, pool, context, work, analyses, reviews=
     def check(value):
         revised = value['pool']
         current = {seed['id']: seed for seed in revised['problem_seeds']}
-        if not current or len(current) != len(revised['problem_seeds']) or len(current) > 4:
-            raise ValueError('Keep one to four distinct research directions')
+        if not current or len(current) != len(revised['problem_seeds']) or len(current) > MAX_GROUPS:
+            raise ValueError('Keep one to five distinct research directions')
         check_references(value, {e['id'] for e in context['evidence']}, {p['id'] for p in context['papers']})
         routes = {r['id'] for r in context.get('discovery_plan', {}).get('research_routes', [])}
         for seed in revised['problem_seeds']:
@@ -174,6 +175,8 @@ def argument_handoff(problem):
             'entry': deepcopy(entry),
             'outcome': deepcopy(forms.get(case['id'], {}).get('outcome')),
             'comparison': deepcopy(comparisons.get(case['id'])),
+            **({'defended_claims': [deepcopy(problem['defenses'][mid]) for mid in members
+                                    if mid in problem['defenses']]} if problem.get('defenses') else {}),
             'member_arguments': [
                 {'id': mid, 'question': cases[mid]['question'],
                  'contrast': deepcopy(contrasts.get(mid)), 'comparison': deepcopy(comparisons.get(mid)),
@@ -190,8 +193,8 @@ def explore_problem_pool(controller, context, check_refs):
     def check_pool(value):
         check_refs(value)
         seeds = value['problem_seeds']
-        if len(seeds) > 4 or len({s['id'] for s in seeds}) != len(seeds):
-            raise ValueError('Use unique problem IDs within four directions')
+        if len(seeds) > MAX_GROUPS or (not seeds and controller.config.get('multi_agent')) or len({s['id'] for s in seeds}) != len(seeds):
+            raise ValueError('Use one to five directions with unique problem IDs')
         if not value['background_logic'].strip():
             raise ValueError('Connect the background goal and existing progress')
         for seed in seeds:
@@ -203,7 +206,12 @@ def explore_problem_pool(controller, context, check_refs):
             if any(not approach[key].strip() for key in ('name', 'principle', 'achieved_progress')):
                 raise ValueError('Explain the main approaches and their achieved progress')
 
-    pool = controller.task('explore_problems', context, check_pool)
+    if controller.config.get('multi_agent'):
+        from .research_teams import brainstorm
+        pool = brainstorm(controller, context, check_pool)
+    else:
+        pool = controller.task('explore_problems', context, check_pool)
+        controller.store.set('brainstorm', {})
     controller.store.set_many({'problem_exploration': pool,
                               'cross_paper_synthesis': pool.get('cross_paper_synthesis', [])})
     return pool
@@ -215,7 +223,8 @@ def _development_work(controller, pool, context):
     from .prompts import stage_version
     store = controller.store
     checkpoint = store.get('problem_checkpoint') or {}
-    key = digest(['argument-first-v1', pool, _reading_scope(controller),
+    key = digest(['groups-v2' if grouped(controller.config) else 'argument-first-v1',
+        pool, _reading_scope(controller),
         (store.get('question_cycle') or {}).get('created_at'),
         [checkpoint.get(k) for k in ('checkpoint_id', 'revision', 'confirmed_revision')],
         [context.get(k) for k in ('topic', 'user_notes', 'constraints', 'reasoning_notes')],
@@ -259,15 +268,19 @@ def develop_problem_pool(controller, context, check_refs, pool=None):
     work = _development_work(controller, pool, context) if supplied_pool else None
     context = work['context'] if work else context
     controller.store.set_many({'problem_reviews': {}, 'problem_review_models': {},
-                               'problem_review_cards': [], 'current_problem_changes': []})
+                               'problem_review_cards': [], 'current_problem_changes': [], 'group_session': {}})
+    if grouped(controller.config):
+        from .research_teams import develop_groups
+        return develop_groups(controller, pool, context, work)
     analyses = []
+    from .research_teams import seed_insights
     # Give every candidate the same source snapshot before planning more reading.
     for index, seed in enumerate(pool['problem_seeds'], 1):
         result = work['initial'].get(seed['id']) if work else None
         if result is None:
             controller.progress(f"[analysis] 深入问题 {index}/{len(pool['problem_seeds'])} · {seed['question']}")
             result = controller.task('deepen_problem', {
-                **context, 'background_logic': pool['background_logic'],
+                **context, **seed_insights(controller.store, seed), 'background_logic': pool['background_logic'],
                 'cross_paper_synthesis': pool.get('cross_paper_synthesis', []),
                 'approach_landscape': pool['approach_landscape'], 'problem_seed': deepcopy(seed),
                 'related_problem_seeds': deepcopy(pool['problem_seeds']),

@@ -30,7 +30,7 @@ class DiscoveryRefreshTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.temp.name))
         self.store.set('topic', 'Understand different barriers to useful information use.')
-        self.config = dict(DEFAULTS, backend='api', builtin_skills=False, auto_search=True,
+        self.config = dict(DEFAULTS, multi_agent=False, backend='api', builtin_skills=False, auto_search=True,
                            fetch_full_text=False, deep_reading=False, max_papers=6,
                            max_calls=50, max_seconds=60)
         self.backend = RefreshBackend()

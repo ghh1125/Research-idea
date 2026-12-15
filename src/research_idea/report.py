@@ -219,13 +219,14 @@ def export_report(store: Store, output_dir: Path | None = None):
     citations = Citations(papers, evidence)
     demo = store.get("demo", False)
     cards = current_cards(papers, evidence, store.get("paper_cards", {}), store.get("paper_readings", {}))
-    data = {"schema_version": 21, "generated_at": now(), "demo": demo, "topic": store.get("topic"), "status": store.get("status", "initialized"),
+    data = {"schema_version": 22, "generated_at": now(), "demo": demo, "topic": store.get("topic"), "status": store.get("status", "initialized"),
         "problem_response_analyses": store.get("problem_response_analyses", {}),
         "cross_paper_synthesis": store.get("cross_paper_synthesis", []),
         "problem_explanations": store.get("problem_explanations", {}),
         "problem_contrasts": store.get("problem_contrasts", {}),
         "problem_review_cards": store.get("problem_review_cards", []),
         "problem_reviews": store.get("problem_reviews", {}),
+        "brainstorm": store.get("brainstorm", {}), "group_session": store.get("group_session", {}),
         "problem_review_models": store.get("problem_review_models", {}),
         "problem_argument_revisions": store.get("problem_argument_revisions", {}),
         "problem_reconsiderations": store.get("problem_reconsiderations", {}),
@@ -325,10 +326,12 @@ def export_report(store: Store, output_dir: Path | None = None):
         lines.extend(["## 本次加载的研究 Skill", "", "这些文件提供研究步骤；它们不是论文证据，也不代表其中的脚本或外部工具已执行。", "",
             table(["名称", "来源", "阶段", "SHA-256"], [(s["name"], s.get("origin", "local"), ", ".join(s["stages"]), s["sha256"]) for s in data["active_skills"]]), ""])
     problem = data["problem_model"]
+    from .team_view import team_report
+    lines.extend(team_report(data, citations))
     if data['problem_reviews']:
         from .presentation import stage_label
         from .problem_reviews import REVIEW_STAGES
-        lines.extend(['## 选题复核记录', '', '以下是补读和讨论之前的意见，后续修订见当前问题推导。', ''])
+        lines.extend(['## 选题复核记录', '', '下列意见记录评审当时的判断，后续修订见当前问题推导。', ''])
         for stage in REVIEW_STAGES:
             review = data['problem_reviews'].get(stage)
             if not review:

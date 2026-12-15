@@ -100,33 +100,58 @@ def comparison_cards(cases, contrasts):
     return sorted(cards, key=lambda card: digest([card['question'], card['id']]))
 
 
-def review_pool(controller, pool, context, analyses):
+def review_pool(controller, pool, context, analyses, *, session=None):
     """Preserve independent first opinions before testing a shared assumption."""
-    from .controller import check_references
-    from .problem_discovery import source_basis
     from .agent_models import for_stage, model_info
 
     cases = {a['opportunity']['id']: a['opportunity'] for a in analyses}
-    papers = {p['id']: p for p in context['papers']}
-    evidence = {e['id']: e for e in context['evidence']}
-    notes = {n['paper_id']: n['basis']
-             for n in context.get('literature_landscape', {}).get('paper_notes', [])}
     cards = comparison_cards(cases.values(), controller.store.get('problem_contrasts'))
     controller.store.set('problem_review_cards', cards)
     # Keep user scope and real prior results. Omit the author's prose, original
     # seed order and earlier model preferences, including the discussion recap.
-    shared = {key: context[key] for key in (
-        'topic', 'constraints', 'user_notes', 'research_intent', 'research_mode',
-        'literature_landscape', 'papers', 'evidence', 'source_understandings', 'search_windows',
-    ) if key in context}
-    shared['user_objections'] = [n for n in context.get('reasoning_notes', [])
-                                 if n.get('kind') == 'user_objection']
+    if session:
+        from .research_teams import defenses, panel_brainstorm
+        from .team_memory import decision_sources
+        by_id = {r['opportunity_id']: r for r in defenses(session)}
+        shared = decision_sources(context, cards, by_id, pool)
+        shared['defenses'] = [by_id[c['id']] for c in cards]
+    else:
+        shared = {key: context[key] for key in (
+            'topic', 'constraints', 'user_notes', 'research_intent', 'research_mode',
+            'literature_landscape', 'papers', 'evidence', 'source_understandings', 'search_windows',
+        ) if key in context}
+        shared['user_objections'] = [n for n in context.get('reasoning_notes', [])
+                                     if n.get('kind') == 'user_objection']
     directions = {seed['id']: seed['question'] for seed in pool['problem_seeds']}
     payload = {**shared, 'background_logic': pool['background_logic'],
                'approach_landscape': pool['approach_landscape'],
                'cross_paper_synthesis': pool.get('cross_paper_synthesis', []),
                'original_directions': [{'id': c['id'], 'question': directions[c['id']]} for c in cards],
                'comparison_cards': cards}
+    if session:
+        panel_brainstorm(controller, session, payload)
+    model_choices = {}
+
+    def save(reviews, stage, cached):
+        model_choices[stage] = model_info(for_stage(controller.config, stage))
+        controller.store.set_many({'problem_reviews': reviews, 'problem_review_models': model_choices})
+        controller.activity(stage, reviews[stage], cached)
+
+    return conduct_reviews(controller, payload, save, '总课题组' if session else '选题复核',
+                           (session or {}).get('panel_insight'))
+
+
+def conduct_reviews(controller, payload, save, prefix, panel_insight=None):
+    """Use the same four perspectives locally and centrally, with distinct journals."""
+    from .controller import check_references
+    from .problem_discovery import source_basis
+
+    cards = payload['comparison_cards']
+    cases = {card['id']: card for card in cards}
+    papers = {p['id']: p for p in payload['papers']}
+    evidence = {e['id']: e for e in payload['evidence']}
+    notes = {n['paper_id']: n['basis']
+             for n in payload.get('literature_landscape', {}).get('paper_notes', [])}
 
     def check(value):
         ids = [f['opportunity_id'] for f in value['findings']]
@@ -140,13 +165,16 @@ def review_pool(controller, pool, context, analyses):
             for source in finding['sources']:
                 source_basis(source, papers, evidence, notes)
 
-    reviews, model_choices = {}, {}
+    reviews = {}
     for index, stage in enumerate(REVIEW_STAGES, 1):
-        # The cross-examination cache key includes the opinions it actually saw.
+        # The first three reviewers cannot see the other opinions. The fourth
+        # tests their assumptions against the independent cross-group insight.
         task_data = payload
         if stage == 'review_alternatives':
             task_data = {**payload, 'peer_findings': peer_findings(cards, reviews)}
-        controller.progress(f'[analysis] 选题复核 {index}/{len(REVIEW_STAGES)} · {REVIEW_ROLES[stage].task}')
+            if panel_insight:
+                task_data['panel_insight'] = panel_insight
+        controller.progress(f'[analysis] {prefix} {index}/{len(REVIEW_STAGES)} · {REVIEW_ROLES[stage].task}')
         before = controller.store.get('calls_used', 0)
         result = deepcopy(controller.task(stage, task_data, check, publish=False))
         for finding in result['findings']:
@@ -156,9 +184,7 @@ def review_pool(controller, pool, context, analyses):
                 if source['basis'] == 'lead':
                     source['relation'] = 'lead'
         reviews[stage] = result
-        model_choices[stage] = model_info(for_stage(controller.config, stage))
-        controller.store.set_many({'problem_reviews': reviews, 'problem_review_models': model_choices})
-        controller.activity(stage, result, controller.store.get('calls_used', 0) == before)
+        save(reviews, stage, controller.store.get('calls_used', 0) == before)
     return reviews
 
 

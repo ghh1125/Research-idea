@@ -64,12 +64,27 @@ class CLIIntegrationTests(unittest.TestCase):
         self.assertEqual(resumed['research_brief'], brief)
         self.assertEqual(resumed['question_brief_provenance'], report['question_brief_provenance'])
 
+    def test_demo_can_show_both_research_modes_without_an_account(self):
+        def demo(mode):
+            answer = self.call('demo', '--project', self.project, '--team-mode', mode)
+            self.assertEqual(answer.returncode, 0, answer.stderr)
+            return json.loads(Path(json.loads(answer.stdout)['json']).read_text())
+        groups = demo('groups')
+        self.assertTrue(groups['demo'])
+        self.assertEqual(groups['group_session']['phase'], 'complete')
+        self.assertEqual(len(groups['group_session']['teams']), 2)
+        self.assertEqual(demo('groups')['calls_used'], groups['calls_used'])
+        single = demo('single')
+        self.assertFalse(single['group_session'])
+        self.assertTrue(single['brainstorm'])
+
     def test_new_source_rebuilds_question_cycle_without_losing_archive(self):
         self.assertEqual(self.call("demo", "--project", self.project).returncode, 0)
         store = Store(self.project)
         try:
             original_cycle = store.get('question_cycle')
             original_brief = store.get('research_brief')
+            original_score = store.get('idea_score')
             original_provenance = store.get('question_brief_provenance')
             original_calls = store.get('calls_used')
         finally:
@@ -89,7 +104,7 @@ class CLIIntegrationTests(unittest.TestCase):
                 "SELECT payload FROM events WHERE kind='research_brief_archived'")]
             self.assertEqual(cycle_archives, [original_cycle])
             self.assertEqual(brief_archives, [{'research_brief': original_brief,
-                                              'provenance': original_provenance}])
+                                              'provenance': original_provenance, 'idea_score': original_score}])
             self.assertNotEqual(store.get('question_cycle')['source_key'], original_cycle['source_key'])
             self.assertEqual(store.get('question_cycle')['stage'], 'completed')
             self.assertTrue(store.get('research_brief')['research_claim'])

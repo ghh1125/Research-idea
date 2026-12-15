@@ -79,7 +79,7 @@ class DiscoveryFlowTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.temp.name))
         self.store.set('topic', '让模型更好地使用已有信息')
-        self.config = dict(DEFAULTS, backend='api', builtin_skills=False, auto_search=True,
+        self.config = dict(DEFAULTS, multi_agent=False, backend='api', builtin_skills=False, auto_search=True,
                            fetch_full_text=False, deep_reading=False, max_papers=6,
                            max_calls=50, max_seconds=60)
         self.backend = DiscoveryBackend()

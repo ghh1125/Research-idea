@@ -12,6 +12,9 @@ from .problem_reviews import REVIEW_STAGES
 
 
 COMPACT_TASK_STAGES = frozenset({
+    'brainstorm_ideas', 'merge_directions', 'group_argument', 'group_brainstorm',
+    'opening_prior', 'opening_evidence', 'opening_value', 'opening_alternative', 'opening_score',
+    'group_revision', 'group_exchange', 'group_defense', 'panel_brainstorm',
     'explore_problems', 'plan_problem_reading', 'deepen_problem', 'reconsider_problems',
     *REVIEW_STAGES, 'score_idea',
     'map', 'discuss_direction', 'discuss_question', 'frame_question',

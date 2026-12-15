@@ -199,7 +199,8 @@ def research_requests(controller, requests, *, key, reading_context=None):
         coverage = entry['question_coverage']
         assignments = [{'information': r['question'], 'question': r['question'],
                         **({'relation': r['relation']} if 'relation' in r else {}),
-                        'paper_ids': c['selected_ids'], 'search_terms': query_reading_terms(r['query'])}
+                        'paper_ids': c['selected_ids'],
+                        'search_terms': query_reading_terms(r.get('local_terms') or r['query'])}
                        for r, c in zip(requests, coverage) if c['selected_ids']]
         readings = controller.focus_sources(candidate, selected, reading_question=question,
             acquisition_requests=assignments) if selected else []
@@ -223,23 +224,45 @@ def research_requests(controller, requests, *, key, reading_context=None):
 
 
 def investigate_problem(controller, seed, *, analysis=None):
-    if not controller.config['auto_search'] or controller.config['backend'] == 'demo':
-        return
     store = controller.store
+    group = getattr(controller, 'active_group', 0)
+    local_only = not controller.config['auto_search']
+    if controller.config['backend'] == 'demo' or (local_only and not group):
+        return
+    available = [p['id'] for p in store.rows('papers') if p.get('text') and
+                 p.get('content_kind') == 'full_text'] if local_only else []
+    if local_only and not available:
+        return
     plans = store.get('problem_reading_plans', {})
     from .prompts import stage_version
-    fingerprint = digest([seed, analysis, _reading_scope(controller), controller.config.get('constraints'),
-                          stage_version('plan_problem_reading'), getattr(controller, 'skill_key', '')])
+    parts = [seed, analysis, _reading_scope(controller), controller.config.get('constraints'),
+             stage_version('plan_problem_reading'), getattr(controller, 'skill_key', '')]
+    if group:
+        from .agent_models import for_stage, model_key
+        parts.append(model_key(for_stage(controller.config, 'plan_problem_reading', group)))
+    if local_only:
+        parts.append(['supplied-bodies-only', available])
+    fingerprint = digest(parts)
     if fingerprint not in plans:
         from .citation_discovery import reference_passages, validate_targets
         context = controller.ideation_context(focus=seed.get('question', ''))
         relevant_ids = {p['id'] for p in context['papers']}
-        passages = reference_passages([p for p in store.rows('papers') if p['id'] in relevant_ids])
+        passages = [] if local_only else reference_passages([p for p in store.rows('papers') if p['id'] in relevant_ids])
+        if local_only:
+            context['local_body_ids'] = [pid for pid in available if pid in relevant_ids]
+            if not context['local_body_ids']:
+                return
         def check_plan(value):
-            validate_requests(value['requests'], {p['id'] for p in context['papers']})
+            validate_requests(value['requests'], set(context.get('local_body_ids', relevant_ids)))
             validate_targets(value.get('citation_targets', []), passages)
         plan = controller.task('plan_problem_reading', {**context, 'problem_seed': seed, 'problem_analysis': analysis,
             'reference_passages': passages}, check_plan, publish=False)
+        if local_only:
+            # A question in the user's language may not match an English PDF.
+            # Retain the paper's own terminology for passage selection without
+            # ever turning these terms into an external search or a search log.
+            plan = {**plan, 'requests': [{**r, 'local_terms': r['query'], 'query': ''}
+                                          for r in plan['requests'] if r['paper_ids']]}
         plans[fingerprint] = plan
         store.set('problem_reading_plans', plans)
     from .citation_discovery import target_requests

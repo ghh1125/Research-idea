@@ -14,7 +14,7 @@ import sqlite3
 import sys
 import time
 
-from .config import load_config, write_config, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
+from .config import load_config, write_config, budget_key, limit_text, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
 from .interactive import read_topic_file
 from .locking import project_lock
 from .store import Store
@@ -24,12 +24,12 @@ from .conversation import memory_text, history_text
 from .citations import Citations, EVIDENCE_ID
 from .output_paths import output_parent, saved_report
 from .command_help import BUDGET_LABELS, COMMANDS, COMMAND_SUMMARIES, help_text
-from .agent_models import (API_PRESETS, ROLE_LABELS, assignment_summary, connection_checks, effort_levels,
+from .agent_models import (API_PRESETS, GROUP_ROLES, TEAM_LABELS, ROLE_LABELS, assignment_summary, connection_checks, effort_levels,
                            model_label, validate_choice)
 from .model_discovery import provider_catalog
 
 INTRO = '''1. 输入你的研究方向，与模型讨论；第一条输入默认成为正式研究主题。
-2. /model 选择主模型，/reasoning 选择思考强度。/agent 给各角色选厂商和模型，/agents on 开启复核。
+2. /model 选择主模型，/reasoning 选择思考强度。/agent 给各角色选厂商和模型，/agents single 单课题组，/agents groups 多课题组。
 3. 对话中的补充会带入下一轮研究；/topic 查看主题，/constraints 保存资源条件。
 4. /scope ai-recent 使用各会议最新公开一届 + 近期 CS arXiv；/date 调整范围，/papers 路径 导入论文。
 5. /budget 查看预算，准备好后输入 /run。讨论与研究共用本项目累计预算。
@@ -41,8 +41,8 @@ INTRO = '''1. 输入你的研究方向，与模型讨论；第一条输入默认
    每轮 [update] 显示实际保存的改动；/memory 可看完整改动，没有修改会明确说明。
    不用每轮都输入 /run；用 /problems 看当前版本，满意后再 /continue。
    方向讨论后 /continue 深入问题；问题讨论后 /continue 整理动机与研究主张。
-7. 最后 [idea] 串起背景、现有方法、问题、动机与研究主张；/evidence 查看原文。
-   交付后仍可直接提出修改，系统回到问题讨论；讨论满意后 /continue 更新主张，/report 查看。
+7. 最后 [idea] 展示短版 Idea。/report 查看详细论证和报告链接，/evidence 查看原文。
+   交付后仍可直接提出修改，系统回到问题讨论。讨论满意后 /continue 更新主张。
 8. /details 展开上一步的完整分析；/details on 显示完整过程，off 恢复易读视图。
 9. /new 开始空白研究，沿用设置，调用和时间从 0 开始；/open 路径 恢复旧项目。
 10. /output 查看保存位置，/output 路径 修改父目录；文件夹固定为 idea-时间戳。
@@ -256,7 +256,7 @@ class Chat:
                   '/new 新研究 · ' + ('/report 看研究主张' if status == 'completed' else '/run 开始研究')))
         context = '' if self.busy else ' · ' + self.project.name
         return [('noreverse bg:#edf3f8 #36485e', fit(f" {spinner}{self.cfg['model'] or '继承模型'} · {self.cfg['reasoning_effort'] or '继承强度'} · {state}{context}") + '\n'),
-                ('noreverse bg:#f3f5f7 #5b6470', fit(f" 本项目累计 · 调用 {calls}/{self.cfg['max_calls']} · 时间 {elapsed / 60:.1f}/{self.cfg['max_seconds'] / 60:g} 分") + '\n'),
+                ('noreverse bg:#f3f5f7 #5b6470', fit(f" 本项目累计 · 调用 {calls}/{limit_text(self.cfg, 'max_calls')} · 时间 {elapsed / 60:.1f}/{limit_text(self.cfg, 'max_seconds', 60)} 分") + '\n'),
                 ('noreverse bg:#f3f5f7 #526e7a', fit(footer))]
 
     def idle_required(self):
@@ -264,10 +264,13 @@ class Chat:
             raise ValueError('当前任务正在运行。可用 /status、/evidence、/stop；停止后再修改配置或发送消息。')
 
     def agents_status(self):
-        return ('选题多 Agent 复核已' + ('开启' if self.cfg['multi_agent'] else '关闭')
-                + '。整组通常多 5 次调用，共用项目预算。不会重跑已完成的选题。\n'
+        mode = self.cfg['team_mode']
+        description = ('总组开题，最多 5 组。每组 7 人独立研究，主研究者圆桌答辩后总组复核。' if mode == 'groups'
+                       else '先独立构思，再由四位评审复核，最后独立评分。')
+        return ((TEAM_LABELS[mode] + '已开启 · ' + description if self.cfg['multi_agent'] else '多 Agent 已关闭。')
+                + f"\n总预算 · {limit_text(self.cfg, 'max_calls')} 次调用 / {limit_text(self.cfg, 'max_seconds', 60)} 分钟。设置不会重跑已完成的步骤。\n"
                 + assignment_summary(self.cfg)
-                + '\n/agent 选择角色和模型 · /agents on 开启 · /agents off 关闭')
+                + '\n/agents single 单课题组 · /agents groups 多课题组 · /agent 分配模型 · /agents off 关闭')
 
     def settings(self, **updates):
         self.idle_required()
@@ -445,7 +448,7 @@ class Chat:
                 else:
                     note = (check['requirement'] + (' 已设置' if check['ready'] else ' 未设置')
                             if check['requirement'] else '未指定认证变量')
-                details += f"\n{ROLE_LABELS[role]} · {model_label(check)} · {note}"
+                details += f"\n{GROUP_ROLES.get(role) or ROLE_LABELS[role]} · {model_label(check)} · {note}"
         self.show('account', details)
 
     @staticmethod
@@ -604,7 +607,7 @@ class Chat:
                     status = store.get('status', 'initialized')
                     kind = discussion_kind(store.get('problem_checkpoint') or {}, status)
                     hint = '\n\n' + discussion_hint(kind) if kind else ''
-                    self.show('system', f"项目：{self.project}\n主题：{store.get('topic', '未设置')}\n进展：{STATUS_LABELS.get(status, status)}\n模型：{self.cfg['model'] or '继承配置'} · {self.cfg['reasoning_effort'] or '继承强度'}\n调用：{store.get('calls_used', 0)}/{self.cfg['max_calls']}（本项目累计，讨论与研究合计）\n时间：{store.get('elapsed_s', 0) / 60:.1f}/{self.cfg['max_seconds'] / 60:g} 分\n论文：{len(Citations.from_store(store).papers)}；原文依据：{len(store.rows('evidence'))}" + hint)
+                    self.show('system', f"项目：{self.project}\n主题：{store.get('topic', '未设置')}\n进展：{STATUS_LABELS.get(status, status)}\n模型：{self.cfg['model'] or '继承配置'} · {self.cfg['reasoning_effort'] or '继承强度'}\n调用：{store.get('calls_used', 0)}/{limit_text(self.cfg, 'max_calls')}（本项目累计，讨论与研究合计）\n时间：{store.get('elapsed_s', 0) / 60:.1f}/{limit_text(self.cfg, 'max_seconds', 60)} 分\n论文：{len(Citations.from_store(store).papers)}；原文依据：{len(store.rows('evidence'))}" + hint)
                 elif command == '/papers':
                     kinds = {'full_text': '已获取正文', 'abstract': '摘要与元数据', 'notes': '导入的笔记'}
                     citations = Citations.from_store(store)
@@ -661,7 +664,15 @@ class Chat:
                 self.show('system', '这版主张还没有评分。用 /score run 单独评阅，通常调用 1 次模型。')
         elif command == '/report':
             from .chat_worker import idea_text
-            self.show('idea', idea_text(self.project))
+            text = idea_text(self.project)
+            store = Store(self.project, readonly=True)
+            try:
+                path = saved_report(store)
+                if store.get('research_brief') and path.is_file():
+                    text += '\n\n完整报告  ' + path.resolve().as_uri()
+            finally:
+                store.close()
+            self.show('idea', text)
         elif command == '/output':
             if value:
                 self.idle_required()
@@ -707,18 +718,20 @@ class Chat:
                 '会议：' + ('、'.join(cfg['search_venues']) or '按主题检索'),
                 f"选文：每次查询 {cfg['search_results_per_query']} 篇元数据 → 首批摘要泛读最多40篇 → 背景正文选读上限 {cfg['max_papers']} 篇；问题补读共用总预算",
                 '产出：背景、现有方法、问题、动机与研究主张；方向与问题两处可交互讨论',
-                '选题多 Agent 复核：' + ('开启' if cfg['multi_agent'] else '关闭') + '（/agents）',
+                '研究模式：' + (TEAM_LABELS[cfg['team_mode']] if cfg['multi_agent'] else '多 Agent 关闭') + '（/agents）',
                 assignment_summary(cfg),
-                f"预算：{cfg['max_calls']} 次调用 / {cfg['max_seconds'] / 60:g} 分钟",
+                f"预算：{limit_text(cfg, 'max_calls')} 次调用 / {limit_text(cfg, 'max_seconds', 60)} 分钟",
                 '输出父目录：' + str(output_parent(self.project, cfg)) + '（文件夹自动命名 idea-时间戳）',
                 '调用失败：每隔 30 秒重试，最多 10 次；每次尝试和等待均计入本项目预算。',
                 '资源条件：' + resource_text(cfg['constraints']),
                 '用 /model、/reasoning、/date、/venues、/budget、/output 修改设置。']))
         elif command == '/agents':
-            if value and value.lower() not in {'on', 'off'}:
-                raise ValueError('用 /agents on 开启，/agents off 关闭。')
-            if value:
+            if value.lower() in TEAM_LABELS:
+                self.settings(multi_agent=True, team_mode=value.lower())
+            elif value.lower() in {'on', 'off'}:
                 self.settings(multi_agent=value.lower() == 'on')
+            elif value:
+                raise ValueError('用 /agents single 或 /agents groups，/agents off 关闭。')
             else:
                 self.show('system', self.agents_status())
         elif command == '/constraints':
@@ -731,9 +744,9 @@ class Chat:
                 key, number = shlex.split(value)
                 if key not in BUDGET_KEYS:
                     raise ValueError('允许设置：' + ', '.join(BUDGET_KEYS))
-                self.settings(**{key: int(number)})
+                self.settings(**{budget_key(self.cfg, key): int(number)})
             else:
-                self.show('budget', '\n'.join(f'{BUDGET_LABELS[k]}：{self.cfg[k]}  ·  {k}' for k in BUDGET_KEYS)
+                self.show('budget', '\n'.join(f'{BUDGET_LABELS[k]}：{limit_text(self.cfg, k) if k in ("max_calls", "max_seconds") else self.cfg[k]}  ·  {k}' for k in BUDGET_KEYS)
                           + '\n\n“调用”包含讨论、分析、格式修复和失败重试；等待重试计入累计时间。上限不必用满。\n例如 /budget max_calls 200 · /budget max_seconds 18000')
         elif command == '/venues':
             from .venues import normalize_venues, supported_venues

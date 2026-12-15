@@ -76,17 +76,38 @@ def assessment_lines(item, citations=None):
 
 def why_text(store, role='main'):
     """Read back the original rationale, without asking a model to justify it later."""
-    from .agent_models import ROLE_LABELS, ROLE_STAGES, model_label
+    from .agent_models import MAX_GROUPS, ROLE_LABELS, ROLE_STAGES, model_label
     from .citations import Citations
     from .idea_score import current_score
     from .presentation import activity_summary
 
-    if role not in ROLE_LABELS:
-        raise ValueError('用 /why 查看选择理由，或指定角色 ' + '、'.join(ROLE_LABELS))
     citations = Citations.from_store(store)
+    if role in {f'g{i}' for i in range(1, MAX_GROUPS + 1)}:
+        from .team_view import team_notes
+        teams = (store.get('group_session') or {}).get('teams', {})
+        team = next((row for row in teams.values() if row['number'] == int(role[1:])), None)
+        if not team:
+            return '本轮还没有这个小组的讨论记录。'
+        return '\n\n'.join([f"### 第 {team['number']} 组 · {team['question']}"] + [
+            '**' + step['title'] + '**  ' + step['text'] for step in team_notes(team, teams, citations)])
+    if role not in ROLE_LABELS:
+        raise ValueError('用 /why 查看选择理由，或指定角色 ' + '、'.join(ROLE_LABELS) + '，或 g1 至 g5。')
     checkpoint = store.get('problem_checkpoint') or {}
     current = checkpoint.get('current') or {}
     lines = []
+    if role not in ('main', 'brainstorm') and checkpoint.get('kind') == 'direction':
+        from .team_view import opening_reviews
+        review = opening_reviews(store.get('brainstorm') or {}, citations).get(role)
+        if review:
+            return f'## 总课题组开题 · {ROLE_LABELS[role]}\n\n{review}'
+    if role == 'brainstorm':
+        from .team_view import _original_proposals
+        record = store.get('brainstorm') or {}
+        if not record:
+            return '本轮没有独立构思记录。'
+        return '\n\n'.join([f"## {ROLE_LABELS[name]}\n\n{text}" for name, text in
+                            _original_proposals(record, citations).items()] +
+                          ['## 综合取舍', activity_summary('merge_directions', record, citations)])
     if role == 'score':
         score = current_score(store)
         if not score:
@@ -100,7 +121,7 @@ def why_text(store, role='main'):
             return '还没有这个角色的复核记录。'
         model = model_label((store.get('problem_review_models') or {}).get(stage))
         lines = [f"**{ROLE_LABELS[role]} · 选题时的原始意见**" + ('  ' + model if model else ''),
-                 '以下保留补读和讨论前的判断。用 /why 查看当前取舍。',
+                 '以下保留评审当时的判断。用 /why 查看当前取舍。',
                  activity_summary(stage, review, citations)]
     else:
         brief = store.get('research_brief') if store.get('status') == 'completed' else None

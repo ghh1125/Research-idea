@@ -1,4 +1,4 @@
-# Research problem and motivation workflow · v1.5.0
+# Research problem and motivation workflow · v2.0.0
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](workflow.zh-CN.md)
 
@@ -22,7 +22,7 @@ Search planning decomposes reading questions into short concepts and synonyms ra
 
 ## First discussion: which directions deserve deeper analysis?
 
-`explore_problems` first summarizes effective progress by the main approaches. A broad direction normally explores three, at most four, problems with different causes. A coherent existing idea can instead be examined through different explanations and interactions. A clearly focused user request does not require filling a quota. At this point the system explains why the problems matter without preselecting techniques.
+`explore_problems` first summarizes the progress of the main approaches. Compare several distinct problems when the topic is broad. For a specific question, consider different explanations and keep the original scope. Choose a problem for its importance and insight before designing a technique.
 
 `cross_paper_synthesis` saves connections across papers: major approaches, shared premises, progress, changing conditions, possible consequences, and source references. This enters each direction's analysis, comparison, and final framing. It can remain empty when no real connection exists; there is no requirement to invent a common weakness.
 
@@ -34,7 +34,9 @@ During selection, `selection_focus` pairs each current direction with its first 
 
 For each question, ask which information could distinguish the competing explanations. Who would record it, when, and under what conditions? If it comes from different sources, can the records be matched to the same subject and time? Identify the single assumption most likely to break this reasoning. A theoretical question can use a property, construction or counterexample.
 
-Enter `/agents on` before leaving the direction discussion to review the entire pool. Each question is presented on the same terms, without the first writer’s ranking. The first three reviewers use separate contexts. They follow the lead by default. Use `/agent` or **Settings → Agent 模型** to assign a different provider or model per role. They check the strongest existing answer, whether a decisive clue is obtainable, and what knowing the answer would change. A fourth call sees these arguments with their sources and looks for a different explanation that could change the priority. Even different models can share assumptions. The lead researcher resolves disagreements against the sources.
+The lead works forward from the goal. A second author starts from the literature without seeing the lead’s draft. The first discussion shows the combined directions. Use `/why brainstorm` to see alternatives and reasons. Both modes share these steps.
+
+Single mode uses four reviews to compare all questions. Select `/agents groups` before starting to have the central panel review the proposals before the chair assigns up to five teams. At the first pause you can edit the topics. If you switch modes here, the opening stays unchanged. Each team works through a full question independently. All leads then meet at the [roundtable](teams.md). Central reviewers read the completed exchange and the chair explains the choice. `/agents off` keeps the lead alone.
 
 The reading planner sees only the findings for its question. A concrete disagreement can guide the existing reading slots. Direct comparisons use the novelty window. Work on a shared obstacle elsewhere or on acquiring the critical signal uses the strategy window. The shortlist interleaves queries before screening. The model can choose either source, both or neither.
 
@@ -42,7 +44,7 @@ After reading, the main researcher explains the disagreement, the judgment and w
 
 For each question, identify what the closest work achieved and what still needs explaining. Ask when a simpler explanation would lead to a different conclusion, or which meaningful boundary of an existing result is at stake. Then suppose the question has an answer. A second question might remain important in its own right, become a consequence of the first, or turn out to describe the same difficulty. The comparison informs the choice to select, reframe, or combine directions. It adds no separate approval step.
 
-Each direction first runs `deepen_problem` independently against the same starting material, explaining existing responses, possible causes, consequences, and research value. `plan_problem_reading` then receives this complete `problem_analysis` and targets premises that could change the judgment. Sufficient material needs no extra reading. Otherwise at most two questions and two sources use the existing call and time budgets; there is no mandatory novelty-review pass for every candidate.
+Single mode starts with `deepen_problem` for each question. Group mode starts with `group_argument` and an independent `group_brainstorm`. Four local roles consider prior work, feasibility, value and other explanations. They can call for further evidence. The planner can issue up to two requests and choose up to two sources. A team can inspect supplied full text with search off. A local assessment of the revised claim supplies an objection for the lead to address.
 
 Targeted reading extracts evidence and, in the same call, creates a transferable understanding of the paper: its problem, core causal explanation, sources of inputs and key feedback, actual processing, and judgments its outputs support. It explains how the paper changes, supports, or redefines the current difficulty, feeding later analysis and synthesis. Author claims, accounts of prior work, our inferences, and conjectures stay distinct. Papers need not each have a defect. When helpful, source examples explain the process; illustrations are not treated as real results, nor does a small example automatically define the research scope.
 
@@ -111,7 +113,7 @@ Use `/why` to read the rationale recorded when the decision was made. Each judgm
 
 For each question, reviewers mark assumptions that would change the choice. The alternative reviewer and the reader prioritize these uncertainties. Even a confident claim gets flagged for attention when the reviewer only had an abstract, notes or a search lead. The flag never drops a candidate or forces another call. A merged question gets its own rationale. A correction retires outdated decisions from the current discussion. `/why evidence` still shows what the evidence reviewer originally thought, and `/why score` explains the assessment for the current brief.
 
-Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a different scoring model to the finished claim. A provider change alone never starts research. The usual cost is four reviews plus one assessment. A failed or interrupted assessment leaves the brief in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
+Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a different scoring model to the finished claim. A provider change alone never starts research. Single mode uses four reviews and a final assessment. See [team costs](teams.md) for groups mode. A failed or interrupted assessment leaves the brief in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
 
 ## Original dialogue, active requirements, and research versions
 
@@ -125,7 +127,7 @@ SQLite stores:
 | `problem_checkpoint` / `discussion_checkpoints` | Current direction/problem version, revisions, and historical stages |
 | `question_cycle` / `question_brief_provenance` | Current execution stage, confirmed version, and provenance for final framing |
 
-Each model input reads active requirements, their original wording, recent dialogue, and relevant earlier messages rather than including all history. `/history [keyword]` searches original dialogue; `/memory` shows active requirements. Originals remain stored; retrieving an old requirement does not reactivate it.
+Discussion turns use active requirements, relevant original messages and recent dialogue. `/history [keyword]` searches the original transcript. `/memory` shows current requirements. Recalling an old message does not reinstate a retired instruction. In groups mode, a question about a team brings back its draft, local disagreements, reading impact and both sides of its exchanges. The final writer receives the defenses supporting the selected problem, including the components of a synthesis.
 
 Automatic recall reserves priority for the top three matches to this turn's keywords, then alternates relevant user messages located through the current problem, latest assistant reply, and other direct matches, for at most six messages overall. Clues are separately attributed and each limited to 1,200 characters. Long-message excerpts also use those clues so retrieval does not cut off the correction itself. Assistant replies are clues, not provenance for user memory. Manual `/history keyword` searches only the supplied keywords.
 

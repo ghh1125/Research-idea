@@ -114,7 +114,8 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(p['model'], 'gpt-6-astra')
         self.assertEqual(p['stage'], 0)
         self.assertNotIn('api_key_env', p['config'])
-        self.assertFalse(p['config']['multi_agent'])
+        self.assertTrue(p['config']['multi_agent'])
+        self.assertEqual(p['config']['team_mode'], 'single')
         status, changed = self.request('POST', '/api/projects/'+p['id']+'/settings',
                                        {'reasoning_effort':'high', 'max_calls':90, 'multi_agent': True})
         self.assertEqual(status, 200)
@@ -136,11 +137,13 @@ class RuntimeTests(unittest.TestCase):
         project = '/api/projects/'+p['id']
         session = self.request('GET', '/api/session')[1]
         self.assertEqual([item['id'] for item in session['roles']],
-                         ['main', 'prior', 'evidence', 'value', 'alternative', 'score'])
+                         ['main', 'brainstorm', 'prior', 'evidence', 'value', 'alternative', 'score'])
         self.assertIn('deepseek', [item['id'] for item in session['providers']])
         with patch.object(self.server.workspace, 'work') as worker:
             status, reply = self.action(p['id'], 'chat', message='/agent')
             self.assertEqual((status,reply['ui'],reply['panel']), (202,'settings','agents'))
+            status, reply = self.action(p['id'], 'chat', message='/agent g2-critic')
+            self.assertEqual((status,reply['ui'],reply['team']), (202,'settings',2))
             self.assertEqual(self.request('POST', project+'/models', {'backend':'claude'},
                                           {'X-Research-Token':''})[0], 403)
             status, info = self.request('POST', project+'/models', {'backend':'claude'})
@@ -176,7 +179,7 @@ class RuntimeTests(unittest.TestCase):
         p = self.create()
         with patch.object(self.server.workspace, 'work') as worker:
             for change, enabled, model in [
-                ({'agent_models': {'score': {'backend':'claude','model':'sonnet'}}}, False, 'sonnet'),
+                ({'agent_models': {'score': {'backend':'claude','model':'sonnet'}}}, True, 'sonnet'),
                 ({'multi_agent': True}, True, 'sonnet'),
                 ({'multi_agent': False, 'agent_models': {'score': {'backend':'claude','model':'opus'}}}, False, 'opus'),
             ]:
@@ -387,6 +390,7 @@ class RuntimeTests(unittest.TestCase):
         p = self.get(p['id'])
         self.assertEqual([r['stage'] for r in p['review_notes']], ['review_prior_work', 'review_tractability'])
         self.assertEqual(p['brief']['research_claim'], '最终内容')
+        self.assertEqual(p['brief']['idea_card']['idea'], '最终内容')
         self.assertEqual(p['brief']['sources'], [p['papers'][0]['citation']])
         self.assertNotIn('not_public', p['brief'])
         self.assertNotIn('brief', self.request('GET', '/api/projects')[1]['projects'][0])
@@ -472,6 +476,11 @@ class RuntimeTests(unittest.TestCase):
                 self.assertIn('reviewer-v2', after['brief']['score']['model'])
                 self.assertFalse(after['brief']['score']['can_regrade'])
                 self.assertIn(answer['rationale'], after['report'])
+                route = '/api/projects/' + ident
+                compact = self.request('GET', route + '?compact=1')[1]
+                self.assertEqual(compact['report'], '')
+                self.assertEqual(compact['brief']['idea_card'], after['brief']['idea_card'])
+                self.assertEqual(self.request('GET', route + '/report')[1]['report'], after['report'])
                 self.assertEqual(self.action(ident, 'chat', message='/score run')[0], 202)
                 self.assertEqual(self.wait(ident)['calls'], calls+1)
                 self.assertEqual(len(received), 1)
@@ -491,7 +500,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.action(ident, 'score')[0], 400)
         store = Store(path)
         try:
-            cfg = dict(load_config(path), auto_search=False)
+            cfg = dict(load_config(path), auto_search=False, multi_agent=False)
             Controller(store, DemoBackend(), cfg).run_questions()
             original = store.get('research_brief')
             calls = store.get('calls_used')

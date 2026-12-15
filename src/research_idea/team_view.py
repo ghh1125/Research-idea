@@ -1,0 +1,234 @@
+"""Project-local classroom views. Speaking indicators come from the task journal."""
+from __future__ import annotations
+
+import json
+
+from .agent_models import GROUP_LABELS, ROLE_LABELS, model_label, stage_role
+from .idea_score import score_markdown
+from .presentation import activity_summary, stage_label
+from .research_teams import group_slots
+from .store import digest
+from .source_understanding import TYPE_LABELS
+
+
+def _speaker(store):
+    current = store.db.execute(
+        "SELECT id,stage FROM tasks WHERE status='running' ORDER BY started DESC LIMIT 1"
+    ).fetchone()
+    if not current:
+        return None
+    entry = store.db.execute(
+        "SELECT payload FROM events WHERE kind='model_context' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    info = json.loads(entry[0]) if entry else {}
+    if info.get('task_id') != current[0]:
+        return None
+    stage, group = current[1], info.get('group', 0)
+    return {'role': stage_role(stage, group) or 'main', 'group': group, 'stage': stage,
+            'label': stage_label(stage)[1], 'model': model_label(info.get('model_choice'))}
+
+
+def team_notes(row, teams, citations):
+    """Render the actual sequence of statements, including an unsuccessful search."""
+    steps = []
+    def note(title, text, role='lead'):
+        if text:
+            steps.append({'title': title, 'role': role, 'text': citations.text(text, compact=True)})
+
+    draft = row.get('draft')
+    if draft:
+        note('最初的想法', draft['claim'])
+        ground = draft['grounding']
+        title = '论文报告的现象' if ground['kind'] == 'observation' else '由文献推测的困难'
+        note(title, ground['starting_point'] + '\n\n' + ground['reason'])
+        note('原文依据', '\n\n'.join(dict.fromkeys(citations.reference(e) for e in ground['evidence_ids'])))
+    if row.get('independent'):
+        note('独立构思', activity_summary('group_brainstorm', row['independent'], citations), 'brainstorm')
+    for stage, review in row.get('reviews', {}).items():
+        role = stage_role(stage, 1).split('-', 1)[1]
+        note('组内复核 · ' + GROUP_LABELS[role], activity_summary(stage, review, citations), role)
+    critique = row.get('critique')
+    if critique:
+        note('组内质询', activity_summary('group_critique', critique, citations))
+    if reading := row.get('reading'):
+        for query in reading.get('queries', []):
+            note('定向检索', query, 'reader')
+        lines = []
+        for pid in reading['paper_ids']:
+            lines.append(citations.paper(pid))
+            for finding in reading.get('findings', []):
+                if finding['paper_id'] == pid:
+                    lines.append(f"**{TYPE_LABELS[finding['information_type']]}** · {finding['text']}")
+                    locations = dict.fromkeys(citations.location(citations.evidence[eid])
+                                              for eid in finding['evidence_ids'] if eid in citations.evidence)
+                    if locations:
+                        lines.append('、'.join(locations))
+        note('本组查证', '\n\n'.join(lines) or {
+            'not_needed': '沿用已有材料，本轮未请求补读。',
+            'disabled': '本轮未启用自动补读，使用已提供的材料。',
+            'not_requested': ('检索没有找到可用的新材料。' if reading.get('search_status') in
+                              {'failed', 'no_results', 'incomplete'} else '查证员复用了已有材料，没有新增阅读。'),
+        }.get(reading['status'], '没有新读到相关原文，保留已有材料的适用范围。'), 'reader')
+    if revision := row.get('revision'):
+        note('回应质询', revision['reply'])
+        note('修订后的主张', revision['claim'])
+        entry = revision['contrast']['entry']
+        note('线索如何取得', entry['access'] + '\n\n' + entry['why_informative'])
+        for other in revision['contrast']['closest_responses']:
+            note('接近的工作', citations.paper(other['paper_id']) + '\n\n' +
+                 (other['scope'] or '只有题录，供查找原文。'))
+    if grade := row.get('score'):
+        note('本组独立评分 · 仅供讨论', score_markdown(grade, citations), 'score')
+    for item in row.get('exchange', {}).get('questions', []):
+        other = teams[item['target_id']]['number']
+        note(f'向第 {other} 组提问', item['contrast'] + '\n\n' + item['question'], 'roundtable')
+    if peer := row.get('peer'):
+        note(f"第 {teams[peer['from']]['number']} 组提问", peer['question'])
+    if answer := row.get('defense'):
+        questions = row.get('questions', {})
+        if isinstance(questions, dict):  # Preserve historical hearings.
+            note('已有工作评审提问', questions.get('review_prior_work'))
+            note('可行性评审提问', questions.get('review_tractability'))
+        else:
+            for pair in exchanges(row, teams, citations):
+                note(f"第 {pair['from']} 组提问", pair['question'], 'roundtable')
+                note('主研究者回应', pair['reply'] + '\n\n' + pair['effect'], 'roundtable')
+        note('联合答辩', activity_summary('group_defense', {**answer, 'replies': []}, citations))
+    return steps
+
+
+def exchanges(team, teams, citations):
+    """Join each question to its own reply, regardless of the model's list order."""
+    questions = team.get('questions')
+    if not isinstance(questions, list):
+        return []
+    replies = {r['from_id']: r for r in team.get('defense', {}).get('replies', [])}
+    pairs = []
+    for question in questions:
+        pid = question['from_id']
+        reply = replies.get(pid, {})
+        sources = dict.fromkeys(question['evidence_ids'] + reply.get('evidence_ids', []))
+        pairs.append({'from': teams[pid]['number'], 'to': team['number'],
+                      **{k: citations.text(question[k], compact=True) for k in ('contrast', 'question')},
+                      **{k: citations.text(reply.get(k, ''), compact=True) for k in ('reply', 'effect')},
+                      'sources': [citations.reference(eid) for eid in sources]})
+    return pairs
+
+
+def team_status(team):
+    for key, title in [('defense', '已答辩'), ('exchange', '已提问'), ('score', '已评分'),
+                       ('revision', '已修订'), ('reading', '已核对'), ('reviews', '组内复核'),
+                       ('independent', '已构思'), ('draft', '已有初稿')]:
+        if team.get(key):
+            return title
+    return '待讨论'
+
+
+def opening_reviews(record, citations):
+    proposals = {p['id']: p['question'] for p in record.get('proposals', [])}
+    by_role = {}
+    for role, items in record.get('opening_reviews', {}).items():
+        lines = []
+        for item in items:
+            score = f" · {item['score']}/10" if 'score' in item else ''
+            lines += ['**' + proposals[item['proposal_id']] + score + '**', item['reason'],
+                      item['consequence'], *(citations.reference(e) for e in item['evidence_ids'])]
+        by_role[role] = citations.text('\n\n'.join(lines), compact=True)
+    return by_role
+
+
+def _original_proposals(record, citations):
+    """Keep both initial accounts visible, including ideas the chair dropped."""
+    drafts = {}
+    for role, stage in (('main', 'explore_problems'), ('brainstorm', 'brainstorm_ideas')):
+        seeds = [s for s in record.get('proposals', []) if s.get('author') == role]
+        if seeds:
+            drafts[role] = activity_summary(stage, {'problem_seeds': seeds}, citations)
+    return drafts
+
+
+def _chair_record(checkpoint, teams, citations):
+    """The chair's original conclusion is distinct from later user edits."""
+    original = checkpoint.get('original') or {}
+    answers = original.get('defenses', {})
+    if not teams or not answers or any(not t.get('defense') or
+            answers.get(pid, {}).get('final_claim') != t['defense']['final_claim']
+            for pid, t in teams.items()):
+        return []
+    priorities = {p['opportunity_id']: p['selection_reason']
+                  for p in original.get('selected_problems', [])}
+    cases = {c['id']: c['question'] for c in original.get('opportunities', [])}
+    choices = []
+    for pid, reason in priorities.items():
+        if pid not in cases:
+            continue
+        choices.append({'group': teams.get(pid, {}).get('number'),
+                        'question': citations.text(cases[pid], compact=True),
+                        'reason': citations.text(reason, compact=True)})
+    return choices
+
+
+def classroom(store, checkpoint, citations, busy):
+    draft = store.get('brainstorm') or {}
+    session = store.get('group_session') or {}
+    teams = session.get('teams', {})
+    seeds = (checkpoint.get('current') or {}).get('problem_seeds', [])
+    if not teams and seeds:
+        numbers = group_slots(store, seeds)
+        teams = {s['id']: {'question': s['question'], 'number': numbers[s['id']],
+                           'seed_key': digest(s)} for s in seeds}
+    choices = {(r['direction_id'], r['question']): r for r in draft.get('directions', [])}
+    rows = []
+    for pid, team in sorted(teams.items(), key=lambda item: item[1]['number']):
+        origin = choices.get((pid, team['question']), {})
+        if team.get('seed_key') and origin.get('seed_key') != team['seed_key']:
+            origin = {}
+        archived = bool(pid in (checkpoint.get('original') or {}).get('defenses', {})
+                        and pid not in (checkpoint.get('current') or {}).get('defenses', {}))
+        steps = team_notes(team, teams, citations)
+        rows.append({'number': team['number'], 'question': citations.text(team['question'], compact=True),
+            'authors': [ROLE_LABELS[k] for k in origin.get('authors', [])],
+            'reason': citations.text(origin.get('reason', ''), compact=True),
+            'models': {role: model_label(info) for role, info in team.get('models', {}).items()},
+            'claim': citations.text((team.get('defense') or {}).get('final_claim')
+                or (team.get('revision') or team.get('draft') or {}).get('claim', ''), compact=True),
+            'steps': steps, 'exchanges': exchanges(team, teams, citations),
+            'archived': archived, 'status': '已改题' if archived else team_status(team)})
+    return {'active': _speaker(store) if busy else None, 'phase': session.get('phase', ''),
+            'chair_record': _chair_record(checkpoint, teams, citations),
+            'opening': opening_reviews(draft, citations),
+            'panel': (activity_summary('panel_brainstorm', session['panel_insight'], citations)
+                      if session.get('panel_insight') else ''),
+            'panel_model': model_label(session.get('panel_model')),
+            'teams': rows, 'drafts': _original_proposals(draft, citations),
+            'brainstorm': activity_summary('merge_directions', draft, citations) if draft else '',
+            'brainstorm_models': {k: model_label(v) for k, v in draft.get('models', {}).items()}}
+
+
+def team_report(data, citations):
+    lines = []
+    if data.get('brainstorm'):
+        lines.extend(['## 独立构思与方向选择', ''])
+        drafts = _original_proposals(data['brainstorm'], citations)
+        opening = opening_reviews(data['brainstorm'], citations)
+        for role, model in data['brainstorm']['models'].items():
+            lines.extend(['### ' + ROLE_LABELS[role] + ' · ' + model_label(model), ''])
+            if role in drafts:
+                lines.extend([drafts[role], ''])
+            if role in opening:
+                lines.extend([opening[role], ''])
+        lines.extend(['### 综合取舍', ''])
+        lines.extend([activity_summary('merge_directions', data['brainstorm'], citations), ''])
+    teams = (data.get('group_session') or {}).get('teams', {})
+    if teams:
+        lines.extend(['## 小课题组与联合答辩', ''])
+        for row in sorted(teams.values(), key=lambda row: row['number']):
+            lines.extend([f"### 第 {row['number']} 组 · {row['question']}", ''])
+            for key, model in row.get('models', {}).items():
+                lines.extend([GROUP_LABELS.get(key, key) + ' · ' + model_label(model), ''])
+            for item in team_notes(row, teams, citations):
+                lines.extend(['**' + item['title'] + '**', '', item['text'], ''])
+    if (data.get('group_session') or {}).get('panel_insight'):
+        lines.extend(['### 总课题组 · 跨组复盘', '',
+                      activity_summary('panel_brainstorm', data['group_session']['panel_insight'], citations), ''])
+    return lines

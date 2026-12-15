@@ -32,7 +32,8 @@ class OutputTests(unittest.TestCase):
 
     def test_default_is_source_checkout_not_launch_directory(self):
         checkout = Path(__file__).resolve().parents[1]
-        with chdir(self.root):
+        module = checkout / 'src/research_idea/output_paths.py'
+        with chdir(self.root), patch('research_idea.output_paths.__file__', str(module)):
             self.assertEqual(default_output_root(), checkout)
         with patch('research_idea.output_paths.default_output_root', return_value=self.root / 'code'):
             report, data = export_report(self.store)
@@ -40,6 +41,16 @@ class OutputTests(unittest.TestCase):
         self.assertRegex(report.parent.name, r'^idea-\d{8}-\d{6}-\d{6}$')
         self.assertEqual(data.parent, report.parent)
         self.assertEqual(saved_report(self.store), report)
+
+    def test_wheel_without_source_checkout_uses_launch_directory(self):
+        module = self.root / 'site-packages/research_idea/output_paths.py'
+        launch = self.root / 'launch'
+        launch.mkdir()
+        with chdir(launch), patch('research_idea.output_paths.__file__', str(module)):
+            self.assertEqual(default_output_root(), launch)
+            report, data = export_report(self.store)
+        self.assertEqual(report.parent.parent, launch)
+        self.assertEqual(data.parent, report.parent)
 
     def test_export_and_resume_reuse_folder_name_and_keep_old_copy_on_relocation(self):
         first, _ = export_report(self.store, self.root / 'first')

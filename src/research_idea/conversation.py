@@ -154,10 +154,10 @@ def _retrieval_hints(history, checkpoint):
     if not questions and current.get('problem'):
         questions = [current['problem']]
     if not questions:
-        questions = [item['question'] for item in current.get('problem_seeds', [])[:4]]
+        questions = [item['question'] for item in current.get('problem_seeds', [])[:5]]
     hints = []
     if questions:
-        hints.append({'source': 'current_problem', 'text': '\n'.join(q[:300] for q in questions)[:1200]})
+        hints.append({'source': 'current_problem', 'text': '\n'.join(q[:235] for q in questions)[:1200]})
     recent_reply = next((m for m in reversed(history[-12:]) if m['role'] == 'assistant'), None)
     if recent_reply:
         view = _message_view(recent_reply, hints[0]['text'] if hints else '', max_chars=1200)
@@ -258,7 +258,8 @@ def memory_context(store, query=''):
     historical_sources = {m['id'] for m in recent + sources + retrieved}
     active_ids = {item['id'] for item in active}
     active_view = [{**item, 'content': item['content'][:1200], 'content_truncated': True,
-                    'content_length': len(item['content'])} if len(item['content']) > 1200 else item
+                    'content_length': len(item['content'])}
+                   if 'scope' not in item and len(item['content']) > 1200 else item
                    for item in active]
     return {
         'discussion_state': checkpoint.get('state', 'not_started'),
@@ -297,7 +298,11 @@ def supplied_user_ids(context):
 def research_notes(store):
     context = memory_context(store)
     confirmed = (store.get('problem_checkpoint') or {}).get('state') == 'confirmed'
-    notes = [f"{m['content']}（用户消息 {m['source_message_id']}）" for m in context['active_memory']
+    # The discussion view may shorten a long entry for display. A research
+    # handoff must not drop a correction near the end of an active entry.
+    originals = {m['id']: m['content'] for m in _ledger(store) if m.get('active')}
+    notes = [f"{originals.get(m['id'], m['content'])}（用户消息 {m['source_message_id']}）"
+             for m in context['active_memory']
              if not confirmed or m.get('scope', 'research') == 'research']
     # Legacy history and unsuccessful turns remain available until processed.
     notes += [m['content'] + (f"（用户消息 {m['id']} 的连续原话节选，其余仍保存在历史中。）"

@@ -37,7 +37,7 @@ class DevelopmentTests(unittest.TestCase):
         self.store = Store(Path(tmp.name))
         self.addCleanup(self.store.close)
         self.store.set('topic', 'How can agents learn from changing environments?')
-        self.config = dict(DEFAULTS, backend='demo', auto_search=False, builtin_skills=False,
+        self.config = dict(DEFAULTS, multi_agent=False, backend='demo', auto_search=False, builtin_skills=False,
                            max_calls=80, max_seconds=60)
         self.backend = Backend()
         self.controller().run_questions(interactive=True)
@@ -62,6 +62,7 @@ class DevelopmentTests(unittest.TestCase):
                    'value': dict(backend='openai', model='same'),
                    'alternative': dict(backend='codex', model='other', reasoning_effort='low'),
                    'score': dict(backend='anthropic', model='judge')}
+        assigned_stages = {k: ROLE_STAGES[k] for k in choices}
         config = dict(backend='codex', model='writer', reasoning_effort='high',
                       multi_agent=True, agent_models=choices)
         routed = []
@@ -77,14 +78,14 @@ class DevelopmentTests(unittest.TestCase):
         before = len(self.backend.calls)
         self.controller(**config).run_questions(interactive=True, continue_problem=True)
         self.assertEqual(self.store.get('status'), 'awaiting_problem_discussion')
-        self.assertEqual([r[0] for r in routed], [ROLE_STAGES['prior'], *list(ROLE_STAGES.values())[:-1]])
+        self.assertEqual([r[0] for r in routed], [ROLE_STAGES['prior'], *list(assigned_stages.values())[:-1]])
         self.controller(**config).run_questions(interactive=True, continue_problem=True)
         self.assertEqual(self.store.get('status'), 'completed')
-        self.assertEqual([r[0] for r in routed], [ROLE_STAGES['prior'], *ROLE_STAGES.values()])
+        self.assertEqual([r[0] for r in routed], [ROLE_STAGES['prior'], *assigned_stages.values()])
         self.assertTrue(all(t.model == 'writer' for t in self.backend.calls[before:]))
         self.assertEqual(self.backend.calls[-1].stage, 'frame_question')
         self.assertEqual(self.store.get('calls_used')-initial, len(routed)+len(self.backend.calls)-before)
-        for role, (stage, choice, model, _) in zip(ROLE_STAGES, routed[1:], strict=True):
+        for role, (stage, choice, model, _) in zip(assigned_stages, routed[1:], strict=True):
             self.assertEqual(choice, model_info(choices[role]))
             self.assertEqual(model, choices[role]['model'])
         self.assertEqual(routed[0], routed[1])

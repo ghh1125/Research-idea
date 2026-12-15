@@ -36,7 +36,7 @@ class IdeaWorkflowTests(unittest.TestCase):
         self.project = Path(self.temp.name)
         self.store = Store(self.project)
         self.store.set('topic', '如何设计帮助 agent 发现新规则的环境')
-        self.config = dict(DEFAULTS, backend='demo', auto_search=False, builtin_skills=False,
+        self.config = dict(DEFAULTS, multi_agent=False, backend='demo', auto_search=False, builtin_skills=False,
                            max_candidates=1, max_rounds=2, max_seconds=60)
         write_config(self.project, self.config)
 

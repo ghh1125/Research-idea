@@ -4,7 +4,7 @@
 
 [Back to README](../README.md). Start with installation, startup, and CLI usage there. This page covers literature sources, skills, backend protocols, budgets, and reports in more detail.
 
-> For the current v1.5.0 research flow, see [Workflow](workflow.md). This page also preserves early implementation details: references to a second technical-design stage, the two-thirds initial reading allocation, and report schema 14 describe historical compatibility. The current workflow uses broad reading and two discussions, ends with problems and motivation, and uses report schema 21. It no longer reserves initial reading capacity for technical design.
+> For the current v2.0.0 research flow, see [Workflow](workflow.md). This page also preserves early implementation details: references to a second technical-design stage, the two-thirds initial reading allocation, and report schema 14 describe historical compatibility. The current workflow uses broad reading and two discussions, ends with problems and motivation, and uses report schema 21. It no longer reserves initial reading capacity for technical design.
 
 ## Virtual environment installation
 
@@ -104,7 +104,8 @@ research-idea start "conflicting evidence in language models" \
 
 - `--venues` selects the OpenAlex route automatically. Venue identity comes from publication-source metadata, not paper titles. COLM uses accepted OpenReview `venueid` records from at most the three latest editions, with bounded pagination per edition, then ranks English keyword matches in titles and abstracts. This is not full semantic retrieval.
 - `ai-recent` / `ai-recommended` includes NeurIPS, ICML, ICLR, ACL, EMNLP, NAACL, COLM, AAAI, IJCAI, AAMAS, KDD, ICDM, ICDE, SIGMOD, VLDB, ACM MM, CVPR, ICCV, SIGIR, and WWW by default. ICAPS, KR, and UAI are excluded. Papers are still selected by topic, relevance, and date; `/budget max_papers` controls the full-text reading limit.
-- `ACM MM`, `ACMMM`, and `MM` identify the same venue. WWW recognizes both The Web Conference and ACM Web Conference; VLDB retrieval includes PVLDB. SIGMOD retrieval includes PACMMOD, retaining the actual series name because it also publishes PODS papers. Ranking categories are stored separately from the research scope.
+- `ACM MM`, `ACMMM` and `MM` refer to the same venue. CVPR and ICCV have title search through CVF. ACM MM matches the exact Crossref proceedings series and article DOI prefix, with organizer lists as a fallback. Publication in that volume leaves individual track unspecified. Latest mode checks these sources before OpenAlex. Window mode can use them for an empty or blocked venue pool, bounded to the two most recent calendar years in range.
+- WWW recognizes The Web Conference and ACM Web Conference. VLDB retrieval includes PVLDB. SIGMOD retrieval includes PACMMOD, which can also contain PODS papers. Classification and search scope are separate.
 - Existing projects keep their saved venues. Use `/scope ai-recent` or `/venues ai-recommended` to enable the expanded scope.
 - Ratings retain separate CCF 2026, ICORE2026, and TH-CPL 2019 sources. CCF 2026 lists ICLR as A and IJCAI as B; COLM is an independently selected venue. The Tsinghua version refers to the verified university-hosted document, not a claimed 2026 revision. Versioned presets are `ccf-a-ai-2026`, `tsinghua-a-ai-2019`, and `core-astar-ai-2026`; `core-astar-2026` offers all 62 A* venues for explicit selection. `ccf-a-ai-2022` remains only for old configurations.
 - Explicit venue filters target the main conference. Findings, workshops, demos, and industry tracks are not mislabeled as the main track. Unresolved sources, truncated pagination, and service failures appear in `coverage.gaps`; an unfiltered fallback is not presented as matching the requested venue.
@@ -134,7 +135,7 @@ JSON accepts one paper object, an array, or `{"papers": [...]}`. For example:
 
 ## Selection and question-focused reading
 
-The original selection flow retrieved up to 20 metadata records per query. Up to six first-stage queries recorded provenance by route, then deduplicated and interleaved results into at most 40 candidates. One model call selected relevant, complementary papers. Within routes, term relevance and publication date informed ranking; semantic selection focused on the user's problem, motivation, and mechanism, preferring newer work when relevance was equal. Sharing a word such as “agent” or “adaptation” was not enough to fill a route. Each selected paper received a reading reason and a question for its full text. `reading_question` and route information continued into reading and analysis-card tasks. Title-only records could be selected for checking; missing methodological details still required full text. Selection counted toward the call budget, could be cached, and did not judge novelty. In v1.5.0, all initial candidate abstracts participate in broad reading and synthesis before full-text selection; see [Workflow](workflow.md).
+The original selection flow retrieved up to 20 metadata records per query. Up to six first-stage queries recorded provenance by route, then deduplicated and interleaved results into at most 40 candidates. One model call selected relevant, complementary papers. Within routes, term relevance and publication date informed ranking; semantic selection focused on the user's problem, motivation, and mechanism, preferring newer work when relevance was equal. Sharing a word such as “agent” or “adaptation” was not enough to fill a route. Each selected paper received a reading reason and a question for its full text. `reading_question` and route information continued into reading and analysis-card tasks. Title-only records could be selected for checking; missing methodological details still required full text. Selection counted toward the call budget, could be cached, and did not judge novelty. In v2.0.0, all initial candidate abstracts participate in broad reading and synthesis before full-text selection; see [Workflow](workflow.md).
 
 Only selected top-k papers receive full-text retrieval. The historical default was 6 papers overall: up to 4 initially for the problem, motivation, and basic idea, with the rest reserved for technical design. The initial quota rounded two-thirds of `max_papers` upward. Papers were not added simply to fill slots, and known older neighbors were not deleted because of rolling dates. Reading retained per-paper chunk and follow-up limits. Without new text, the original analysis card was kept and the handling of the follow-up request recorded, rather than regenerating the card. The current problem-focused flow no longer uses the two-thirds reservation.
 
@@ -225,13 +226,15 @@ Each project has its own `research.toml`. Keys are read only from environment va
 
 ### Model assignments
 
-Use `/agents on` and then `/agent` in a CLI conversation, or **Settings → Agent 模型** in the browser. The default is one lead connection. The reviewer keys are `prior` (prior work), `evidence` (access to evidence), `value` (importance), `alternative` (competing explanations) and `score` (final assessment). A role can use a different model on the same connection or a different provider altogether.
+Select `/agents single` (default) or `/agents groups` and then `/agent`. In the browser open **设置 → Agent 模型**. Each of the five team slots has a `lead`, `brainstorm`, `reader`, `evidence`, `value`, `critic` and `score`. Prefix the member with `g1-` through `g5-`. A member inherits its own lead, and a lead inherits the project model. Central roles use the project model unless overridden. See [team roles and examples](teams.md).
 
 To prepare a project without sending a prompt, repeat `--agent-model` for each override. Replace example models with ones you can use.
 
 ```sh
 research-idea start "How do agents adapt to changing environments?" \
-  --project ./research-projects/adaptation --multi-agent \
+  --project ./research-projects/adaptation --team-mode groups \
+  --agent-model g2-critic=claude:sonnet \
+  --agent-model g5-score=claude:sonnet \
   --agent-model prior=codex:gpt-6.1-sol@high \
   --agent-model score=claude:sonnet --setup-only
 ```
@@ -243,6 +246,9 @@ backend = "codex"
 model = "gpt-6.1-sol"
 reasoning_effort = "high"
 multi_agent = true
+team_mode = "groups"
+group_max_calls = 0
+group_max_seconds = 0
 
 [agent_models.prior]
 backend = "codex"
@@ -343,7 +349,7 @@ auto_search = true
 constraints = "One 24 GB GPU; two weeks; small-scale fine-tuning allowed; no ground-truth answers at inference"
 ```
 
-- New projects default to 200 calls and 300 minutes of cumulative runtime. Existing explicit limits are preserved. Limits are ceilings, not targets. `max_followup_reads = 0` disables extra reading; `deep_reading = false` uses brief evidence extraction.
+- `single` defaults to 200 calls and 300 minutes, with positive limits. `groups` defaults to uncapped totals. Set `group_max_calls` or `group_max_seconds` to a positive integer to cap it. Zero restores unlimited in either group field. The two modes share consumed usage. `max_followup_reads = 0` disables additional follow-ups.
 - `max_calls` persistently counts backend `generate` calls, including structured-output repairs. API requests use at most three HTTP attempts and record known attempts; request counts internal to CLI backends are unknown.
 - `max_seconds` counts cumulative controller runtime, checked and saved at task boundaries. Force-killing a process may lose time since the last checkpoint. It is not an operating-system-wide billing limit.
 - New Codex projects created with `start` or `init` allow 1,200 seconds per call, as in chat. Other batch backends default to 180 seconds. An explicit `--timeout-s` or a saved timeout takes precedence. Each call is also limited by the time left in the project.

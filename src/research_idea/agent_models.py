@@ -21,13 +21,55 @@ API_PRESETS = {
     'deepseek': ('openai-compatible', 'https://api.deepseek.com/chat/completions', 'DEEPSEEK_API_KEY', 'max_tokens'),
 }
 ROLE_STAGES = {
+    'brainstorm': 'brainstorm_ideas',
     'prior': 'review_prior_work', 'evidence': 'review_tractability',
     'value': 'review_significance', 'alternative': 'review_alternatives', 'score': 'score_idea',
 }
-ROLE_LABELS = {'main': '主研究者', **{
-    role: REVIEW_ROLES[stage].label if stage in REVIEW_ROLES else 'Idea 评分'
-    for role, stage in ROLE_STAGES.items()}}
+ROLE_LABELS = {'main': '主研究者', 'brainstorm': '独立构思', **{
+    role: REVIEW_ROLES[stage].label for role, stage in ROLE_STAGES.items() if stage in REVIEW_ROLES},
+    'score': 'Idea 评分'}
 STAGE_ROLES = {stage: role for role, stage in ROLE_STAGES.items()}
+MAX_GROUPS = 5
+# Local roles mirror the seven central roles. The original slot names
+# 'reader' and 'critic' still resolve to the same model overrides.
+GROUP_ROSTER = {
+    'lead': ('主研究者', 'group_argument'),
+    'brainstorm': ('独立构思', 'group_brainstorm'),
+    'reader': ('已有工作与查证', 'review_prior_work'),
+    'evidence': ('可行性', 'review_tractability'),
+    'value': ('研究价值', 'review_significance'),
+    'critic': ('其他解释', 'review_alternatives'),
+    'score': ('独立评分', 'score_idea'),
+}
+GROUP_LABELS = {role: label for role, (label, _) in GROUP_ROSTER.items()}
+GROUP_STAGES = {stage: role for role, (_, stage) in GROUP_ROSTER.items()}
+GROUP_STAGES.update(group_revision='lead', group_exchange='lead', group_defense='lead',
+                    plan_problem_reading='reader', read_problem_source='reader', screen_papers='reader')
+STAGE_ROLES['panel_brainstorm'] = 'brainstorm'
+OPENING_ROLES = ('prior', 'evidence', 'value', 'alternative', 'score')
+STAGE_ROLES.update({'opening_' + role: role for role in OPENING_ROLES})
+GROUP_ROLES = {f'g{i}-{role}': f'第 {i} 组 · {label}'
+               for i in range(1, MAX_GROUPS + 1) for role, label in GROUP_LABELS.items()}
+ASSIGNABLE = {**ROLE_STAGES, **GROUP_ROLES}
+TEAM_LABELS = {'single': '单课题组', 'groups': '多课题组'}
+
+
+def grouped(config):
+    return config.get('multi_agent', True) and config.get('team_mode') == 'groups'
+
+
+def stage_role(stage, group=0):
+    if group and stage in GROUP_STAGES:
+        return f'g{group}-{GROUP_STAGES[stage]}'
+    return STAGE_ROLES.get(stage)
+
+
+def active_role(config, role):
+    if role == 'main':
+        return True
+    return grouped(config) if role in GROUP_ROLES else bool(config.get('multi_agent'))
+
+
 MODEL_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_./:@+-]{0,199}')
 MODEL_FIELDS = ('backend', 'model', 'reasoning_effort')
 REASONING_EFFORTS = ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra')
@@ -65,8 +107,8 @@ def validate_choice(choice):
 
 
 def validated_assignments(values):
-    if not isinstance(values, dict) or set(values) - set(ROLE_STAGES):
-        raise ValueError('无效的 Agent 设置。可选角色为 ' + '、'.join(ROLE_STAGES))
+    if not isinstance(values, dict) or set(values) - set(ASSIGNABLE):
+        raise ValueError('无效的 Agent 设置。可选角色为 ' + '、'.join(ASSIGNABLE))
     return {role: validate_choice(choice) for role, choice in values.items()}
 
 
@@ -74,7 +116,7 @@ def role_update(config, role, choice):
     """Return a settings patch. Clearing an override restores live inheritance."""
     if role == 'main' and choice is not None:
         return validate_choice(choice)
-    if role not in ROLE_STAGES:
+    if role not in ASSIGNABLE:
         raise ValueError('请选择有效的 Agent。用 /agent 查看全部角色。')
     assignments = dict(config.get('agent_models', {}))
     if choice is None:
@@ -99,12 +141,15 @@ def parse_assignment(config, spec):
                                           reasoning_effort=effort))
 
 
-def for_stage(config, stage):
+def for_stage(config, stage, group=0):
     """Keep the original backend object for all unassigned tasks, including chat."""
     if config['backend'] == 'demo':
         return config
-    role = STAGE_ROLES.get(stage)
-    override = config.get('agent_models', {}).get(role)
+    role = stage_role(stage, group)
+    assignments = config.get('agent_models', {})
+    override = assignments.get(role)
+    if override is None and role in GROUP_ROLES:
+        override = assignments.get(f'g{group}-lead')
     if override is None:
         return config
     choice = validate_choice(override)
@@ -140,9 +185,13 @@ def model_key(config):
 
 def assignment_summary(config):
     lines = []
-    for role, label in ROLE_LABELS.items():
+    for role, label in {**ROLE_LABELS, **GROUP_ROLES}.items():
         choice = config if role == 'main' else config.get('agent_models', {}).get(role)
+        if role in GROUP_ROLES and not choice:
+            continue
         lines.append(f'{label} ({role}) · {model_label(choice) if choice else "跟随主研究者"}')
+    if grouped(config):
+        lines.append('每组 7 席。/agent g1-lead 设置第 1 组主研究者，组内其他席位默认跟随本组。用 /agent 单独调整，组号 1 到 5。')
     return '\n'.join(lines)
 
 

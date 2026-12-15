@@ -8,7 +8,8 @@ from copy import deepcopy
 from pathlib import Path
 
 from .backend_types import Backend, BackendError, TaskSpec
-from .agent_models import for_stage, model_info, model_key, model_label, STAGE_ROLES
+from .agent_models import MAX_GROUPS, for_stage, model_info, model_key, model_label, stage_role
+from .config import budget_key, limit as budget_limit, limit_text
 from .judgments import check_assessment
 from .evidence_matching import locate_quote, QuoteMatchError, repair_hint, current_quote_gaps
 from .prompts import make_prompt, PROMPT_VERSION, stage_version
@@ -207,6 +208,8 @@ def evidence_gate(spec: dict, evidence: list) -> tuple[str, list[str]]:
 
 
 class Controller:
+    active_group = 0
+
     def __init__(self, store: Store, backend: Backend, config: dict, progress=None, activity=None):
         self.store, self.backend, self.config = store, backend, config
         self.progress = progress or (lambda message: None)
@@ -239,23 +242,26 @@ class Controller:
 
     def check_budget(self):
         elapsed = self.previous_elapsed + time.monotonic() - self.started
-        if self.store.get("calls_used", 0) >= self.config["max_calls"]:
-            raise BudgetExhausted("Model-call budget exhausted. Increase max_calls in research.toml to continue.")
-        if elapsed >= self.config["max_seconds"]:
-            raise BudgetExhausted("Wall-time budget exhausted. Increase max_seconds in research.toml to continue.")
-        return self.config["max_seconds"] - elapsed
+        if self.store.get("calls_used", 0) >= budget_limit(self.config, 'max_calls'):
+            key = budget_key(self.config, 'max_calls')
+            raise BudgetExhausted(f"Model-call budget exhausted. Increase {key} in research.toml to continue.")
+        if elapsed >= budget_limit(self.config, 'max_seconds'):
+            key = budget_key(self.config, 'max_seconds')
+            raise BudgetExhausted(f"Wall-time budget exhausted. Increase {key} in research.toml to continue.")
+        return budget_limit(self.config, 'max_seconds') - elapsed
 
     def generate(self, task_id, stage, prompt, repair=False, *, output_schema=None):
-        cfg = for_stage(self.config, stage)
+        cfg = for_stage(self.config, stage, self.active_group)
         backend = self.backend
         if cfg is not self.config:
             from .backends import make_backend
             backend = make_backend(cfg, self.store.project)
-        label = ' · ' + model_label(cfg) if stage in STAGE_ROLES else ''
+        label = ' · ' + model_label(cfg) if stage_role(stage, self.active_group) else ''
         self.store.event('model_context', {'task_id': task_id, 'stage': stage,
-            'model_choice': model_info(cfg),
+            'model_choice': model_info(cfg), 'group': self.active_group,
             'characters': len(prompt), 'utf8_bytes': len(prompt.encode('utf-8'))})
-        if stage in {'explore_problems', 'deepen_problem', *REVIEW_STAGES,
+        if stage.startswith(('opening_', 'group_')) or stage in {'panel_brainstorm',
+                     'explore_problems', 'deepen_problem', *REVIEW_STAGES,
                      'map', 'propose', 'develop', 'refine', 'review'}:
             self.progress(f'[context] 本步输入 {len(prompt):,} 字符 · 包含研究要求、论文分析与原文依据')
         def invoke():
@@ -263,7 +269,7 @@ class Controller:
             self.checkpoint_time()
             self.store.begin_task(task_id, stage)
             self.store.set('calls_used', self.store.get('calls_used', 0) + 1)
-            self.progress(f"{stage} (call {self.store.get('calls_used')}/{self.config['max_calls']})" + label +
+            self.progress(f"{stage} (call {self.store.get('calls_used')}/{limit_text(self.config, 'max_calls')})" + label +
                           (' · 修正输出格式或引用' if repair else ''))
             spec = TaskSpec(task_id=task_id, stage=stage, prompt=prompt,
                             output_schema=output_schema or SCHEMAS[stage], workspace=self.store.project,
@@ -294,8 +300,8 @@ class Controller:
         guidance = task_guidance(self.skills, stage, payload)
         schema = task_schema(stage, payload)
         manifest = [{k: s[k] for k in ("path", "sha256", "stages")} for s in guidance]
-        cfg = for_stage(self.config, stage)
-        if stage in STAGE_ROLES:
+        cfg = for_stage(self.config, stage, self.active_group)
+        if stage_role(stage, self.active_group):
             fingerprint = [stage_version(stage), stage, payload, model_key(cfg), manifest]
         else:
             # Preserve prior non-agent task IDs, including expensive paper readings.
@@ -338,7 +344,7 @@ class Controller:
                 self.store.finish_task(task_id, result.output, result.usage)
                 self.checkpoint_time()
                 self.store.event("task_completed", {"task_id": task_id, "stage": stage, "backend": cfg['backend'],
-                                                    "model_choice": model_info(cfg), "usage": result.usage})
+                                                    "model_choice": model_info(cfg), "group": self.active_group, "usage": result.usage})
                 if publish:
                     self.activity(stage, result.output, False)
                 return result.output
@@ -398,10 +404,10 @@ class Controller:
                 self.store.fail_task(task_id, f"{type(exc).__name__}: backend execution failed")
                 self.checkpoint_time()
                 if (isinstance(exc, BackendError)
-                        and self.store.get("elapsed_s", 0) >= self.config["max_seconds"]):
+                        and self.store.get("elapsed_s", 0) >= budget_limit(self.config, 'max_seconds')):
                     raise BudgetExhausted(
                         "Cumulative research time budget exhausted during the model call. "
-                        "Increase max_seconds, then resume; completed analyses are saved."
+                        f"Increase {budget_key(self.config, 'max_seconds')}, then resume. Completed analyses are saved."
                     ) from exc
                 raise
         raise AssertionError("unreachable")
@@ -998,10 +1004,10 @@ class Controller:
         if pool and limit:
             # Compare abstracts fairly before choosing a few full-text reads.
             # This bounded HTML-only step does not add a model call or a quota.
-            remaining = self.config['max_seconds'] - self.previous_elapsed - (time.monotonic() - self.started)
+            remaining = budget_limit(self.config, 'max_seconds') - self.previous_elapsed - (time.monotonic() - self.started)
             # A saved selection can be restored even with no calls left. Do not
             # fetch new metadata (and change its cache key) on that resume path.
-            if self.store.get('calls_used', 0) < self.config['max_calls'] and remaining > 0:
+            if self.store.get('calls_used', 0) < budget_limit(self.config, 'max_calls') and remaining > 0:
                 pool, metadata_audit = enrich_screening_pool(pool, timeout_s=min(12, remaining))
             if metadata_audit['attempted']:
                 self.progress(f"[search] 已为 {metadata_audit['enriched']} 篇会议候选补充摘要 · 本步只读论文介绍页")
@@ -1194,6 +1200,12 @@ class Controller:
             editions = conference_coverage.get('conference_editions', {})
             if editions:
                 self.progress('[search] 本次会议届次：' + '、'.join(f"{venue} {info['year']}" for venue, info in editions.items()))
+            official = list(dict.fromkeys(item['venue'] for item in conference_coverage.get('official_proceedings', [])
+                                         if item.get('status') in {'completed', 'partial'} and item.get('venue')))
+            if official:
+                counts = conference_coverage.get('selected_counts', {})
+                self.progress('[search] 官方目录 · 进入本次候选的论文数量 · ' + '、'.join(
+                    f"{'ACM MM' if v == 'ACMMM' else v} {counts.get(v, 0)} 篇" for v in official))
         except BudgetExhausted:
             raise
         except Exception as exc:
@@ -1249,8 +1261,8 @@ class Controller:
             route_ids = {route['id'] for route in context.get('discovery_plan', {}).get('research_routes', [])}
             if set(value['opportunity_types']) != {o['problem_origin'] for o in opportunities}:
                 raise ValueError('Problem origins must match the unresolved needs or emerging problems in the research directions')
-            if len(opportunities) > 4:
-                raise ValueError('Keep at most four substantive research directions')
+            if len(opportunities) > MAX_GROUPS:
+                raise ValueError('Keep at most five substantive research directions')
             ids = set()
             for opportunity in opportunities:
                 if any(not item.strip() for key, item in opportunity.items()
@@ -1281,21 +1293,33 @@ class Controller:
         changes = self.store.get('current_problem_changes', [])
         contrasts = self.store.get('problem_contrasts', {})
         focus = selection_focus(pool, cases, contrasts, self.store.get('research_intent'), user_goal)
-        problem = self.task("map", {**context, "problem_cases": cases, "selection_focus": focus,
+        from .research_teams import defenses, selection_revisions
+        session = self.store.get('group_session') or {}
+        replies = defenses(session)
+        revisions = selection_revisions(session, self.store.get('problem_argument_revisions', {}))
+        arguments = {"problem_cases": cases, "selection_focus": focus,
+            **({'defenses': replies} if replies else {}),
+            **({'panel_insight': session['panel_insight']} if session.get('panel_insight') else {}),
             **review_handoff(reviews, cases, changes),
             **({'reading_changes': changes} if reviews else {}),
             "cross_paper_synthesis": pool.get('cross_paper_synthesis', []),
             "problem_contrasts": contrasts,
             "explanation_comparisons": self.store.get('problem_explanations', {}),
-            "argument_revisions": self.store.get('problem_argument_revisions', {}),
+            "argument_revisions": revisions,
             "response_analyses": self.store.get("problem_response_analyses", {}),
             "background_logic": pool['background_logic'], "approach_landscape": pool['approach_landscape'],
-            "max_candidates": self.config["max_candidates"]}, validate_problem, publish=False)
+            "max_candidates": self.config["max_candidates"]}
+        if replies:
+            from .team_memory import decision_sources
+            context = decision_sources(context, arguments, chair=True)
+        problem = self.task("map", {**context, **arguments}, validate_problem, publish=False)
         problem = {**problem, 'cross_paper_synthesis': pool.get('cross_paper_synthesis', []),
                    'problem_contrasts': self.store.get('problem_contrasts', {}),
                    'explanation_comparisons': self.store.get('problem_explanations', {})}
         from .research_intent import apply_formulation
         problem = apply_formulation(problem, self.store.get('research_intent'))
+        if replies:
+            problem['defenses'] = {row['opportunity_id']: row for row in replies}
         self.store.set("problem_model", problem)
         self.activity("map", problem, self.store.get("calls_used", 0) == calls_before_map)
         return problem

@@ -2,6 +2,16 @@
 
 [![English](https://img.shields.io/badge/Language-English-blue)](sources.md) | **简体中文**
 
+## 独立构思、质询和来源选择 · 2026-12-15
+
+| 公开参考 | 我们怎样借鉴 |
+| --- | --- |
+| [ARIS research-lit](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-lit/SKILL.md) 和 [novelty-check](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/novelty-check/SKILL.md) | 带着具体疑问和不同叫法找最接近的工作，核对方法起效的条件，再判断贡献范围。 |
+| [ARIS idea-creator](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md) 和 [Supervisor-Skills](https://github.com/HKUSTDial/Supervisor-Skills) | 选择前先构思替代方向，逐题给出其他可能解释、能核对的来源，以及什么会改变选择。 |
+| [ARIS Research Wiki](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-wiki/SKILL.md) | 把完整项目档案和当前任务所需材料分开。这里用 SQLite 保留文献、讨论版本和角色输出，依据索引取回相关原文和答辩。 |
+| [CVF 开放论文库](https://openaccess.thecvf.com/menu)、[Crossref REST 筛选](https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/)、[ACM MM 2025](https://acmmm2025.org/accepted-regular-papers/) 和 [ACM MM 2026](https://2026.acmmm.org/site/technical-programme.html) | 分开核对主会目录、出版社论文集和主办方赛道名单。会议身份和正文来源分别保存。 |
+
+模型调度、状态保存、组间提问配对、来源记录和两次讨论都由本项目控制器实现，不会运行上述框架。
 ## 选题前如何比较不同问题 · 2026-12-14
 
 | 来源 | 在 Research-idea 中借鉴的部分 |

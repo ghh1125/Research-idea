@@ -45,7 +45,7 @@ class ReasoningTests(unittest.TestCase):
         self.store = Store(self.root)
         self.addCleanup(self.store.close)
         self.store.set('topic', '怎样让工具反馈更有用')
-        self.config = dict(DEFAULTS, backend='demo', auto_search=False, builtin_skills=False,
+        self.config = dict(DEFAULTS, multi_agent=False, backend='demo', auto_search=False, builtin_skills=False,
                            max_candidates=1, max_seconds=60, max_calls=80)
 
     def controller(self, backend=None):

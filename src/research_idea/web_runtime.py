@@ -17,7 +17,7 @@ import tempfile
 import time
 import uuid
 
-from .config import load_config, write_config
+from .config import load_config, write_config, budget_key
 from .agent_models import MODEL_FIELDS, for_stage, model_info, model_label, validate_choice
 from .judgments import CONFIDENCE, IMPACT, SOURCE_SCOPE, assessment_sources, current_decisions
 from .conversation import memory_text, transcript
@@ -28,7 +28,7 @@ from .store import Store
 from .landscape import research_mode, source_records
 
 
-SETTINGS = {*MODEL_FIELDS, 'agent_models', 'max_calls', 'max_seconds', 'timeout_s',
+SETTINGS = {*MODEL_FIELDS, 'team_mode', 'group_max_calls', 'group_max_seconds', 'agent_models', 'max_calls', 'max_seconds', 'timeout_s',
             'max_papers', 'max_candidates', 'constraints', 'auto_search', 'multi_agent',
             'search_results_per_query', 'search_date_mode', 'strategy_months', 'novelty_months',
             'search_since', 'search_until', 'conference_policy', 'search_venues', 'search_source',
@@ -118,9 +118,11 @@ def reading_views(store, checkpoint, citations, completed, config=None):
     brief = store.get('research_brief') if completed else None
     summary = None
     if brief and brief.get('research_claim'):
+        from .presentation import idea_card
         summary = {key: render(brief.get(key)) for key in (
             'title', 'background', 'existing_methods', 'problem', 'motivation',
             'research_claim', 'why_tractable', 'why_priority')}
+        summary['idea_card'] = idea_card(brief, citations)
         ids = list(brief.get('closest_work_ids', []))
         ids.extend(citations.evidence[eid]['paper_id'] for eid in brief.get('evidence_ids', [])
                    if eid in citations.evidence)
@@ -179,6 +181,9 @@ class WebWorkspace:
         if not isinstance(title, str) or len(title) > 8000:
             raise ValueError('研究方向最多 8000 字')
         previous = load_config(self.project(inherit)) if inherit else None
+        # A synthetic demonstration has no connection settings to copy.
+        if previous and previous['backend'] == 'demo':
+            previous = None
         model = model if model is not None else previous['model'] if previous else 'gpt-6-astra'
         effort = effort if effort is not None else previous['reasoning_effort'] if previous else 'medium'
         backend = previous['backend'] if previous else 'codex'
@@ -274,7 +279,15 @@ class WebWorkspace:
             source.rename(destination)
         return self.snapshot(ident)
 
-    def snapshot(self, ident, *, brief=False):
+    def report(self, ident):
+        store = Store(self.project(ident), readonly=True)
+        try:
+            path = saved_report(store)
+            return path.read_text(encoding='utf-8') if path.is_file() else ''
+        finally:
+            store.close()
+
+    def snapshot(self, ident, *, brief=False, compact=False):
         project = self.project(ident)
         cfg = load_config(project)
         store = Store(project, readonly=True)
@@ -315,15 +328,16 @@ class WebWorkspace:
                      'current' if i == index else 'pending')} for i, label in enumerate(STEPS)]
             topic = store.get('topic')
             result = {'id': ident, 'title': topic or '新的研究', 'has_topic': bool(topic), 'status': status,
+                      'demo': bool(store.get('demo')),
                       'pinned': bool(store.get('web_pinned', False)),
                       'busy': busy or external, 'external': external, 'stopping': stopping,
                       'mode': mode, 'interrupted': interrupted, 'stage': index, 'steps': steps,
                       'can_continue': bool(checkpoint.get('state') == 'discussing' and not store.get('pending_chat_message')),
                       'pending_message': bool(store.get('pending_chat_message')),
                       'modified': (project / 'research.sqlite3').stat().st_mtime,
-                      'calls': store.get('calls_used', 0), 'max_calls': cfg['max_calls'],
+                      'calls': store.get('calls_used', 0), 'max_calls': cfg[budget_key(cfg, 'max_calls')],
                       'elapsed': max(store.get('elapsed_s', 0), base_time + extra_time),
-                      'max_seconds': cfg['max_seconds'], 'model': cfg['model']}
+                      'max_seconds': cfg[budget_key(cfg, 'max_seconds')], 'model': cfg['model']}
             if brief:
                 # The sidebar needs the union of IDs, never every paper's body.
                 ids = {r[0] for r in store.db.execute('SELECT id FROM papers')}
@@ -340,6 +354,8 @@ class WebWorkspace:
             for message in messages:
                 if message.get('role') == 'assistant' and 'ev_' in message.get('content', ''):
                     message['display_text'] = citations.text(message['content'], compact=True)
+            from .team_view import classroom
+            result['classroom'] = classroom(store, checkpoint, citations, result['busy'])
             result.update(reading_views(store, checkpoint, citations, status == 'completed', cfg))
             result.update(config={k: cfg[k] for k in PUBLIC_SETTINGS}, path=str(project),
                           server_codex=(cfg['codex_bin'] == self.codex_bin and
@@ -347,7 +363,8 @@ class WebWorkspace:
                           checkpoint_time=checkpoint.get('created_at'),
                           messages=messages, events=events,
                           memory=memory_text(store), problem=problem_text(store, detail=True),
-                          report=report_path.read_text(encoding='utf-8') if report_path.is_file() else '',
+                          report=report_path.read_text(encoding='utf-8') if report_path.is_file()
+                          and not (compact and result.get('brief')) else '',
                           report_path=str(report_path) if report_path.is_file() else '',
                           papers=[{**{k: p.get(k) for k in ('id', 'title', 'url', 'year', 'venue', 'abstract', 'content_kind', 'authors')},
                                    'citation': citations.paper(p['id']),

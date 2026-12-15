@@ -28,7 +28,7 @@ class ControlTests(unittest.TestCase):
                     external.extend(v for k, v in attrs if k in ('src', 'href') and v.startswith('http'))
 
         Controls().feed((ASSETS / 'index.html').read_text(encoding='utf-8'))
-        source = (ASSETS / 'app.js').read_text(encoding='utf-8')
+        source = '\n'.join((ASSETS / name).read_text(encoding='utf-8') for name in ('classroom.js', 'app.js'))
         dynamic = set(re.findall(r'id="([\w-]+)"', source))
         controls = set(re.findall(r"\$\('([\w-]+)'\)", source))
         self.assertEqual(len(ids), len(set(ids)))
@@ -42,10 +42,77 @@ class FrontendTests(unittest.TestCase):
     def run_ui(self, checks):
         script = r'''
 const fs=require('fs'), vm=require('vm'), assert=require('assert').strict;
-const code=fs.readFileSync(process.argv[1],'utf8');
-vm.runInNewContext(code+'\n'+process.argv[2],{assert,structuredClone});
+const code=process.argv.slice(1,3).map(x=>fs.readFileSync(x,'utf8')).join('\n');
+vm.runInNewContext(code+'\n'+process.argv[3],{assert,structuredClone});
 '''
-        subprocess.run(['node', '-e', script, str(ASSETS / 'app.js'), checks], check=True)
+        subprocess.run(['node', '-e', script, str(ASSETS / 'classroom.js'), str(ASSETS / 'app.js'), checks], check=True)
+
+    def test_classroom_uses_real_groups_speakers_evidence_and_historical_models(self):
+        self.run_ui(r'''
+const p={config:{multi_agent:true,team_mode:'groups',backend:'codex',model:'new'},
+    classroom:{teams:[],drafts:{brainstorm:'Independent <script> text'},brainstorm:'Why this question?',
+      brainstorm_models:{brainstorm:'original author'}},busy:false,can_continue:true,stage:2};
+const stage=schoolScene(p);
+assert(stage.includes('data-seat="brainstorm"'));
+assert.equal((stage.match(/待分题/g)||[]).length,5);
+assert.equal((stage.match(/class="npc /g)||[]).length,7);
+assert(stage.includes('总课题组'));
+assert(stage.includes('主研圆桌'));
+assert(speakerNote(p,'brainstorm').includes('Independent &lt;script&gt; text'));
+assert(speakerNote(p,'brainstorm').includes('original author'));
+const single=schoolScene({...p,config:{...p.config,team_mode:'single'}});
+assert(!single.includes('待分题'));
+assert.equal((single.match(/class="npc /g)||[]).length,7);
+assert(single.includes('data-seat="score"'));
+p.classroom.teams=[1,2,3,4,5].map(number=>({number,question:'Question '+number,models:{critic:'original critic'},
+   steps:[{title:'本组查证',role:'reader',text:'[Paper](https://example.org/paper) <b>'}]}));
+p.classroom.teams[1].exchanges=[{from:1,to:2,contrast:'Difference',question:'Why?',reply:'Because',effect:'Effect <script>'}];
+const scene=schoolScene(p,'g2');
+assert.equal((scene.match(/data-seat="g[1-5]"/g)||[]).length,5);
+assert.equal((scene.match(/data-seat="g[1-5]-/g)||[]).length,35);
+assert.equal((scene.match(/data-seat="round-[1-5]"/g)||[]).length,5);
+assert(!scene.includes('undefined'));
+assert(!scene.includes('待分题'));
+for(let i=1;i<=5;i++) {
+  assert(scene.includes('Question '+i));
+  for (const role of localRoles) assert(scene.includes('data-seat="g'+i+'-'+role+'"'));
+}
+for(const seat of ['roundtable','round-1','round-2']) {
+  const detail=speakerNote(p,seat);
+  for(const part of ['Why?','Because','Effect &lt;script&gt;']) assert(detail.includes(part),part);
+}
+assert(!speakerNote(p,'round-3').includes('Because'));
+p.classroom.chair_record=[{group:2,question:'Selected?',reason:'Reason <script>'}];
+p.classroom.panel='Cross-group insight';
+const meeting=speakerNote(p,'roundtable');
+assert(meeting.includes('总课题组在会后评议'));
+assert(meeting.includes('会后首选 · 第 2 组'));
+assert(meeting.includes('Reason &lt;script&gt;'));
+assert(meeting.indexOf('Cross-group insight') < meeting.indexOf('Why?'));
+assert(!speakerNote(p,'round-1').includes('Selected?'));
+const detail=speakerNote(p,'g2');
+for (const part of ['Question 2','本组查证','https://example.org/paper','&lt;b&gt;','original critic','data-seat-model="2"'])
+  assert(detail.includes(part),part);
+assert(!speakerNote(p,'g2-critic').includes('本组查证'));
+assert(speakerNote(p,'g2-reader').includes('本组查证'));
+p.classroom.active={group:2,role:'g2-reader',label:'查阅正文',stage:'read_problem_source'};
+assert(!schoolScene(p).includes(' working'));
+p.busy=true;
+assert.equal(roomActivity(p),'第 2 组 · 已有工作与查证 · 查阅正文');
+const live=schoolScene(p);
+assert.equal((live.match(/ working/g)||[]).length,1);
+assert(live.includes('working" data-seat="g2-reader"'));
+assert.equal((live.match(/npc speaking/g)||[]).length,1);
+p.classroom.active={group:2,role:'g2-lead',label:'答辩',stage:'group_defense'};
+assert(schoolScene(p).includes('working" data-seat="round-2"'));
+assert.equal((schoolScene(p).match(/npc speaking/g)||[]).length,1);
+assert(!speakerNote(p,'g2').includes('data-seat-model'));
+p.busy=false; p.brief={scorer:'replacement',score:{overall:7,model:'actual reviewer'}};
+assert(speakerNote(p,'score').includes('actual reviewer'));
+assert(!speakerNote(p,'score').includes('replacement'));
+p.demo=true;
+assert(!speakerNote(p,'g1').includes('data-seat-model'));
+''')
 
     def test_per_role_dropdown_inheritance_reset_and_late_provider_replies(self):
         self.run_ui(r'''
@@ -138,6 +205,12 @@ assert(timeline(p).includes('这是最终研究主张。'));
 assert(reportText(p).includes('这是最终研究主张。'));
 assert(!reportText(p).includes('完整论证'));
 p.report='# 完整的原始报告'; assert.equal(reportText(p),p.report);
+p.brief.idea_card={background:'目标',existing_methods:'已做到',problem:'具体困难',
+ motivation:'动机重要性',idea:'关键思路',takeaway:'大胆假设<script>'};
+const card=timeline(p);
+for (const label of ['目标','已做到','具体困难','动机重要性','关键思路','大胆假设&lt;script&gt;','data-full-report','查看完整报告']) assert(card.includes(label),label);
+assert(card.indexOf('具体困难') < card.indexOf('动机重要性'));
+assert(!card.includes('完整的原始报告') && !card.includes('这是最终研究主张。'));
 ''')
 
     def test_review_decisions_and_score_are_readable_and_draft_only(self):

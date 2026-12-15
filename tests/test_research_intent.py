@@ -143,7 +143,7 @@ class IntentTests(unittest.TestCase):
                 result.output['contrast']['entry']['signal'] = '助手给出的提示'
             return result
         backend.generate = shift
-        Controller(self.store, backend, self.config).run_questions()
+        Controller(self.store, backend, dict(self.config, multi_agent=False)).run_questions()
         payload = next(p for stage, p in backend.calls if stage == 'map')
         self.assertEqual(payload['selection_focus']['goal'], topic)
         self.assertEqual(payload['selection_focus']['directions'][0], dict(id='conflict',

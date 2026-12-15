@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+from .agent_models import GROUP_ROLES
 from .chat import Chat
 from .command_help import COMMAND_HELP, COMMAND_LOOKUP, BUDGET_LABELS
 from .config import load_config
@@ -16,10 +17,10 @@ WEB_USAGE = {
     '/topic': '查看主题；调研前可以用 /topic 新主题 修改。调研后直接发消息纠正，换题用左侧“新建研究”。',
     '/input': '点击输入框旁“＋” → 研究说明，选择文本文件；内容会放入输入框，确认后发送。网页不接受本机文件路径。',
     '/constraints': '右上角“研究设置”中的“资源与研究约束”可以填写设备、周期和数据条件。',
-    '/agents': '在方向讨论结束前，点击输入框下方“多 Agent 复核”，或在设置的“常用”页开启。选题复核与交叉检查通常多 4 次调用，最终评分多 1 次。不会重跑已完成的选题。',
+    '/agents': '点输入框下方的课题组按钮切换模式。两种模式都先独立构思，多组再按方向分别查证和答辩。设置里可单独分配模型和预算。',
     '/agent': '在设置的“Agent 模型”页给主研究者和各角色选择连接方式、模型与思考强度。可恢复跟随主研究者。',
     '/score': '研究主张页可打开 Idea 评分。没有评分或更换评分模型后，可单独评分，通常调用 1 次，不改变选题。',
-    '/why': '在问题、复核意见、研究主张或评分中展开“为什么这样判断”。追问会放入输入框，由你编辑后发送。查看已有理由不调用模型。',
+    '/why': '在问题、复核意见、研究主张或评分中展开“为什么这样判断”。追问会放入输入框，由你编辑后发送。点击教室里的构思者或小组课桌可以查看原始发言。查看已有理由不调用模型。',
     '/run': '等讨论回复完成后，点击输入框上方“开始文献调研”；中断后这里显示“恢复研究”。也可 /run 研究方向。',
     '/continue': '点击输入框上方“继续深入分析”或“继续整理主张”。请先发送并讨论尚未提交的修改意见。',
     '/stop': '点击运行提示右侧“停止运行”。保留已完成步骤；关闭网页不会停止任务。',
@@ -33,7 +34,7 @@ WEB_USAGE = {
     '/date': '研究设置 → 文献范围与阅读，可选动态月数或固定日期。会议可单独选“每个会议最新公开的一届”。',
     '/venues': '研究设置 → 文献范围与阅读，填写会议名称或预设，例如 ACL EMNLP COLM ICLR 或 ai-recommended。',
     '/status': '对话上方显示研究进度，侧栏显示累计用量。此命令弹窗查看详细状态。',
-    '/report': '点击上方“研究主张”；使用“导出 Markdown”保存到浏览器下载目录。尚未形成终稿时显示当前讨论。',
+    '/report': '对话中的 Idea 卡片可直接点“查看完整报告”。上方“研究主张”可查看论证、原文和评分，或导出 Markdown。',
     '/evidence': '文献页中每篇论文可展开原文依据。此命令列出带出处的依据；/evidence 1 展开第一条。',
     '/details': '点击讨论中的过程记录查看详情，多条记录可按关键词或类别筛选。此命令弹窗显示最近一步完整分析。on/off 切换当前网页是否默认展开过程。',
     '/memory': '点击上方“研究要点”，查看持续要求与修改理由；纠正这些记录请直接发消息。',
@@ -138,6 +139,8 @@ class WebChat(Chat):
                 self.reply['project_id'] = ident
         elif command == '/agent' and len(value.split()) < 3 and not value.endswith(' inherit'):
             self.reply.update(ui='settings', panel='agents')
+            if value in GROUP_ROLES:
+                self.reply['team'] = int(value[1])
         elif command in {'/model', '/reasoning'} and not value:
             self.reply['ui'] = command[1:]
         elif command == '/details' and value in {'on', 'off'}:

@@ -7,6 +7,10 @@ classified as notes unless the importing caller supplies stronger provenance.
 from __future__ import annotations
 
 import hashlib
+import gzip
+import io
+import zlib
+from http.client import HTTPException
 from datetime import date, datetime, timezone
 import json
 import math
@@ -207,7 +211,10 @@ class _SameHostRedirect(HTTPRedirectHandler):
         return super().redirect_request(request, fp, code, msg, headers, newurl)
 
 
-def _request_bytes_once(url: str, timeout_s: float, headers: dict[str, str] | None = None) -> bytes:
+def _request_bytes_once(url: str, timeout_s: float, headers: dict[str, str] | None = None,
+                        *, max_bytes=None) -> bytes:
+    if max_bytes is None:
+        max_bytes = MAX_RESPONSE_BYTES
     request = Request(url, headers={"User-Agent": "research-idea/0.1", "Accept": "application/json, application/atom+xml", **(headers or {})})
     deadline = time.monotonic() + timeout_s
     try:
@@ -215,18 +222,25 @@ def _request_bytes_once(url: str, timeout_s: float, headers: dict[str, str] | No
             pieces, size = [], 0
             # read1 avoids waiting for a full large read while a server drips bytes.
             read = getattr(response, "read1", response.read)
-            while size <= MAX_RESPONSE_BYTES:
+            while size <= max_bytes:
                 remaining = _remaining(deadline)
                 sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
                 if sock is not None:
                     sock.settimeout(remaining)
-                piece = read(min(65536, MAX_RESPONSE_BYTES + 1 - size))
+                piece = read(min(65536, max_bytes + 1 - size))
                 _remaining(deadline)
                 if not piece:
                     break
                 pieces.append(piece)
                 size += len(piece)
             data = b"".join(pieces)
+            encoding = getattr(response, 'headers', {}).get('Content-Encoding', '')
+            if isinstance(encoding, str) and encoding.lower() == 'gzip' and len(data) <= max_bytes:
+                try:
+                    with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+                        data = stream.read(max_bytes + 1)
+                except (OSError, EOFError, zlib.error):
+                    raise LiteratureError("Invalid gzip literature response") from None
     except HTTPError as exc:
         # Do not echo URLs, bodies, headers, or API credentials in error strings.
         hint = " Check API authentication or provider quota." if exc.code in {401, 403, 429} else ""
@@ -235,9 +249,9 @@ def _request_bytes_once(url: str, timeout_s: float, headers: dict[str, str] | No
         failure.retry_after = retry_seconds(exc.headers)
         exc.close()
         raise failure from None
-    except (URLError, TimeoutError, OSError):
+    except (URLError, TimeoutError, OSError, HTTPException):
         raise LiteratureError("Literature service could not be reached within the request limits") from None
-    if len(data) > MAX_RESPONSE_BYTES:
+    if len(data) > max_bytes:
         raise LiteratureError("Literature response exceeds the download size limit")
     return data
 
@@ -815,9 +829,9 @@ def discover(query: str, source: str = "arxiv", limit: int = 10,
             except LiteratureError as exc:
                 coverage['gaps'].append(f'Official edition retry: {exc}')
     failed_index = any(any(marker in gap for marker in ('HTTP ', 'cooldown', 'could not be reached', 'time budget exhausted')) for gap in coverage['gaps'])
-    if venues and not latest and failed_index and time.monotonic() < deadline:
-        from .proceedings import discover_proceedings
-        missing = [venue for venue in venues if not pools[venue]]
+    if venues and not latest and time.monotonic() < deadline:
+        from .proceedings import discover_proceedings, VISION_VENUES
+        missing = [venue for venue in venues if not pools[venue] and (failed_index or venue in VISION_VENUES)]
         try:
             fallback = discover_proceedings(query, missing, limit, deadline, scope, coverage)
             for paper in fallback:
@@ -833,11 +847,17 @@ def discover(query: str, source: str = "arxiv", limit: int = 10,
         # venue's slot and prevents a valid result from being returned.
         pools = {venue: _filter_scope(pool, scope, coverage, 'openalex') for venue, pool in pools.items()}
         ranked = rank_metadata([p for pool in pools.values() for p in pool], [query])
-        ordered = {}
+        bands = {}
         for paper in ranked:
             venue = paper.get('requested_venue') or paper.get('venue')
-            ordered.setdefault(venue, []).append(paper)
-        papers = _interleave(list(ordered.values()), limit)
+            band = paper['selection']['relevance_band']
+            bands.setdefault(band, {}).setdefault(venue, []).append(paper)
+        # Rotate venues among equally relevant hits. A generic word in a title
+        # should never push a direct multi-word match out of a small shortlist.
+        for ordered in bands.values():
+            papers = deduplicate(papers + _interleave(list(ordered.values()), limit - len(papers)))
+            if len(papers) >= limit:
+                break
         coverage["matched_counts"] = {venue: len(pool) for venue, pool in pools.items()}
         coverage["selected_counts"] = {venue: sum((p.get('requested_venue') or p.get('venue')) == venue for p in papers) for venue in venues}
         if limit < sum(bool(pool) for pool in pools.values()):

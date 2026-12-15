@@ -66,6 +66,10 @@ class DemoBackend:
                 problem='\n\n'.join(c['prior_art_delta'] + c['bottleneck_hypothesis'] + c['derivation'] for c in cases),
                 motivation='\n\n'.join(c['why_it_matters'] + c['research_need'] for c in cases),
                 research_claim='我们希望弄清：' + '；'.join(c['question'] for c in cases),
+                idea_card=dict(background=model['research_frame']['literature_logic'],
+                    existing_methods=cases[0]['prior_art_delta'], problem=cases[0]['question'],
+                    motivation=cases[0]['why_it_matters'], idea=cases[0]['research_need'],
+                    takeaway=cases[0]['bottleneck_hypothesis']),
                 why_tractable=' '.join(e['access'] + e['why_informative'] for e in entries),
                 why_priority='；'.join(c['selection_reason'] for c in model['selected_problems']),
                 assessment=dict(judgment='模型可能看到了两条信息，却选错了适用条件。',
@@ -145,6 +149,65 @@ class DemoBackend:
         elif task.stage == "extract":
             lines = [x for x in payload["excerpt"].splitlines() if len(x) >= 15]
             output = {"observations": [{"statement": "合成资料提出一个待检验的诊断场景；没有实测结果。", "quote": lines[1] if len(lines) > 1 else lines[0], "kind": "author_claim", "conditions": "synthetic example only", "source_section": "demo paragraph"}]}
+        elif task.stage.startswith('opening_'):
+            angle = {'prior': '要区分找齐资料和用对资料。', 'evidence': '可以核对模型真正收到的原文。',
+                     'value': '答错的原因会改变补充材料的决定。', 'alternative': '输入也可能被截断。',
+                     'score': '两种解释指向不同的改进方向。'}[task.stage[8:]]
+            output = {'findings': [dict(proposal_id=p['id'], reason=angle,
+                consequence=p['entry_reason'], evidence_ids=refs,
+                **({'score': '6'} if task.stage == 'opening_score' else {}))
+                for p in payload['proposals']]}
+        elif task.stage == 'brainstorm_ideas':
+            output = DemoBackend.generate(self, replace(task, stage='explore_problems')).output
+            seed = output['problem_seeds'][-1]
+            seed['entry_reason'] = '同一份材料改变位置后，模型也许转而依赖另一条依据。'
+            seed.update(premise='获取到的材料可能相同。', competing_explanation='输入可能被截断。',
+                        decisive_condition='完整保留所有原句。', available_signal='实际输入和位置。',
+                        paper_ids=papers, evidence_ids=refs)
+            output = {'problem_seeds': [seed]}
+        elif task.stage == 'merge_directions':
+            pool = DemoBackend.generate(self, replace(task, stage='explore_problems')).output
+            origins = [dict(direction_id=s['id'], reason=s['entry_reason'],
+                proposal_ids=[c['id'] for c in payload['proposals'] if c['question'] == s['question']])
+                for s in pool['problem_seeds']]
+            used = {pid for item in origins for pid in item['proposal_ids']}
+            output = dict(pool=pool, origins=origins, deferred=[
+                dict(proposal_id=p['id'], reason='演示只深入讨论与当前研究目标直接相关的两条线索。')
+                for p in payload['proposals'] if p['id'] not in used])
+        elif task.stage in {'group_argument', 'group_revision'}:
+            output = DemoBackend.generate(self, replace(task, stage='deepen_problem')).output
+            case = output['opportunity']
+            output.update(claim=case['bottleneck_hypothesis'],
+                grounding=dict(kind='inference', starting_point=case['prior_art_delta'],
+                               reason=case['derivation'], evidence_ids=refs))
+            if task.stage == 'group_revision':
+                output['reply'] = '先确认材料是否完整，再讨论采用哪条依据。'
+                output['claim'] = '在材料完整时，' + output['claim']
+        elif task.stage == 'group_brainstorm':
+            order = payload['opportunity_id'] == 'order'
+            output = dict(opportunity_id=payload['opportunity_id'], premise='输入中可能包含相反的说法。',
+                insight='只改变排列顺序也可能改变选择。' if order else '模型可能认错了结论的适用对象。',
+                alternative='输入也可能被截断。', decisive_condition='全部原句都已进入输入。',
+                available_signal='保留下来的原句及位置。', evidence_ids=refs)
+        elif task.stage == 'group_exchange':
+            output = dict(opportunity_id=payload['opportunity_id'], questions=[
+                dict(target_id=other, contrast='两种解释都可能产生相同的回答。',
+                     question=('如果每次都选错同一条依据，顺序稳定还有意义吗？' if other == 'order'
+                               else '如果适用条件没有变，为什么调换顺序会改变回答？'),
+                     evidence_ids=refs) for other in payload['targets']])
+        elif task.stage == 'group_defense':
+            output = dict(opportunity_id=payload['opportunity_id'],
+                replies=[dict(from_id=q['from_id'], reply='材料完整时，依据是否适用和位置影响可以分开讨论。',
+                              effect='同时保留依据是否适用的判断。', evidence_ids=refs)
+                         for q in payload['questions']],
+                position='revise', final_claim=payload['assigned'],
+                revision='把完整输入作为比较的前提。', remaining_assumption='需要能看到完整输入。', evidence_ids=refs)
+        elif task.stage == 'panel_brainstorm':
+            output = dict(perspectives=[dict(opportunity_id=item['opportunity_id'],
+                    strongest_case=item['final_claim'], blind_spot='材料不完整也可能带来相同表现。')
+                for item in payload['defenses']],
+                connecting_insight='回答不受顺序影响，依然可能稳定地用错依据。',
+                deciding_condition='如果材料完整，判断应随适用条件变化。', evidence_ids=refs)
         elif task.stage in {'explore_problems', 'deepen_problem'}:
             base = DemoBackend.generate(self, replace(task, stage='map')).output
             if task.stage == 'explore_problems':

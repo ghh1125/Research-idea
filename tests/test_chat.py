@@ -127,9 +127,19 @@ raise SystemExit(worker.main())
         self.assertIn('haiku', self.events[-1][1])
         self.assertNotIn('gpt-', self.events[-1][1])
 
+    async def test_group_picker_lists_only_the_seven_members_of_a_chosen_team(self):
+        await self.chat.handle('/agents groups')
+        pick = AsyncMock(side_effect=['第 5 组', 'g5-score', 'claude', 'sonnet'])
+        with patch.object(self.chat, 'pick', pick):
+            await self.chat.handle('/agent')
+        self.assertEqual(len(pick.await_args_list[0].args[1]), 6)
+        self.assertEqual(len(pick.await_args_list[1].args[1]), 7)
+        self.assertTrue(all('g5-' in name for name in pick.await_args_list[1].args[1]))
+        self.assertEqual(load_config(self.project)['agent_models']['g5-score']['model'], 'sonnet')
+
     async def test_optional_reviewer_setting_does_not_start_research(self):
         await self.chat.handle('/agents')
-        self.assertIn('已关闭', self.events[-1][1])
+        self.assertIn('单课题组已开启', self.events[-1][1])
         await self.chat.handle('/agents on')
         self.assertEqual(len(self.events), 2)
         self.assertIn('已开启', self.events[-1][1])
@@ -394,8 +404,12 @@ raise SystemExit(worker.main())
         self.assertNotIn('design', [e['tag'] for e in events])
         self.assertEqual(sum(e['tag'] == 'idea' for e in events), 1)
         final = next(e['text'] for e in events if e['tag'] == 'idea')
-        for label in ('Background', 'Existing methods', 'Problem', 'Motivation', '研究主张'):
+        for label in ('背景', '现有方法', '我们发现的潜在问题', '研究动机', '我们的 Idea', '核心猜想'):
             self.assertIn(label, final)
+        self.assertNotIn('为什么优先研究', final)
+        self.assertNotIn('相关论文', final)
+        self.assertNotIn('Background ·', '\n'.join(e['text'] for e in events if e['tag'] == 'concept'))
+        self.assertTrue(any(e['tag']=='saved' and '/report' in e['text'] and 'report.md' in e['text'] for e in events))
         self.assertNotIn('技术参考', final)
         self.assertNotIn('第一步验证', final)
         self.assertNotIn('<details>', final)

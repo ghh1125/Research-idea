@@ -61,7 +61,7 @@ class NeighborhoodTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.temp.name))
         self.store.set('topic', 'Improve useful reasoning from available information')
-        self.cfg = dict(DEFAULTS, backend='codex', builtin_skills=False, max_candidates=1, max_seconds=60)
+        self.cfg = dict(DEFAULTS, multi_agent=False, backend='codex', builtin_skills=False, max_candidates=1, max_seconds=60)
         self.backend = Backend()
         self.events = []
         self.controller = Controller(self.store, self.backend, self.cfg,

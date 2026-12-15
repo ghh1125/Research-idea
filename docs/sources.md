@@ -2,6 +2,16 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](sources.zh-CN.md)
 
+## Independent proposals, review and source selection · 2026-12-15
+
+| Public reference | How it informed the workflow |
+| --- | --- |
+| [ARIS research-lit](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-lit/SKILL.md) and [novelty-check](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/novelty-check/SKILL.md) | Use targeted questions and alternate terms to find the closest prior response. Inspect its operating conditions before judging overlap. |
+| [ARIS idea-creator](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md) and [Supervisor-Skills](https://github.com/HKUSTDial/Supervisor-Skills) | Generate alternatives before choosing. Give each proposal a competing explanation, a source to check and a reason to revise the choice. |
+| [ARIS Research Wiki](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-wiki/SKILL.md) | Separate the full project record from the material needed for the next decision. In this repository, SQLite keeps sources, discussion versions and role outputs. A local index retrieves relevant passages and debates. |
+| [CVF Open Access](https://openaccess.thecvf.com/menu), [Crossref REST filters](https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/), [ACM MM 2025](https://acmmm2025.org/accepted-regular-papers/) and [ACM MM 2026](https://2026.acmmm.org/site/technical-programme.html) | Distinguish main-conference indexes, publisher volumes and organizer track lists. Keep the source of the venue and the source of the paper text separate. |
+
+The local controller handles model routing, project history, roundtable exchanges, sources and both discussion checkpoints. These references are design inputs only.
 ## Comparing questions before committing to a direction · 2026-12-14
 
 | Source | Adaptation in Research-idea |

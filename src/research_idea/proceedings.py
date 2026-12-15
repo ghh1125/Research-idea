@@ -5,6 +5,8 @@ titles select reading targets and never establish contribution overlap.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import date, datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
@@ -13,7 +15,8 @@ import time
 
 from .selection import rank_metadata
 
-SUPPORTED_VENUES = {'ACL', 'EMNLP', 'NAACL', 'ICML', 'NeurIPS', 'ICLR', 'COLM'}
+VISION_VENUES = {'CVPR', 'ICCV', 'ACMMM'}
+SUPPORTED_VENUES = {'ACL', 'EMNLP', 'NAACL', 'ICML', 'NeurIPS', 'ICLR', 'COLM'} | VISION_VENUES
 
 
 class Node:
@@ -58,7 +61,12 @@ class Document(HTMLParser):
 
 
 def parse_index(html, url, venue, year):
-    from .literature import normalize_paper
+    if venue in {'CVPR', 'ICCV'}:
+        from .cvf import parse_cvf
+        return parse_cvf(html, url, venue, year)
+    if venue == 'ACMMM':
+        from .acm_mm import parse_accepted
+        return parse_accepted(html, url, year)
     nodes = list(Document(html).root.walk())
     title = next((n.text() for n in nodes if n.tag == 'title'), '')
     month = ''
@@ -131,21 +139,66 @@ def parse_index(html, url, venue, year):
                 # This official list has no per-paper links. Keep its provenance
                 # and title without inventing an OpenReview ID or a PDF address.
                 records.append({'title': name, 'url': url, 'abstract': ''})
-    result = []
     precise = re.search(r'on (\d{2} [A-Z][a-z]+ \d{4})\.', title) if venue == 'ICML' else None
+    published = datetime.strptime(precise[1], '%d %B %Y').date().isoformat() if precise else ''
+    return official_records(records, url, venue, year, published, month=month)
+
+
+def official_records(records, url, venue, year, published='', *, month=''):
+    from .literature import normalize_paper
+    result = []
     for record in records:
         record.update(year=year, venue=venue, source='official_proceedings', content_kind='abstract',
                       conference_year=year, edition_basis='official_proceedings',
                       venue_evidence=url, venue_name=venue, publication_date_precision='month' if month else 'year',
                       publication_period=f'{year}-{month}' if month else str(year))
-        if precise:
-            record['publication_date'] = datetime.strptime(precise[1], '%d %B %Y').date().isoformat()
+        if published:
+            record['publication_date'] = published
             record['publication_date_precision'] = 'day'
         result.append(normalize_paper(record))
     return result
 
 
 def discover_proceedings(query, venues, limit, deadline, scope, coverage):
+    """Let independent sites use the same wall-clock window, one worker per family."""
+    from .cvf import discover_cvf
+    from .acm_mm import discover_acm_mm
+    from .literature import LiteratureError, deduplicate
+    if scope['conference_policy'] != 'latest' and venues and scope.get('since'):
+        end = int((scope.get('until') or date.today().isoformat())[:4])
+        if int(scope['since'][:4]) < end - 1:
+            coverage.setdefault('gaps', []).append(
+                f'Bounded official fallback covers {end - 1}–{end} only for ' + ', '.join(venues))
+    families = [(_discover_indexes, [v for v in venues if v not in VISION_VENUES]),
+                (discover_cvf, [v for v in venues if v in {'CVPR', 'ICCV'}]),
+                (discover_acm_mm, [v for v in venues if v == 'ACMMM'])]
+    families = [(fn, group) for fn, group in families if group]
+
+    def run(fn, group):
+        local = {'gaps': [], 'official_proceedings': [], 'conference_editions': {}}
+        try:
+            papers = fn(query, group, limit, deadline, scope, local)
+        except (LiteratureError, ValueError, OSError) as exc:
+            local['gaps'].append('/'.join(group) + ' official index: ' + str(exc))
+            papers = []
+        return papers, local
+
+    if len(families) <= 1:
+        results = [run(fn, group) for fn, group in families]
+    else:
+        with ThreadPoolExecutor(max_workers=len(families)) as pool:
+            jobs = [pool.submit(copy_context().run, run, fn, group) for fn, group in families]
+            results = [job.result() for job in jobs]
+    papers = []
+    for records, local in results:
+        coverage.setdefault('gaps', []).extend(local['gaps'])
+        coverage.setdefault('official_proceedings', []).extend(local['official_proceedings'])
+        coverage.setdefault('conference_editions', {}).update(local['conference_editions'])
+        papers.extend(records)
+    return deduplicate(papers)
+
+
+def _discover_indexes(query, venues, limit, deadline, scope, coverage):
     from .literature import _request_bytes, _remaining, LiteratureError, deduplicate
     from .search_scope import exclusion_reason
     records, attempts = [], coverage.setdefault('official_proceedings', [])

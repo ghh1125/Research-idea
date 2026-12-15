@@ -84,6 +84,11 @@ def problem_text(store, detail=False):
                              ('why_it_matters', '为什么值得研究'), ('research_need', '由此需要推进什么')]:
             if detail or field in {'prior_art_delta', 'why_it_matters', 'research_need'}:
                 lines += ['', f'**{label}：** ' + (case[field] if detail else concise(case[field]))]
+        if answer := problem.get('defenses', {}).get(case['id']):
+            lines += ['', '**答辩后主张**  ' + answer['final_claim']]
+            if detail:
+                from .presentation import activity_summary
+                lines += ['', activity_summary('group_defense', answer, citations)]
         contrast = problem.get('problem_contrasts', {}).get(case['id'], {})
         entry = entries.get(case['id']) or contrast.get('entry', {})
         for field, label in [('alternative', '另一种可能'), ('distinction', '关键分歧'),
@@ -222,8 +227,15 @@ def direction_text(store, pool, detail=False):
                       '**共同依赖的条件：** ' + synthesis['shared_premise'],
                       '**条件如何变化：** ' + synthesis['changing_condition'],
                       '**由此可能发生什么：** ' + synthesis['possible_consequence']]
-    for seed in pool['problem_seeds']:
-        lines += ['', '### ' + seed['id'] + ' · ' + seed['question'], '', seed['entry_reason']]
+    from .agent_models import ROLE_LABELS
+    from .team_memory import direction_origin
+    record = store.get('brainstorm') or {}
+    for i, seed in enumerate(pool['problem_seeds'], 1):
+        lines += ['', f"### 方向 {i} · " + seed['question'], '', seed['entry_reason']]
+        if row := direction_origin(record, seed):
+            lines += ['', '**构思来源**  ' + '、'.join(ROLE_LABELS[k] for k in row['authors'])]
+            if detail and row['reason'] != seed['entry_reason']:
+                lines += ['', '**为什么保留**  ' + row['reason']]
     lines += ['', '可以纠正背景、补充你关心的困难，或调整要深入的方向。/continue 后逐个深入比较这些问题。']
     return citations.text('\n'.join(lines), compact=not detail)
 
@@ -241,9 +253,10 @@ def apply_discussion(controller, checkpoint, result, context):
             raise ValueError('Return zero or one revised direction pool')
         if result['updated_pool']:
             working = deepcopy(result['updated_pool'][0])
+        from .agent_models import MAX_GROUPS
         cases = working['problem_seeds']
-        if not cases or len(cases) > 4 or len({c['id'] for c in cases}) != len(cases):
-            raise ValueError('Keep one to four distinct research directions')
+        if not cases or len(cases) > MAX_GROUPS or len({c['id'] for c in cases}) != len(cases):
+            raise ValueError('Keep one to five distinct research directions')
         for case in cases:
             if not all(case[k].strip() for k in ('id', 'question', 'entry_reason')):
                 raise ValueError('Explain each direction and its connection to the goal')
@@ -316,6 +329,7 @@ def discuss(controller, message):
     stage = 'discuss_direction' if kind == 'direction' else 'discuss_question'
     memory = memory_context(store, message['content'])
     memory.update(delivery_for_discussion(store, checkpoint))
+    from .team_memory import discussion_lookup, discussion_view
     supplied = supplied_user_ids(memory)
     context = controller.ideation_context(focus=message['content'])
     pending = store.get('pending_discussion') or {}
@@ -329,8 +343,9 @@ def discuss(controller, message):
     if pending.get('key') == token:
         result = pending['result']
     else:
-        result = controller.task(stage, {**context, **memory, 'discussion_kind': kind,
-            'problem_model': checkpoint['current'], 'current_user_message': message,
+        history = discussion_lookup(store, checkpoint, message['content'])
+        result = controller.task(stage, {**context, **memory, **history, 'discussion_kind': kind,
+            'problem_model': discussion_view(previous, history), 'current_user_message': message,
             'previous_discussion_focus': previous_focus(checkpoint),
             'source_work_done': False}, checked, publish=False)
         store.set('pending_discussion', {'key': token, 'result': result})
@@ -364,8 +379,9 @@ def discuss(controller, message):
             if value['research_requests']:
                 raise ValueError("Use this turn's reading results; further questions belong to the next discussion turn")
             revised_memory(store, value['memory_updates'], supplied)
-        followup = controller.task(stage, {**context, **memory, 'discussion_kind': kind,
-            'problem_model': working, 'current_user_message': message, 'source_work_done': True,
+        history = discussion_lookup(store, working_checkpoint, message['content'])
+        followup = controller.task(stage, {**context, **memory, **history, 'discussion_kind': kind,
+            'problem_model': discussion_view(working, history), 'current_user_message': message, 'source_work_done': True,
             'reading_result': reading_result_view(work), 'previous_discussion': result,
             'previous_discussion_focus': previous_focus(checkpoint),
             'research_intent': effective_intent,

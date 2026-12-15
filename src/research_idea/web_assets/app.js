@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const state = {
   token: '', projects: [], project: null, tab: 'discussion',
-  providers: [], roles: [], routing: null, catalogs: new Map(), loading: new Map(),
+  providers: [], roles: [], groupRoles: [], teamTab:0, roomSeat:'', routing: null, catalogs: new Map(), loading: new Map(),
   busy: false, fetching: false, epoch: 0, fingerprint: '', toastTimer: null,
   connected: true, details: false, viewStates: new Map(), paperFilters: new Map(),
   groups: [], follow: new Set()
@@ -14,7 +14,7 @@ const storage = {
 };
 const modelName = id => ({'gpt-6-astra': 'GPT 6 astra', 'gpt-6.1-sol': 'GPT 6.1 sol', 'gpt-6.1-terra': 'GPT 6.1 terra', 'gpt-6-sol': 'GPT 6 sol', 'gpt-6-luna': 'GPT 6 luna'}[id] || id || '沿用配置');
 const effortName = id => ({'':'沿用配置',low:'轻量 · low',medium:'标准 · medium',high:'深入 · high',xhigh:'极高 · xhigh',max:'最高 · max',ultra:'超高 · ultra',minimal:'极简 · minimal',none:'关闭 · none'}[id] || id);
-const labels = {start:'开始',search:'检索文献',paper:'找到论文',read:'阅读文献',analysis:'分析进展',skill:'研究方法',concept:'研究构思',direction:'方向讨论',problem:'问题讨论',idea:'研究主张',error:'这一步未完成',budget:'预算提醒',stopped:'已暂停',update:'本轮修改',detail:'详细分析',retry:'正在重试',recovered:'已恢复',gap:'文献获取情况',saved:'已保存',system:'研究设置'};
+const labels = {review:'课题组评议',start:'开始',search:'检索文献',paper:'找到论文',read:'阅读文献',analysis:'分析进展',skill:'研究方法',concept:'研究构思',direction:'方向讨论',problem:'问题讨论',idea:'研究主张',error:'这一步未完成',budget:'预算提醒',stopped:'已暂停',update:'本轮修改',detail:'详细分析',retry:'正在重试',recovered:'已恢复',gap:'文献获取情况',saved:'已保存',system:'研究设置'};
 
 function inline(text) {
   // Escape each source token once; never run replacements on generated HTML.
@@ -156,6 +156,7 @@ function projectRow(item, current) {
   </div>`;
 }
 function usageRow(glyph, label, used, limit, unit) {
+  if (!limit) return `<div class="usage-row unmetered"><span>${icon(glyph)}${label}</span><span><b>${used}</b> ${unit} · 不限</span></div>`;
   return `<div class="usage-row"><span>${icon(glyph)}${label}</span><span><b>${used}</b> / ${limit} ${unit}</span></div>
     <progress aria-label="${label}" value="${Math.min(used,limit)}" max="${limit}"></progress>`;
 }
@@ -185,7 +186,8 @@ function renderSidebar() {
   if (!p) return;
   renderProjects();
   replaceIfChanged($('steps'), p.steps.map(progressLabel).join(''));
-  replaceIfChanged($('usage'), usageRow('calls','模型调用',p.calls || 0,p.max_calls,'次') +
+  replaceIfChanged($('usage'), p.demo ? '<p class="muted small">离线演示 · 未调用真实模型</p>' :
+    usageRow('calls','模型调用',p.calls || 0,p.max_calls,'次') +
     usageRow('clock','运行时间',Math.floor((p.elapsed || 0)/60),Number((p.max_seconds/60).toFixed(2)),'分钟'));
   $('project-title').textContent = title(p.title);
   $('project-title').title = p.title;
@@ -253,7 +255,7 @@ function reviewButton(p) {
     `<button class="button secondary" data-review="-1">${icon('group')}<span>复核意见 · ${p.review_notes.length}</span></button>` : '';
 }
 function scoreButton(p) {
-  if (p.status !== 'completed' || !p.brief) return '';
+  if (p.status !== 'completed' || !p.brief || (p.demo && !p.brief.score)) return '';
   if (p.brief.score) return `<button class="button secondary score-link" data-show-score>Idea 评分 · ${esc(p.brief.score.overall)}/10</button>`;
   return `<button class="button secondary" data-action="score" ${p.busy ? 'disabled' : ''}>${p.busy ? '处理中…' : '给 Idea 打分 · '+(p.brief.scorer ? esc(p.brief.scorer)+' · ' : '')+'通常 1 次调用'}</button>`;
 }
@@ -263,7 +265,7 @@ function sources(items) {
 function judgmentPanel(a, question, key, role='主研究者') {
   if (!a?.level) return '';
   const draft=`关于「${question}」，我想追问${role}的判断「${a.judgment}」\n最拿不准的是「${a.assumption}」\n哪些依据支持这一步？如果它不成立，你还会作出同样的判断吗？`;
-  const canDiscuss=state.project && !state.project.busy && (state.project.can_continue || state.project.status==='completed');
+  const canDiscuss=state.project && !state.project.demo && !state.project.busy && (state.project.can_continue || state.project.status==='completed');
   return `<details class="judgment" data-detail="judgment-${esc(key)}">
     <summary>为什么这样判断 <span>${esc(a.level)}${a.impact ? ' · '+esc(a.impact) : ''}</span>${icon('down')}</summary>
     <div class="prose">
@@ -299,15 +301,23 @@ function discussionCard(p) {
     <div class="actions"><button class="button secondary" data-discussion>${icon('doc')}${direction ? '查看方向与依据' : '查看完整论证'}</button></div>
   </div>`;
 }
+function ideaCard(p) {
+  const b=p.brief, c=b.idea_card || {...b,idea:b.research_claim};
+  const sections=[['background','背景'],['existing_methods','现有方法'],
+    ['problem','我们发现的潜在问题'],['motivation','研究动机'],['idea','我们的 Idea']];
+  return `<div class="discussion-card idea-card"><h2>${inline(b.title)}</h2>
+    ${sections.filter(([key])=>c[key]).map(([key,label])=>
+      `<section><h3>${label}</h3><p>${inline(c[key])}</p></section>`).join('')}
+    ${c.takeaway ? `<blockquote class="claim"><strong>核心猜想</strong>${inline(c.takeaway)}</blockquote>` : ''}
+    ${judgmentPanel(b.assessment,b.title,'claim')}
+    <div class="actions"><button class="button secondary" data-full-report>${icon('doc')}查看完整报告</button>${scoreButton(p)}${reviewButton(p)}</div></div>`;
+}
 function messageCard(p, e, i) {
   const user = e.role === 'user';
   const label = user ? '你' : e.tag ? headingFor(e.tag) : 'Research Idea';
   let body;
   if (e.current && e.tag === 'idea' && p.brief) {
-    body = `<div class="discussion-card"><h2>${inline(p.brief.title)}</h2>
-      <div class="prose">${markdown(p.brief.research_claim)}</div>
-      ${judgmentPanel(p.brief.assessment,p.brief.title,'claim')}
-      <div class="actions"><button class="button secondary" data-tab="report">${icon('doc')}查看完整主张</button>${scoreButton(p)}${reviewButton(p)}</div></div>`;
+    body = ideaCard(p);
   } else if (e.current && e.tag !== 'idea' && p.discussion?.questions?.length) {
     body = discussionCard(p);
   } else if (e.tag && !e.current && e.text.length > 500) {
@@ -354,7 +364,7 @@ function filterActivity() {
   if (events.length === 1) $('activity-list').querySelector('details').open = true;
 }
 function followupButton(question, point, revise=false) {
-  if (!point || !(state.project.can_continue || state.project.status === 'completed')) return '';
+  if (!point || state.project.demo || !(state.project.can_continue || state.project.status === 'completed')) return '';
   const draft = revise
     ? `关于「${question}」，评分中有一条建议「${point}」。请对照论文判断这条建议是否成立。若有帮助，请围绕我原来的目标修改问题和动机，并告诉我具体改了哪里。`
     : `关于「${question}」，复核中有一条意见「${point}」。这点的依据是什么？它会怎样改变我们的问题或动机？`;
@@ -408,7 +418,7 @@ function showScore() {
     <div class="prose">${markdown(s.rationale)}</div></div>
     <p class="muted">${s.model ? '评分模型 · '+esc(s.model) : '独立评阅这版主张'}。总分衡量选题潜力，判断把握只针对给分理由。</p>
     ${judgmentPanel(s.assessment,b.title,'grade','评分者')}
-    ${s.can_regrade ? `<button class="button secondary" data-action="score" ${state.project.busy ? 'disabled' : ''}>用 ${esc(b.scorer)} 重新评分 · 通常 1 次调用</button>` : ''}
+    ${!state.project.demo && s.can_regrade ? `<button class="button secondary" data-action="score" ${state.project.busy ? 'disabled' : ''}>用 ${esc(b.scorer)} 重新评分 · 通常 1 次调用</button>` : ''}
     <div class="prose review-items">
       <h3>最值得改的一点</h3>${markdown(s.improvement)}${followupButton(b.title,s.improvement,true)}
       <h3>最强异议</h3>${markdown(s.objection)}${followupButton(b.title,s.objection)}
@@ -687,15 +697,20 @@ function nextStep(p) {
 }
 function updateControls() {
   const p = state.project, busy = !!(p?.busy || state.busy), draft = $('composer').value.trim();
-  $('send').disabled = !p || state.busy || (p.busy && !draft.startsWith('/')) || !state.connected || !draft;
+  $('send').disabled = !p || p.demo || state.busy || (p.busy && !draft.startsWith('/')) || !state.connected || !draft;
   $('new-project').disabled = state.busy || !state.connected;
   for (const id of ['model','effort','settings-open','budget-open','attachment-open','quick-agents']) {
-    $(id).disabled = !p || busy || !state.connected;
+    $(id).disabled = !p || p.demo || busy || !state.connected;
   }
   $('records-open').disabled = !p || state.busy || !state.connected;
   if (!p) return;
+  $('composer-form').hidden=!!p.demo;
+  $('composer-hints').hidden=!!p.demo;
   $('agent-control').hidden = !canChooseReviews(p);
-  $('quick-agents').setAttribute('aria-pressed',String(!!p.config.multi_agent));
+  const modeLabel=!p.config.multi_agent?'协作已关':p.config.team_mode==='groups'?'多课题组':'单课题组';
+  $('quick-agents').querySelector('span').textContent=modeLabel;
+  $('quick-agents').setAttribute('aria-label','选择课题组模式，当前'+modeLabel);
+  $('quick-agents').classList.toggle('groups',modeLabel==='多课题组');
   $('composer').placeholder = p.busy ? '运行中也可以先写下想法，完成后再发送…' :
     isNew(p) ? '输入研究方向、具体问题，或一段初步想法…' : '继续追问、纠正，或补充你的想法…';
   const next = nextStep(p);
@@ -714,7 +729,9 @@ function updateControls() {
       ${p.external ? '' : `<button class="stop-button" data-action="stop" ${p.stopping || state.busy ? 'disabled' : ''}>停止运行</button>`}`);
   }
   let html='';
-  if (next) {
+  if (p.demo) {
+    html='<span>离线演示 · 合成材料，点击教室回看讨论</span><button type="button" class="button primary" data-new-research>新建研究</button>';
+  } else if (next) {
     const [mode,label,button]=next;
     const blocked=state.busy || !state.connected || (mode!=='retry' && draft);
     html=`<span>${esc(label)}</span>${p.can_continue ? '<button class="text-button" data-discussion>查看详情</button>' : ''}
@@ -723,13 +740,13 @@ function updateControls() {
   replaceIfChanged($('next-action'),html);
 }
 function render(force=false) {
-  renderSidebar(); renderModels(); updateControls(); renderContent(force);
+  renderSidebar(); renderModels(); updateControls(); renderContent(force); renderClassroom(state.project);
 }
 async function selectProject(ident) {
   saveDraft();
   state.busy = true; updateControls();
   try {
-    const p = await api('/api/projects/' + encodeURIComponent(ident));
+    const p = await api('/api/projects/' + encodeURIComponent(ident)+'?compact=1');
     state.project = p; state.tab = 'discussion'; storage.set('selected', ident);
     $('composer').value = storage.get('draft:' + ident);
     resizeComposer();
@@ -743,7 +760,7 @@ async function refresh(immediate=false) {
   const ident = state.project?.id;
   try {
     if (!state.connected) state.token=(await api('/api/session')).token;
-    const [list,p] = await Promise.all([api('/api/projects'),ident ? api('/api/projects/'+encodeURIComponent(ident)) : Promise.resolve(null)]);
+    const [list,p] = await Promise.all([api('/api/projects'),ident ? api('/api/projects/'+encodeURIComponent(ident)+'?compact=1') : Promise.resolve(null)]);
     if (epoch!==state.epoch || ident!==state.project?.id || (!immediate && state.busy)) return;
     state.projects = list.projects; if (p) state.project = p;
     connection(true); render();
@@ -771,8 +788,9 @@ function savedNotice(values, config) {
     return config.multi_agent ? '模型分工已保存，自动复核已开启。' :
       '模型分工已保存。自动复核已关闭，可在设置中开启。';
   }
+  if (values.team_mode && config.multi_agent) return config.team_mode==='groups'?'已切换到多课题组，点教室查看各组进展':'已切换到单课题组';
   if ('multi_agent' in values) {
-    return config.multi_agent ? '已开启选题复核和 Idea 评分，通常多 5 次调用' : '已关闭多 Agent 复核';
+    return config.multi_agent ? '已开启独立构思、选题复核与评分' : '已关闭多 Agent 复核';
   }
   return '设置已保存';
 }
@@ -804,8 +822,13 @@ async function action(mode, message='') {
       state.details=result.details;
       renderContent(true);
     }
-    if(['papers','report','memory'].includes(result.ui))setTab(result.ui);
-    else if(result.ui==='settings')openSettings(result.panel);
+    if (result.ui==='report' && (state.project.report_path || state.project.report)) await viewReport();
+    else if (['papers','report','memory'].includes(result.ui)) setTab(result.ui);
+    else if (result.ui==='settings') {
+      openSettings(result.panel, result.team || 0);
+      if (result.team && state.project.config.team_mode!=='groups')
+        notify('切换到多课题组后，就能给第 '+result.team+' 组分配模型。');
+    }
     else if(result.ui==='help')openHelp();
     else if(result.ui==='reasoning' && !levelsFor(state.project.config).length) {
       notify('当前模型由厂商管理思考强度。可在设置的“Agent 模型”页更换连接。');
@@ -819,7 +842,7 @@ function setTab(tab) {
   if (!['discussion','papers','report','memory'].includes(tab)) return;
   state.tab = tab;
   for (const b of $('tabs').querySelectorAll('[data-tab]')) { if(b.dataset.tab === tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); }
-  updateControls(); renderContent(true);
+  updateControls(); renderContent(true); renderClassroom(state.project);
 }
 
 function routingDraft(p) {
@@ -829,7 +852,7 @@ function routingDraft(p) {
 function routingChanges(draft,p) {
   if (draft.id!==p.id) throw new Error('当前研究已切换，请重新打开设置。');
   const {id,main,...agents}=draft, changes={};
-  for (const role of state.roles) {
+  for (const role of [...state.roles,...state.groupRoles]) {
     const choice=draft[role.id];
     if (choice && !usesCLI(choice.backend) && !choice.model) {
       throw new Error('请给“'+role.label+'”选择模型，或恢复跟随主研究者。');
@@ -844,9 +867,10 @@ function menu(role,field,name,options,current,disabled=false) {
     ${options.map(([key,label])=>`<option value="${esc(key)}" ${key===current?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
 }
 function agentRow(role,draft) {
-  const choice=draft[role.id], main=draft.main;
+  const local=/^g[1-5]-/.test(role.id) && !role.id.endsWith('-lead');
+  const choice=draft[role.id], main=local && draft[role.id.slice(0,2)+'-lead'] || draft.main;
   const backends=state.providers.map(p=>[p.id,p.label]);
-  if (role.id!=='main') backends.unshift(['','跟随主研究者']);
+  if (role.id!=='main') backends.unshift(['',local?'跟随本组主研究者':role.id.endsWith('-lead')?'跟随总主研究者':'跟随主研究者']);
   const connection=menu(role,'backend','连接方式',backends,choice?.backend || '');
   let controls;
   if (!choice) {
@@ -872,7 +896,7 @@ function agentRow(role,draft) {
   return `<div class="agent-row" data-role="${esc(role.id)}"><b>${esc(role.label)}</b>${connection}${controls}</div>`;
 }
 function selectedBackends(draft) {
-  return [...new Set(state.roles.map(r=>draft[r.id]?.backend).filter(Boolean))];
+  return [...new Set([...state.roles,...state.groupRoles].map(r=>draft[r.id]?.backend).filter(Boolean))];
 }
 function renderAgents() {
   const draft=state.routing;
@@ -880,14 +904,15 @@ function renderAgents() {
   const active=document.activeElement;
   const restore=active?.dataset.field && active.closest('.agent-row')?.dataset.role;
   const header='<div class="agent-columns" aria-hidden="true"><span>角色</span><span>连接方式</span><span>模型</span><span>思考强度</span></div>';
-  replaceIfChanged($('agent-grid'),header+state.roles.map(r=>agentRow(r,draft)).join(''));
+  const roles=teamTabs();
+  replaceIfChanged($('agent-grid'),header+roles.map(r=>agentRow(r,draft)).join(''));
   if (restore && !active.isConnected) {
     $('agent-grid').querySelector(`[data-role="${restore}"] [data-field="${active.dataset.field}"]`)?.focus({preventScroll:true});
   }
   const providers=selectedBackends(draft);
   $('agent-routing-help').textContent=!$('agent-enabled').checked ?
-    '关闭时保留分工，主研究者照常工作。开启后自动复核和评分，通常多 5 次调用。' :
-    canChooseReviews(state.project) ? '主研究者负责检索、阅读、讨论和写作。下面五个角色通常各调用一次。' :
+    '已关闭协作，主研究者照常工作。下方已配置的分工会保留。' :
+    canChooseReviews(state.project) ? '各角色可选不同厂商。选择后，相关研究材料会发送给对应服务。' :
     '更改分工只对后续调用生效。已完成的主张可在评分详情里单独重新评分。';
   $('agent-reset').disabled=Object.keys(draft).length===2;
   $('agent-refresh').disabled=providers.some(b=>state.loading.has(catalogKey(b)));
@@ -927,11 +952,15 @@ function settingsPanel(key='general') {
     renderAgents();
   }
 }
-function openSettings(panel='general') {
+function openSettings(panel='general',team=0) {
   const p = state.project;
   if (!p || p.busy) return;
   const c=p.config, f=$('settings-form').elements;
   state.routing=routingDraft(p);
+  state.teamTab=team;
+  f.team_mode.value=c.team_mode || 'single';
+  f.group_max_calls.value=c.group_max_calls || '';
+  f.group_minutes.value=c.group_max_seconds ? c.group_max_seconds/60 : '';
   for (const k of ['max_calls','max_papers','timeout_s','constraints','search_date_mode','strategy_months','novelty_months',
                    'search_since','search_until','conference_policy','search_results_per_query','max_candidates']) {
     f[k].value=c[k] ?? '';
@@ -971,6 +1000,12 @@ function editedSettings(f,c) {
   };
   for (const key of ['max_calls','max_papers','timeout_s','search_results_per_query','max_candidates']) {
     values[key]=Number(f[key].value);
+  }
+  if (f.team_mode) {
+    values.team_mode=f.team_mode.value;
+    values.group_max_calls=Number(f.group_max_calls.value);
+    values.group_max_seconds=Math.round(Number(f.group_minutes.value)*60);
+    if (Number(f.group_minutes.value)>0 && !values.group_max_seconds) throw new Error('时间上限最短为 1 秒，留空表示不限。');
   }
   if (values.search_date_mode==='fixed') {
     values.search_since=f.search_since.value;
@@ -1015,8 +1050,18 @@ async function openHelp() {
   try { const data=await api('/api/help'); $('command-guide').innerHTML=markdown(data.text); }
   catch(error) { $('command-guide').textContent=error.message; }
 }
-function downloadReport() {
-  const p=state.project;const body=reportText(p);if(!body)return;
+async function fullReport(p) {
+  if (p.report || !p.report_path) return reportText(p);
+  const data=await api('/api/projects/'+encodeURIComponent(p.id)+'/report');
+  if (!data.report) throw new Error('未找到已保存的报告，请重新导出。');
+  return data.report;
+}
+async function viewReport() {
+  const p=state.project, body=await fullReport(p);
+  if (state.project?.id===p.id) showResult('完整报告',body);
+}
+async function downloadReport() {
+  const p=state.project, body=await fullReport(p);if(!body)return;
   const url=URL.createObjectURL(new Blob([body],{type:'text/markdown;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='research-idea-'+p.id+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
@@ -1046,6 +1091,7 @@ async function restoreProject(ident) {
 }
 
 function bindEvents() {
+  bindClassroom();
   $('jump-latest').addEventListener('click',()=>{
     $('scroll-region').scrollTop=$('scroll-region').scrollHeight;
     trackScroll();
@@ -1055,6 +1101,9 @@ function bindEvents() {
     $('scroll-region').addEventListener(type,()=>state.follow.delete(state.project?.id),{passive:true});
   }
   $('new-project').addEventListener('click',()=>createProject().catch(handleError));
+  $('next-action').addEventListener('click',e=>{
+    if (e.target.closest('[data-new-research]') && !state.busy) createProject().catch(handleError);
+  });
   $('composer').addEventListener('input',()=>{resizeComposer();saveDraft();updateControls();});
   $('composer').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){event.preventDefault();if(!$('send').disabled)$('composer-form').requestSubmit();}});
   $('composer-form').addEventListener('submit',event=>{event.preventDefault();const text=$('composer').value.trim();if(text&&!$('send').disabled)action('chat',text).catch(handleError);});
@@ -1134,8 +1183,7 @@ function bindEvents() {
 
   $('quick-agents').addEventListener('click',()=>{
     if (!canChooseReviews(state.project) || state.busy) return;
-    const value=!state.project.config.multi_agent;
-    configure({multi_agent:value}).catch(handleError);
+    chooseTeamMode(state.project);
   });
   $('menu').addEventListener('click',()=>setSidebar($('sidebar').inert));
   $('sidebar-close').addEventListener('click',()=>{ setSidebar(false); $('menu').focus(); });
@@ -1188,7 +1236,7 @@ function bindEvents() {
     if(d.pin) projectOperation(d.pin,'pin').catch(handleError);
     if(d.archive) projectOperation(d.archive,'archive').catch(handleError);
     if(d.restore) restoreProject(d.restore).catch(handleError);
-    if(d.download) downloadReport();
+    if(d.download) downloadReport().catch(handleError);
     if(d.settings) settingsPanel(d.settings);
     if(d.command) action('chat',d.command).catch(handleError);
     if(d.activity!==undefined) showActivity(Number(d.activity));
@@ -1196,7 +1244,7 @@ function bindEvents() {
     if(d.showScore!==undefined) showScore();
     if(d.followup) useFollowup(d.followup);
     if(d.discussion!==undefined) showDiscussion();
-    if(d.fullReport!==undefined) showResult('完整报告',reportText(state.project));
+    if(d.fullReport!==undefined) viewReport().catch(handleError);
     if(d.paper) showPaper(d.paper);
     if(d.resetPapers!==undefined) updatePaperFilter(true);
     if(d.action) {
@@ -1214,7 +1262,7 @@ async function boot() {
   if(state.booting)return;state.booting=true;
   try {
     const session=await api('/api/session');state.token=session.token;
-    state.providers=session.providers;state.roles=session.roles;
+    state.providers=session.providers;state.roles=session.roles;state.groupRoles=session.group_roles || [];
     state.projects=(await api('/api/projects')).projects;
     const selected=storage.get('selected'); const target=state.projects.find(p=>p.id===selected)||state.projects.find(p=>p.id==='main')||state.projects[0];
     if(target)await selectProject(target.id);else await createProject();

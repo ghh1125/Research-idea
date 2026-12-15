@@ -4,9 +4,11 @@
 
 Check software regressions separately from live model behavior. `tests/test_discussion_focus.py` verifies follow-up persistence, restart, failed-attempt recovery, final commit after reading, compatibility with older pauses, and that unanswered questions do not block `/continue`. These tests do not establish that the model understands correctly.
 
-## Compare independent reviews with the default workflow
+## Compare a single group with a joint defense
 
-Use the same topic, source material and constraints in both runs. In one project enter `/agents on` before leaving the direction discussion. Save the two problem discussions without identifying their settings. Vary the order in which readers see them.
+In two projects, use the same topic, source snapshot, model settings, constraints and user decisions. Use `/agents single` in one and `/agents groups` in the other before starting. Record which initial proposals each mode keeps. For a controlled comparison of later work, confirm identical directions. Record model calls, prompt sizes, elapsed time and retrieved sources separately. Mask mode names, model names and scores. Vary the order in which readers see the two discussions. To isolate independent brainstorming, compare the two original proposals in `/why brainstorm` with the chosen directions.
+
+Check handoffs as well as conclusions. Ask about an unselected group, confirm that each objection has the matching reply, and change the premise. The next answer should use the revision. A repeated title or a high local score should have no deciding power. Compare value per call and the quality of the strongest objection before attributing a benefit to the extra roles.
 
 - Could a reader state the important remaining problem after granting the best existing result?
 - Would the answer change a decision or explain a previously puzzling observation?

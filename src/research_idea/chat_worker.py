@@ -9,7 +9,7 @@ import time
 
 from .backend_types import BackendError, TaskSpec
 from .backends import make_backend
-from .config import load_config
+from .config import load_config, limit, limit_text
 from .controller import Controller, BudgetExhausted
 from .locking import project_lock
 from .report import export_report
@@ -120,6 +120,20 @@ def outline(value, depth=0, citations=None):
 
 def activity(stage, result, cached, phase='ideation', citations=None):
     tag, label = stage_label(stage, phase)
+    if stage in {'frame_question', 'score_idea'}:
+        # The final card is delivered once, after the optional independent review.
+        event(tag, label + (' · 已复用' if cached else ' · 已完成'))
+        event('detail', label + '\n\n' + activity_summary(stage, result, citations))
+        return
+    if stage in {'explore_problems', 'brainstorm_ideas', 'merge_directions', 'panel_brainstorm'} or stage.startswith('group_'):
+        line = (result.get('final_claim') or result.get('reply') or result.get('claim')
+                or result.get('consequence') or '')
+        if stage == 'merge_directions':
+            line = f"保留 {len(result['directions'])} 个方向"
+        event(tag, label + (' · 已复用' if cached else ' · 已完成') +
+              ('\n' + (citations.text(line, compact=True) if citations else line) if line else ''))
+        event('detail', label + '\n\n' + activity_summary(stage, result, citations))
+        return
     if stage in REVIEW_ROLES:
         # Report the takeaway once. Per-question findings remain available in
         # details, the Web review dialog and the report.
@@ -178,7 +192,7 @@ def chat_turn(project, message):
         elapsed = store.get('elapsed_s', 0)
         invoked = False
         try:
-            if store.get('calls_used', 0) >= cfg['max_calls'] or elapsed >= cfg['max_seconds']:
+            if store.get('calls_used', 0) >= limit(cfg, 'max_calls') or elapsed >= limit(cfg, 'max_seconds'):
                 raise BudgetExhausted('对话与研究共用调用/时间预算；使用 /budget 增加预算。')
             pending_id = store.get('pending_chat_message')
             pending = next((m for m in store.get('chat_messages', []) if m['id'] == pending_id), None)
@@ -221,8 +235,8 @@ def chat_turn(project, message):
             task_id = 'chat_' + str(time.time_ns())
 
             def budget():
-                remaining = cfg['max_seconds'] - elapsed - (time.monotonic() - started)
-                if store.get('calls_used', 0) >= cfg['max_calls'] or remaining <= 0:
+                remaining = limit(cfg, 'max_seconds') - elapsed - (time.monotonic() - started)
+                if store.get('calls_used', 0) >= limit(cfg, 'max_calls') or remaining <= 0:
                     raise BudgetExhausted('对话与研究共用调用/时间预算；使用 /budget 增加预算。')
                 return remaining
 
@@ -231,7 +245,7 @@ def chat_turn(project, message):
                 remaining = budget()
                 store.set('calls_used', store.get('calls_used', 0) + 1)
                 invoked = True
-                event('thinking', f"正在生成讨论答复 · {cfg['model'] or '继承模型'} · {cfg['reasoning_effort'] or '继承强度'} · 模型调用 {store.get('calls_used')}/{cfg['max_calls']}")
+                event('thinking', f"正在生成讨论答复 · {cfg['model'] or '继承模型'} · {cfg['reasoning_effort'] or '继承强度'} · 模型调用 {store.get('calls_used')}/{limit_text(cfg, 'max_calls')}")
                 try:
                     response = backend.generate(TaskSpec(task_id=task_id, stage='chat', prompt=prompt,
                         output_schema=CHAT_SCHEMA, workspace=project,
@@ -273,7 +287,7 @@ def chat_turn(project, message):
             event('assistant', answer)
             event('update', changes_text(store.get('last_turn_changes')))
         except BackendError as exc:
-            if elapsed + time.monotonic() - started >= cfg['max_seconds']:
+            if elapsed + time.monotonic() - started >= limit(cfg, 'max_seconds'):
                 raise BudgetExhausted('累计时间预算已用完；用 /budget max_seconds 增加后继续。') from exc
             raise
         finally:
@@ -323,10 +337,11 @@ def research(project, *, continue_problem=False):
                 event('direction' if (store.get('problem_checkpoint') or {}).get('kind') == 'direction' else 'problem', problem_text(store))
                 event('saved', f"问题与讨论进度已保存：{report.parent}")
             else:
-                event('idea', idea_text(project))
-                if store.get('idea_score'):
-                    event('system', '输入 /score 查看各项理由、最接近的工作和最强异议。')
-                event('saved', f"研究主张与依据已保存：{report.parent}")
+                from .presentation import idea_card_markdown
+                brief = store.get('research_brief')
+                event('idea', idea_card_markdown(brief, Citations.from_store(store)) if brief else idea_text(project))
+                links = '/report 查看详细论证' + (' · /score 查看评分' if store.get('idea_score') else '')
+                event('saved', f"{links}\n完整报告  {report.resolve().as_uri()}")
         finally:
             store.close()
 

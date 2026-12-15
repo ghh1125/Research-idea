@@ -1,6 +1,8 @@
 """Human-facing research summaries; full structured records stay in the store."""
 from __future__ import annotations
 
+import re
+
 from .problem_reviews import REVIEW_ROLES
 from .judgments import SOURCE_SCOPE, assessment_lines
 
@@ -22,6 +24,19 @@ STAGE_LABELS = {
     'inspect_source': ('read', '第二阶段 · 方案设计 · 定向阅读'),
     'design_transfer': ('design', '第二阶段 · 方案设计 · 这篇论文怎样帮助方案'),
     'audit_claims': ('analysis', '第一阶段 · 文献构思 · 理解实验支持了什么'),
+    'brainstorm_ideas': ('analysis', '头脑风暴 · 独立构思'),
+    'merge_directions': ('direction', '比较两份构思 · 保留值得追问的方向'),
+    'group_argument': ('analysis', '小课题组 · 独立论证'),
+    'group_brainstorm': ('analysis', '小课题组 · 独立构思'),
+    'opening_prior': ('review', '总课题组开题 · 已有工作'),
+    'opening_evidence': ('review', '总课题组开题 · 可行性'),
+    'opening_value': ('review', '总课题组开题 · 研究价值'),
+    'opening_alternative': ('review', '总课题组开题 · 其他解释'),
+    'opening_score': ('review', '总课题组开题 · 独立评分'),
+    'panel_brainstorm': ('analysis', '总课题组 · 复盘各组遗漏的联系'),
+    'group_exchange': ('review', '主研究者圆桌 · 逐组提问'),
+    'group_revision': ('analysis', '小课题组 · 回应质询并修订主张'),
+    'group_defense': ('review', '联合答辩 · 逐条回应并说明取舍'),
     'explore_problems': ('analysis', '第一阶段 · 探索不同的重要问题'),
     'plan_problem_reading': ('search', '查清问题中的关键疑问'),
     'deepen_problem': ('analysis', '第一阶段 · 深入问题与已有回应'),
@@ -102,6 +117,54 @@ def activity_preview(text, limit=6000):
     note = '… 中间的详细分析已保存。输入 /details 展开上一步，或 /details on 显示完整过程。'
     tail = '\n\n' + text[tail_start:].strip() if tail_start != -1 else ''
     return text[:end].rstrip() + '\n\n' + note + tail
+
+
+CARD_SECTIONS = (
+    ('background', '背景', 90), ('existing_methods', '现有方法', 115),
+    ('problem', '我们发现的潜在问题', 170), ('motivation', '研究动机', 105),
+    ('idea', '我们的 Idea', 135), ('takeaway', '核心猜想', 85),
+)
+
+
+def _short_passage(text, limit):
+    """Prefer complete sentences in older reports, without a new model request."""
+    text = ' '.join(text.split())
+    if not re.search(r'[\u3400-\u9fff]', text):
+        limit *= 3
+    if len(text) <= limit:
+        return text
+    ends = [m.end() for m in re.finditer(r'[。！？!?][”’」]?|\.(?=\s)', text[:limit])]
+    if ends:
+        return text[:ends[-1]]
+    prefix = text[:limit]
+    boundary = max(prefix.rfind(c) for c in '，、；, ')
+    return (prefix[:boundary] if boundary > limit // 2 else prefix).rstrip() + '…'
+
+
+def idea_card(brief, citations=None):
+    """Single presentation for Web, terminal and pre-card projects."""
+    card = brief.get('idea_card') or {}
+    fallback = dict(brief, idea=brief.get('research_claim'),
+                    takeaway=(brief.get('assessment') or {}).get('judgment'))
+    result = {}
+    for key, _, limit in CARD_SECTIONS:
+        value = (card.get(key) or '').strip() or fallback.get(key) or ''
+        if citations:
+            value = citations.text(value, compact=True)
+        value = _short_passage(value, limit)
+        if value and value not in result.values():
+            result[key] = value
+    return result
+
+
+def idea_card_markdown(brief, citations=None):
+    card = idea_card(brief, citations)
+    title = brief['title']
+    lines = ['### ' + (citations.text(title, compact=True) if citations else title)]
+    for key, label, _ in CARD_SECTIONS:
+        if key in card:
+            lines.append('**' + label + '**\n' + card[key])
+    return '\n\n'.join(lines)
 
 
 def research_brief_markdown(brief, citations=None):
@@ -275,11 +338,63 @@ def activity_summary(stage, result, citations=None, *, headings=True):
             add('论文主张', item['claim'])
             add('实验支持', item['warranted_conclusion'])
             add('值得区分的解释', item.get('confounds'))
-    elif stage == 'explore_problems':
+    elif stage == 'merge_directions':
+        from .agent_models import ROLE_LABELS
+        for row in result.get('directions', []):
+            section(row['question'])
+            add('构思来源', '、'.join(ROLE_LABELS[role] for role in row['authors']))
+            add('为什么保留', row['reason'])
+        for row in result.get('deferred', []):
+            section('这次没选的方向 · ' + row['question'])
+            add('为什么先研究其他问题', row['reason'])
+    elif stage == 'group_brainstorm':
+        for key, label in [('premise', '起点'), ('insight', '独立想法'), ('alternative', '另一种解释'),
+                           ('decisive_condition', '什么情况下能分清'), ('available_signal', '可取得的线索'),
+                           ('evidence_ids', '原文依据')]:
+            add(label, result.get(key))
+    elif stage == 'group_exchange':
+        for question in result.get('questions', []):
+            add('两题的关系', question['contrast'])
+            add('主研究者追问', question['question'])
+            add('原文依据', question['evidence_ids'])
+    elif stage == 'panel_brainstorm':
+        add('各组之间的联系', result['connecting_insight'])
+        add('什么会改变选择', result['deciding_condition'])
+        for item in result['perspectives']:
+            add('最值得保留', item['strongest_case'])
+            add('还要想清楚', item['blind_spot'])
+        add('原文依据', result.get('evidence_ids'))
+    elif stage == 'group_critique':
+        for key, label in [('strongest_response', '已有工作最强的回应'), ('competing_cause', '另一种原因'),
+                           ('access_risk', '能否取得关键线索'), ('consequence', '怎样改变取舍'),
+                           ('reading_question', '准备查证')]:
+            add(label, result.get(key))
+        for ref in result['sources']:
+            source(ref['paper_id'])
+            source_refs(ref['evidence_ids'], ref['paper_id'])
+    elif stage == 'group_defense':
+        for reply in result.get('replies', []):
+            add('回应其他组', reply['reply'])
+            add('如何影响本题', reply['effect'])
+            add('原文依据', reply['evidence_ids'])
+        for key, label in [('prior_work_reply', '与已有工作的区别'), ('feasibility_reply', '可行性'),
+                           ('peer_reply', '回应其他组'), ('revision', '答辩后的取舍'),
+                           ('final_claim', '本组主张'), ('remaining_assumption', '关键假设'),
+                           ('evidence_ids', '原文依据')]:
+            add(label, result.get(key))
+    elif stage in {'explore_problems', 'brainstorm_ideas'}:
         add('从背景和已有进展出发', result.get('background_logic'))
         for seed in result.get('problem_seeds', []):
             section('值得深入的问题 · ' + seed['question'])
             add('为什么考虑它', seed['entry_reason'])
+            for key, label in [('premise', '文献中的起点'), ('competing_explanation', '另一种解释'),
+                               ('decisive_condition', '什么时候两种解释会分开'), ('available_signal', '能看到的线索')]:
+                add(label, seed.get(key))
+            for pid in seed.get('paper_ids', []):
+                source(pid)
+                if citations:
+                    source_refs([eid for eid in seed.get('evidence_ids', [])
+                                 if citations.evidence.get(eid, {}).get('paper_id') == pid], pid)
     elif stage in REVIEW_ROLES:
         role = REVIEW_ROLES[stage]
         for index, item in enumerate(result['findings'], 1):
@@ -306,7 +421,7 @@ def activity_summary(stage, result, citations=None, *, headings=True):
             add('新材料与当前方向', '新阅读未改变当前论证，接下来比较各问题的研究价值。')
         for seed in result['pool']['problem_seeds']:
             add('当前问题', seed['question'])
-    elif stage == 'deepen_problem':
+    elif stage in {'deepen_problem', 'group_argument', 'group_revision'}:
         item = result['opportunity']
         section(item['question'])
         add('问题来源', {'unresolved_need': '已有进展之后仍值得解决的重要需要',
@@ -317,6 +432,13 @@ def activity_summary(stage, result, citations=None, *, headings=True):
                            ('research_need', '因此需要研究什么'), ('evidence_ids', '原文依据')):
             add(label, item.get(key))
         contrast = result.get('contrast', {})
+        if result.get('grounding'):
+            ground = result['grounding']
+            add('问题从哪来', ground['starting_point'])
+            add('论文观察' if ground['kind'] == 'observation' else '由此推断', ground['reason'])
+            add('本组主张', result['claim'])
+            add('组内回应', result.get('reply'))
+            add('向其他组提问', result.get('peer_question'))
         add('关键分歧', contrast.get('distinction'))
         add('弄清后会改变什么', contrast.get('what_changes'))
         entry = contrast.get('entry', {})

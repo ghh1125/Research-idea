@@ -96,9 +96,11 @@ DISCUSSION_FOCUS = array(obj(question=STR, why_it_matters=STR))
 DISCUSS_DIRECTION = obj(discussion_focus=DISCUSSION_FOCUS, answer=STR, memory_updates=MEMORY_UPDATES, updated_intent=array(RESEARCH_INTENT),
     updated_pool=array(PROBLEM_POOL), research_requests=array(RESEARCH_REQUEST),
     reasoning_updates=array(REASONING_NOTE))
+IDEA_CARD = obj(background=STR, existing_methods=STR, problem=STR, motivation=STR,
+                idea=STR, takeaway=STR)
 FRAME_QUESTION = obj(title=STR, background=STR, existing_methods=STR, problem=STR,
     motivation=STR, research_claim=STR, why_tractable=STR, why_priority=STR,
-    closest_work_ids=STRINGS, evidence_ids=STRINGS, assessment=ASSESSMENT)
+    closest_work_ids=STRINGS, evidence_ids=STRINGS, assessment=ASSESSMENT, idea_card=IDEA_CARD)
 RESEARCH_ENTRY = obj(signal=STR, access=STR, why_informative=STR, fragile_assumption=STR,
                      evidence_ids=STRINGS)
 PROBLEM_CONTRAST = obj(
@@ -204,6 +206,36 @@ SCHEMAS.update(plan_problem_reading=PROBLEM_READING, discuss_direction=DISCUSS_D
 SCHEMAS['interpret_research'] = RESEARCH_INTENT
 SCHEMAS.update(skim_papers=SKIM_PAPERS, synthesize_landscape=LITERATURE_LANDSCAPE)
 SCHEMAS['read_problem_source'] = PROBLEM_SOURCE
+SCHEMAS['brainstorm_ideas'] = obj(problem_seeds=array(obj(
+    **PROBLEM_POOL['properties']['problem_seeds']['items']['properties'],
+    premise=STR, competing_explanation=STR, decisive_condition=STR, available_signal=STR,
+    paper_ids=STRINGS, evidence_ids=STRINGS)))
+OPENING_REVIEW = obj(findings=array(obj(proposal_id=STR, reason=STR,
+    consequence=STR, evidence_ids=STRINGS)))
+for role in ('prior', 'evidence', 'value', 'alternative'):
+    SCHEMAS['opening_' + role] = OPENING_REVIEW
+SCHEMAS['opening_score'] = obj(findings=array(obj(
+    **OPENING_REVIEW['properties']['findings']['items']['properties'],
+    score=string(str(i) for i in range(1, 11)))))
+SCHEMAS['merge_directions'] = obj(pool=PROBLEM_POOL,
+    origins=array(obj(direction_id=STR, proposal_ids=STRINGS, reason=STR)),
+    deferred=array(obj(proposal_id=STR, reason=STR)))
+GROUP_ARGUMENT = dict(**PROBLEM_CASE['properties'], claim=STR,
+    grounding=obj(kind=string(['observation', 'inference']), starting_point=STR,
+                  reason=STR, evidence_ids=STRINGS))
+SCHEMAS['group_argument'] = obj(**GROUP_ARGUMENT)
+SCHEMAS['group_brainstorm'] = obj(opportunity_id=STR, premise=STR, insight=STR,
+    alternative=STR, decisive_condition=STR, available_signal=STR, evidence_ids=STRINGS)
+SCHEMAS['group_revision'] = obj(**GROUP_ARGUMENT, reply=STR)
+SCHEMAS['group_exchange'] = obj(opportunity_id=STR,
+    questions=array(obj(target_id=STR, contrast=STR, question=STR, evidence_ids=STRINGS)))
+SCHEMAS['group_defense'] = obj(opportunity_id=STR,
+    replies=array(obj(from_id=STR, reply=STR, effect=STR, evidence_ids=STRINGS)),
+    position=string(['keep', 'revise', 'yield']), final_claim=STR,
+    revision=STR, remaining_assumption=STR, evidence_ids=STRINGS)
+SCHEMAS['panel_brainstorm'] = obj(
+    perspectives=array(obj(opportunity_id=STR, strongest_case=STR, blind_spot=STR)),
+    connecting_insight=STR, deciding_condition=STR, evidence_ids=STRINGS)
 REVIEW_FINDING = obj(opportunity_id=STR, upside=STR, challenge=STR,
     implication=STR, reading_question=STR,
     assessment=obj(**JUDGMENT, impact=string(IMPACT)),

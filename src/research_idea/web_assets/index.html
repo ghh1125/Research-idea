@@ -7,6 +7,8 @@
   <title>Research Idea · 研究工作台</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23146756' d='M2 9q10 0 17 10v17Q12 29 2 29zm36 0Q28 9 21 19v17q7-7 17-7z'/%3E%3Cpath fill='%23dc9437' d='M20 0q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/classroom.css">
+  <script src="/classroom.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -71,6 +73,7 @@
         <button id="menu" class="icon-button" aria-label="切换侧栏" aria-controls="sidebar" aria-expanded="false" title="切换侧栏"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
         <span id="project-title">新的研究</span>
         <div class="top-actions">
+          <button id="classroom-open" aria-label="课题组教室" title="课题组教室" hidden><svg class="icon" aria-hidden="true"><use href="#i-group"/></svg><span>教室</span></button>
           <button id="records-open" aria-label="记录" title="历史对话与当前讨论"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg><span>记录</span></button>
           <button id="help-open" aria-label="使用指南" title="使用指南"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>使用指南</span></button>
           <button id="settings-open" aria-label="研究设置" title="研究设置"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span></button>
@@ -86,8 +89,10 @@
       </nav>
       <div class="desk">
         <nav id="progress" aria-label="研究进程" hidden><ol id="steps"></ol></nav>
+        <div id="classroom-strip" hidden></div>
         <div id="scroll-region" tabindex="-1">
           <section id="welcome" class="welcome" hidden>
+            <div id="welcome-room" hidden></div>
           <svg class="illustration" viewBox="0 0 440 146" fill="none" aria-hidden="true">
             <defs>
               <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#efac4c"/><stop offset="1" stop-color="#ffe3a2"/></linearGradient>
@@ -147,13 +152,13 @@
               <label class="choice" title="主研究者模型"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg><select id="model" aria-label="主研究者模型"><option value="">沿用配置</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></label>
               <label class="choice" title="选择思考强度"><svg class="icon" aria-hidden="true"><use href="#i-level"/></svg><select id="effort" aria-label="思考强度"><option value="">沿用配置</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></label>
               <span class="agent-control" id="agent-control">
-                <button id="quick-agents" class="tool-button" aria-label="多 Agent 复核" title="选题多 Agent 复核" type="button" aria-pressed="false" aria-describedby="agent-tip"><svg class="icon" aria-hidden="true"><use href="#i-group"/></svg><span>多 Agent 复核</span><i></i></button>
-                <span id="agent-tip" role="tooltip">选题时从四个角度复核，写完后单独给 Idea 打分。通常多 5 次调用。</span>
+                <button id="quick-agents" class="tool-button" aria-label="选择课题组模式" title="选择课题组模式" type="button" aria-haspopup="dialog" aria-describedby="agent-tip"><svg class="icon" aria-hidden="true"><use href="#i-group"/></svg><span>单课题组</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+                <span id="agent-tip" role="tooltip">单组 7 人共同研究。多组由总组开题，最多分 5 组，各组主研究者圆桌答辩后由总组复核。</span>
               </span>
               <button id="send" class="icon-button" type="submit" disabled aria-label="发送消息" title="发送消息 (Enter)"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
             </div>
           </form>
-          <div class="composer-footer"><span id="discussion-hint"></span><span id="keys">Enter 发送 · Shift + Enter 换行</span></div>
+          <div class="composer-footer" id="composer-hints"><span id="discussion-hint"></span><span id="keys">Enter 发送 · Shift + Enter 换行</span></div>
           <div id="suggestions" aria-label="试用讨论模板" hidden>
             <button data-example="explore"><svg class="icon" aria-hidden="true"><use href="#i-compass"/></svg>探索研究方向</button>
             <button data-example="refine"><svg class="icon" aria-hidden="true"><use href="#i-lamp"/></svg>打磨初步想法</button>
@@ -177,14 +182,20 @@
       </nav>
       <div id="settings-body" class="modal-body">
         <section data-settings-panel="general">
+          <label class="field-label">研究模式<select name="team_mode" id="team-mode">
+            <option value="single">单课题组 · 独立构思</option>
+            <option value="groups">多课题组 · 分组研究，联合答辩</option>
+          </select></label>
           <label class="option"><span><b>自动检索文献</b><small>调研时查找相关论文，并尝试获取正文。</small></span><input name="auto_search" type="checkbox"></label>
-          <label class="option"><span><b>选题多 Agent 复核</b><small id="agent-setting-help">四个角色复核选题，写完后单独评分。通常多 5 次调用。</small></span><input name="multi_agent" type="checkbox"></label>
+          <label class="option"><span><b>启用多 Agent 协作</b><small id="agent-setting-help">关闭时仅使用主研究者，保留已保存的分工。</small></span><input name="multi_agent" type="checkbox"></label>
           <label class="field-label">资源与研究约束<textarea name="constraints" rows="3" placeholder="例如，可用算力、研究周期、已有数据。可以留空。"></textarea></label>
           <div class="settings-actions"><button id="assign-agents" type="button" class="button secondary">分配 Agent 模型</button><button id="refresh-models" type="button" class="button secondary">刷新模型</button><button id="account-open" type="button" class="button secondary">查看登录方式</button></div>
           <p id="model-note" role="status" class="muted small">在输入框下方切换模型与思考强度，选择后自动保存。</p>
         </section>
         <section data-settings-panel="agents" hidden>
-          <label class="option"><span><b>选题多 Agent 复核</b><small id="agent-routing-help"></small></span><input id="agent-enabled" type="checkbox"></label>
+          <label class="option"><span><b>启用多 Agent 协作</b><small id="agent-routing-help"></small></span><input id="agent-enabled" type="checkbox"></label>
+          <div id="agent-teams" aria-label="选择配置的课题组" hidden></div>
+          <p id="agent-topic" class="muted small" hidden></p>
           <div id="agent-grid"></div>
           <div class="agent-actions">
             <button type="button" id="agent-refresh">刷新所选模型列表</button>
@@ -206,11 +217,20 @@
           <p class="muted small">首批最多泛读 40 篇摘要。选读上限用于背景调研，之后按问题需要补读。</p>
         </section>
         <section data-settings-panel="budget" hidden>
-          <p class="muted">预算按研究累计。等待你讨论的时间不计入用量。</p>
+          <p class="muted">按项目累计用量，切换模式不清零。等你讨论的时间不计入用量。</p>
+          <div class="budget-caption">单课题组</div>
           <div class="settings-grid">
         <label>模型调用上限<input name="max_calls" type="number" min="1" max="10000" required></label>
         <label>运行时间上限（分钟）<input name="minutes" type="number" min="0.016" step="any" max="10080" required></label>
-        <label>单次调用超时（秒）<input name="timeout_s" type="number" min="1" max="86400" required></label>
+          </div>
+          <div class="budget-caption">多课题组 <small>留空即不限，按需设置</small></div>
+          <div class="settings-grid">
+            <label>模型调用上限<input name="group_max_calls" type="number" min="0" placeholder="不限"></label>
+            <label>运行时间上限（分钟）<input name="group_minutes" type="number" min="0" step="any" placeholder="不限"></label>
+          </div>
+          <div class="budget-caption">通用设置</div>
+          <div class="settings-grid">
+            <label>单次调用超时（秒）<input name="timeout_s" type="number" min="1" max="86400" required></label>
           </div>
           <div class="location-info"><span>当前项目</span><code id="project-path"></code><span>报告保存目录</span><code id="output-path"></code></div>
         </section>
@@ -219,12 +239,24 @@
       <div class="modal-footer"><small>新研究沿用设置，用量从零开始。</small><button type="button" class="button secondary" data-close="settings-dialog">取消</button><button class="button primary" type="submit">保存设置</button></div>
     </form>
   </dialog>
+  <dialog id="mode-dialog" class="modal mode-dialog" aria-labelledby="mode-title">
+    <div class="modal-heading"><h2 id="mode-title">选择课题组</h2><button class="icon-button" data-close="mode-dialog" aria-label="关闭模式选择"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div id="mode-options" class="modal-body"></div>
+    <div class="modal-footer"><small>不重跑已完成的步骤。费用由所选模型服务决定。</small><button class="text-button" id="mode-budget">设置预算</button></div>
+  </dialog>
+  <dialog id="classroom-dialog" class="modal classroom" aria-labelledby="classroom-title">
+    <div class="modal-heading"><h2 id="classroom-title">课题组教室</h2><button class="icon-button" data-close="classroom-dialog" aria-label="关闭教室"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="modal-body">
+      <div id="room-scene"></div>
+      <div id="room-transcript"></div>
+    </div>
+  </dialog>
   <dialog id="help-dialog" class="modal" aria-labelledby="guide-title">
     <div class="modal-heading"><h2 id="guide-title">使用指南</h2><button class="icon-button" data-close="help-dialog" aria-label="关闭使用指南"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="modal-body">
       <div class="guide-step"><b>1</b><div><h3>先讨论你想研究什么</h3><p>输入方向或具体问题，发送后可以反复追问。想好后点“开始文献调研”。</p></div></div>
-      <div class="guide-step"><b>2</b><div><h3>讨论方向，再讨论问题</h3><p>调研会暂停两次。发消息可以纠正、补充当前这一步。点“继续”才进入下一步。</p><p>第一次继续前可在“设置 → Agent 模型”开启复核。每个角色都能选择厂商和模型，未指定的跟随主研究者。保存后，打开“复核意见”可以查看各模型的判断和取舍。</p></div></div>
-      <div class="guide-step"><b>3</b><div><h3>查看研究主张和评分</h3><p>从“研究主张”查看背景、现有方法、问题和动机，或导出完整报告。开启多 Agent 后会自动评分，连同复核通常多 5 次调用。也可在写完后单独点“给 Idea 打分”。查看已保存的分数不消耗调用。</p></div></div>
+      <div class="guide-step"><b>2</b><div><h3>讨论方向，再讨论问题</h3><p>调研会暂停两次。发消息可以纠正、补充当前这一步。点“继续”才进入下一步。</p><p>点输入框下方的课题组按钮切换模式。两种模式都先由两位研究者独立构思。默认单组，由主研究者逐题深入。多组在第一次继续后分题研究，互相提问，再向同一组评审答辩。多组的调用次数和累计时间默认不限，可在预算中设置。</p><p>点击教室里的课桌看讨论。每组主笔负责提出和修改主张，质询者追问最接近的工作和可行性，查证员按需核对原文。在“设置 → Agent 模型”里可以单独给他们和总组评审选模型。</p></div></div>
+      <div class="guide-step"><b>3</b><div><h3>先看 Idea，按需展开报告</h3><p>对话里会直接讲清背景、现有方法、问题、动机和核心想法。点“查看完整报告”读原文依据，或在“研究主张”中导出 Markdown。两种模式都由四位评审参与，最后单独评分。查看已保存的分数和报告不消耗调用。</p></div></div>
       <details class="settings-section"><summary>如何找论文、查记录和改设置？</summary>
         <p>输入框旁的“＋”可添加论文或研究说明。下方可选模型、思考强度。右上角设置里可以刷新模型，调整预算、文献日期和会议。</p>
         <p>点击讨论中的过程记录可看检索词、使用的 skill 和分析详情。“文献”可以按标题、作者或笔记搜索，点开查看依据和原文链接。</p>

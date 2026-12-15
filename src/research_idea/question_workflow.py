@@ -67,6 +67,14 @@ def _fresh_cycle(controller, previous):
     store = controller.store
     if previous:
         store.event('question_cycle_archived', previous)
+        if store.get('brainstorm') or store.get('group_session'):
+            current = store.get('problem_model') or {}
+            titles = {item['id']: item['question'] for item in current.get('opportunities', [])}
+            store.event('team_discussion_archived', {'created_at': previous.get('created_at'),
+                'brainstorm': store.get('brainstorm'), 'group_session': store.get('group_session'),
+                'selection': [{'question': titles.get(c['opportunity_id'], ''),
+                               'reason': c['selection_reason']} for c in current.get('selected_problems', [])],
+                'reviews': store.get('problem_reviews')})
     brief = store.get('research_brief')
     if brief:
         archive = {'research_brief': brief, 'provenance': store.get('question_brief_provenance')}
@@ -79,7 +87,8 @@ def _fresh_cycle(controller, previous):
     store.set_many({'question_cycle': cycle, 'research_brief': None, 'idea_score': None,
                     'question_brief_provenance': None, 'problem_model': None,
                     'problem_exploration': None, 'problem_reviews': {}, 'problem_review_models': {},
-                    'problem_review_cards': [], 'current_problem_changes': [], 'cohort': None})
+                    'problem_review_cards': [], 'current_problem_changes': [], 'cohort': None,
+                    'brainstorm': {}, 'group_session': {}})
     return cycle
 
 
@@ -243,8 +252,12 @@ def run_questions(controller, interactive=False, continue_problem=False):
                 check_references(value, {e['id'] for e in context['evidence']},
                                  {p['id'] for p in context['papers']})
             controller.progress('[concept] 整理背景、现有方法、问题、动机与研究主张。')
+            # All alternatives still inform the comparison, but only the chosen
+            # argument(s) should pitch their case again to the final writer.
+            # Keep the complete hearing in the checkpoint and report.
+            writing_view = {k: v for k, v in problem.items() if k != 'defenses'}
             brief = controller.task('frame_question', {
-                **context, 'problem_model': problem, 'discussion_handoff': handoff,
+                **context, 'problem_model': writing_view, 'discussion_handoff': handoff,
                 'argument_handoff': argument_handoff(problem)}, check_brief)
             store.set_many({'research_brief': brief, 'problem_model': problem, 'idea_score': None,
                 'question_brief_provenance': {'key': brief_key, 'created_at': now(),

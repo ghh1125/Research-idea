@@ -106,7 +106,8 @@ class ConferenceEditionTests(unittest.TestCase):
                 'publication_year': 2025, 'publication_date': '2025-10-01',
                 'primary_location': {'source': {'id': f'https://openalex.org/S{year}',
                     'display_name': f'{year} International Conference on Computer Vision'}}} for year in (2025, 2026)], {}
-        with patch.object(lit, '_openalex_sources', side_effect=sources), patch.object(lit, '_json_results', side_effect=fetch):
+        with patch.object(lit, '_request_bytes', side_effect=lit.LiteratureError('offline CVF')), \
+             patch.object(lit, '_openalex_sources', side_effect=sources), patch.object(lit, '_json_results', side_effect=fetch):
             papers = lit.discover('agents', source='openalex', venues=['ICCV'], **scope())
         self.assertEqual([p['conference_year'] for p in papers], [2026])
         self.assertEqual(papers[0]['year'], 2025)
@@ -138,7 +139,8 @@ class ConferenceEditionTests(unittest.TestCase):
                      'publication_year': 2025, 'publication_date': '2025-10-01',
                      'primary_location': {'source': {'id': 'https://openalex.org/S1',
                          'display_name': 'International Conference on Computer Vision'}}}], {}
-        with patch.object(lit, '_openalex_sources', return_value={'S1': 'ICCV'}), \
+        with patch.object(lit, '_request_bytes', side_effect=lit.LiteratureError('offline CVF')), \
+             patch.object(lit, '_openalex_sources', return_value={'S1': 'ICCV'}), \
              patch.object(lit, '_json_results', side_effect=query):
             found = lit.discover('agents', source='openalex', venues=['ICCV'], **scope())
         self.assertEqual(len(found), 1)

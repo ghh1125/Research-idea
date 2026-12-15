@@ -68,9 +68,17 @@ def refresh_arguments(before, working, updates):
     if not changed:
         return
     for pid in changed:
+        working.get('defenses', {}).pop(pid, None)
         working.get('explanation_comparisons', {}).pop(pid, None)
         if pid not in updates:
             working.get('problem_contrasts', {}).pop(pid, None)
+    # A withdrawn premise must not travel back into the final writer's input
+    # through a different group's reply. Keep the original debate in the
+    # checkpoint and team session, including the actual questions and answers.
+    for row in working.get('defenses', {}).values():
+        for key in ('questions', 'replies'):
+            if isinstance(row.get(key), list):
+                row[key] = [item for item in row[key] if item.get('from_id') not in changed]
     # These summaries have no per-problem provenance. The original discussion,
     # approach landscape, quotes and other independent cases remain available.
     for field in ('competing_explanations', 'unresolved_questions', 'cross_paper_synthesis'):

@@ -11,8 +11,8 @@ import sys
 import time
 
 from . import __version__
-from .agent_models import PROVIDERS, connection_checks, parse_assignment
-from .config import load_config, write_config, DEFAULTS, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
+from .agent_models import PROVIDERS, active_role, connection_checks, parse_assignment
+from .config import load_config, write_config, budget_key, limit as budget_limit, DEFAULTS, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
 from .controller import Controller, BudgetExhausted
 from .backend_types import BackendError
 from .demo import DemoBackend, DEMO_PAPERS, DEMO_TOPIC
@@ -195,12 +195,18 @@ def execution_config(args, project):
     if getattr(args, 'output_dir', None) is not None:
         cfg['output_dir'] = str(args.output_dir.expanduser().resolve())
         changed = True
+    if getattr(args, 'team_mode', None):
+        cfg.update(team_mode=args.team_mode, multi_agent=True)
+        changed = True
+    if getattr(args, 'multi_agent', None) is not None:
+        cfg['multi_agent'] = args.multi_agent
+        changed = True
     for key in ("backend", "model", "codex_bin", "codex_profile", "reasoning_effort", "constraints",
                 "search_results_per_query", "max_papers", "max_candidates", "max_rounds", "max_calls", "max_seconds",
-                "timeout_s", "auto_search", "multi_agent"):
+                "timeout_s", "auto_search"):
         value = getattr(args, key, None)
         if value is not None:
-            cfg[key] = (_binary_setting(value) if key == "codex_bin" else
+            cfg[budget_key(cfg, key)] = (_binary_setting(value) if key == "codex_bin" else
                         "" if key == "reasoning_effort" and value == "inherit" else value)
             changed = True
     for assignment in getattr(args, 'agent_model', None) or ():
@@ -270,11 +276,12 @@ def execute_manual_search(store, args, cfg, project):
     ledger = (store.get("manual_search_ledger", []) + [entry])[-100:]
     store.set("manual_search_ledger", ledger)
     store.event("manual_search_started", entry)
-    deadline = time.monotonic() + cfg["max_seconds"]
+    deadline = time.monotonic() + budget_limit(cfg, "max_seconds")
     try:
         papers = discover(args.query, source=source, limit=args.limit,
-                          timeout_s=min(60, cfg["max_seconds"]),
-                          api_key_env=cfg.get("search_api_key_env") or None, venues=venues, **scope)
+                          timeout_s=min(60, budget_limit(cfg, "max_seconds")),
+                          api_key_env=cfg.get("search_api_key_env") or None, venues=venues,
+                          cache_dir=project / "metadata-cache", **scope)
     except (LiteratureError, OSError, ValueError) as exc:
         entry.update(status="failed", error_type=type(exc).__name__)
         store.set("manual_search_ledger", ledger)
@@ -389,7 +396,7 @@ def build_parser():
         p.add_argument("--backend", choices=list(PROVIDERS), default=None,
                        help="主研究者连接方式。未单独设置的 Agent 跟随主研究者。")
         p.add_argument("--agent-model", action="append", metavar="ROLE=BACKEND:MODEL[@EFFORT]",
-                       help="逐个指定 prior、evidence、value、alternative 或 score。可重复，如 score=claude:sonnet，score=inherit 恢复跟随。")
+                       help="指定 brainstorm、prior、evidence、value、alternative、score 或小组角色（如 g1-critic）。可重复，如 score=claude:sonnet，score=inherit 恢复跟随。")
         p.add_argument("--model", default=None, help="后端与账户支持的模型 ID，例如 gpt-6.1-sol；省略时沿用项目设置")
         p.add_argument('--output', dest='output_dir', type=Path,
                        help='结果父目录；程序自动创建 idea-时间戳 文件夹')
@@ -397,7 +404,9 @@ def build_parser():
                        help="Codex 或 DeepSeek 思考强度。inherit 沿用后端配置，可用档位依模型而定")
         p.add_argument("--constraints", default=None, help="设备、时间、数据等研究资源条件；包含空格时加引号")
         p.add_argument("--multi-agent", action=argparse.BooleanOptionalAction, default=None,
-                       help="开启选题复核、交叉检查与最终 Idea 评分。整组通常多 5 次模型调用，默认关闭")
+                       help="独立构思、四位评审和最终评分。默认开启，--no-multi-agent 可关闭")
+        p.add_argument("--team-mode", choices=("single", "groups"),
+                       help="single 单课题组（默认），groups 多课题组联合答辩。多组默认不限总调用和时长，可用 --max-calls 和 --max-seconds 单独设限。")
         for name, help_text in (("search-results-per-query", "每个查询召回的论文记录数，不是精读篇数"), ("max-papers", "背景正文选读上限；摘要泛读独立，后续定向补读共用总预算"), ("max-candidates", "优先问题数量；系统先比较不同问题再决定重点"),
                                 ("max-rounds", "Revision-round limit"), ("max-calls", "累计模型调用次数上限，默认 200；包括讨论、分析、修复和重试"),
                                 ("max-seconds", "累计运行时间上限，单位秒；默认 18000，即 300 分钟"),
@@ -519,6 +528,8 @@ def build_parser():
     p = command("demo", "运行合成材料的离线演示，不联网、不调用真实模型。",
                 'research-idea demo --project ./research-projects/demo')
     project_arg(p)
+    p.add_argument('--team-mode', choices=('single', 'groups'),
+                   help='演示单课题组或多课题组。切换演示模式会用合成材料重新展示讨论。')
     p.add_argument('--output', type=Path, help='结果父目录；用于保存离线演示报告')
     return parser
 
@@ -560,7 +571,7 @@ def execute(args):
         if cfg["backend"] == "claude" and not shutil.which("claude"):
             warnings.append("Claude Code executable not found. Install it and ensure claude is on PATH before running.")
         for role, check in connections.items():
-            if role != 'main' and not cfg['multi_agent']:
+            if not active_role(cfg, role):
                 continue
             if check.get('invalid'):
                 warnings.append(f"Check base_url and api_key_env for {role}. Only loopback URLs allow an empty key name.")
@@ -612,12 +623,19 @@ def execute(args):
                     store = ensure_project(project, DEMO_TOPIC, {"backend": "demo", "auto_search": False})
                     store.set("demo", True)
                     import_papers(store, DEMO_PAPERS)
+                if args.team_mode:
+                    cfg = load_config(project)
+                    if cfg['team_mode'] != args.team_mode or not cfg['multi_agent']:
+                        cfg.update(team_mode=args.team_mode, multi_agent=True)
+                        config_changed = True
+                        if store.get('question_cycle'):
+                            store.set('source_revision', store.get('source_revision', 0) + 1)
             elif command in {"init", "run", "start"}:
                 store = ensure_project(project, getattr(args, "topic", None), cfg)
             else:
                 store = require_project(project, readonly=readonly)
             if command in {'demo', 'export'} and args.output is not None:
-                cfg = load_config(project)
+                cfg = cfg or load_config(project)
                 cfg['output_dir'] = str(args.output.expanduser().resolve())
                 config_changed = True
             if config_changed:
@@ -654,6 +672,10 @@ def execute(args):
                     controller.run_questions()
                 finally:
                     report, machine = export_report(store)
+                    if store.get("status") == "completed" and store.get("research_brief"):
+                        from .citations import Citations
+                        from .presentation import idea_card_markdown
+                        print(idea_card_markdown(store.get("research_brief"), Citations.from_store(store)), file=sys.stderr)
                     print(f"Report: {report}", file=sys.stderr)
                 emit({"project": str(project), "status": store.get("status"), "demo": store.get("demo", False), "report": str(report), "json": str(machine)})
             elif command == "add":
@@ -670,7 +692,9 @@ def execute(args):
                     "output_dir": str(output_parent(project, cfg)), "output_folder": store.get('output_folder'),
                     "report": str(saved_report(store)),
                     "papers": len(store.rows("papers")), "evidence": len(store.rows("evidence")), "candidates": len(store.rows("candidates")),
-                    "calls_used": store.get("calls_used", 0), "max_calls": cfg["max_calls"], "elapsed_s": round(store.get("elapsed_s", 0), 2),
+                    "calls_used": store.get("calls_used", 0), "max_calls": cfg[budget_key(cfg, "max_calls")],
+                    "max_seconds": cfg[budget_key(cfg, "max_seconds")], "team_mode": cfg["team_mode"],
+                    "multi_agent": cfg["multi_agent"], "elapsed_s": round(store.get("elapsed_s", 0), 2),
                     "known_http_attempts": store.get("known_http_attempts", 0), "cli_internal_http_attempts": "unknown",
                     "manual_search_errors": store.get("manual_search_errors", 0),
                     "manual_full_text_errors": store.get("manual_full_text_errors", 0),

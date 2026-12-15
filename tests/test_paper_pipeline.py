@@ -107,7 +107,7 @@ class PaperPipelineTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.temp.name))
         self.store.set("topic", "大模型的自适应推理与反馈可靠性")
-        self.config = dict(DEFAULTS, backend="api", builtin_skills=False, auto_search=True,
+        self.config = dict(DEFAULTS, multi_agent=False, backend="api", builtin_skills=False, auto_search=True,
                            fetch_full_text=False, max_papers=10, max_candidates=2,
                            max_calls=50, max_seconds=120)
 

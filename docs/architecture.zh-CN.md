@@ -1,4 +1,4 @@
-# 架构与当前范围 · v1.5.0
+# 架构与当前范围 · v2.0.0
 
 [![English](https://img.shields.io/badge/Language-English-blue)](architecture.md) | **简体中文**
 
@@ -55,7 +55,7 @@ flowchart TD
 
 `Controller.run_questions` 是 CLI 当前入口。旧版本的方案生成函数和数据结构保留供历史项目及兼容读取，当前命令不执行 `propose/develop/refine/review` 方法循环。
 
-所有问题所需补充来源先获得，再逐个深入；每次深入保留同轮其他问题种子与用户关切关系，不带其他候选的优先级判断。`map` 比较各自价值，保留已深入的原论证。`frame_question` 读取当前讨论版本，输出 `title/background/existing_methods/problem/motivation/research_claim/why_priority` 以及论文、证据 ID，不包含方法或实验字段。
+所有候选共用最初的文献。两次独立构思在第一次讨论前完成。确认方向后逐题深入，按需要补读。主研究者在 `map` 比较各题。第二次讨论后，`frame_question` 接收当前论证、相关答辩和用户纠正。
 
 ## 对话事务与记忆
 
@@ -80,7 +80,7 @@ flowchart TD
 - `question_cycle` 保存步骤及互动模式；`question_brief_provenance` 记录整理正文使用的版本、确认来源与缓存标识。
 - 用户更改来源或研究范围使讨论失效并重开；控制器自己补查的来源更新保留在同一阶段。模型/思考强度更改保留选择，但影响后续任务缓存。
 - `judgments.py` 展示主研究者和评分者各自的 `assessment`，以及每个问题的 `review_decision`。合并或重定问题时重新生成 `scope_assessment`。复核判断使用该条意见已经核对过的论文引用，另记 `impact`。控制器根据实际材料标注来源，按问题 ID 归集意见，把 `focus_roles` 交给替代解释复核和定向补读。评分输入不含先前的把握和复核优先级。
-- 新报告使用 `schema_version: 21`，包含当前研究主张、问题分析、检索记录、完整会话和记忆。`idea_score` 存当前评分，未评分时为 null。补读前的问题卡和复核意见与当前判断分开保存。旧报告仍可显示。
+- 新报告使用 `schema_version: 22`。保留论文、依据与适用范围、对话、记忆、评审和评分。`brainstorm` 保存两份原始构思、来源、合并和未选理由。`group_session` 保存各小组的编号、模型分工和讨论过程。主张增加 `idea_card`。旧项目按已保存文字生成简短视图。完整报告按需读取。
 
 引用校验检查 ID、原文位置、论文归属和实际引文；论文卡区分作者主张、结果及分析。模型可大胆推演新的困难，但不得把推演写成论文已经证明的结果。评分供参考，不影响选题。
 
@@ -119,11 +119,17 @@ flowchart TD
 
 `contrast.entry` 保存关键线索、获取途径和时机、区分解释的理由、最脆弱的假设与关联依据。选择原问题时沿用该记录，综合或重构问题时针对新关系重新推导。`frame_question.why_tractable` 在主张中简短解释当前切入点。
 
-启用 `multi_agent=true` 后，`review_prior_work`、`review_tractability` 和 `review_significance` 分别阅读同一组 `problem_review_cards`，各自缓存。`review_alternatives` 按问题 ID 阅读精简意见，指明主要回应哪一方。所有任务共用项目的调用和时间预算。各角色可单独指定连接方式和模型。`problem_reviews` 保留最初的意见，每个问题的补读规划只拿到对应内容。拆分或合并后，`review_routes` 将来源问题与当前问题对应起来，新加入的无关问题不继承以前的意见。
+新项目默认 `multi_agent=true`、`team_mode="single"`。`research_teams.brainstorm` 隔离两份构思，只用引用编号挑出值得另看的论文。主持人拿到重新编号的构思和已有方法概览，每个保留方向关联一项或多项原始构思。`seed_insights` 仅在方向内容仍然匹配时，将该方向的猜想和依据带入深入分析。
+
+单组先做三次独立复核，第四位再检验其他解释。多组开题时四位评审和评分员各自看完全部匿名候选，互相看不到意见。主研究者阅读理由，按问题分配最多 5 组，数值评分不参与合并。每个小组各有 `group_argument`、`group_brainstorm`、四次组内复核、按需补读、`group_revision` 和独立的 `score_idea`。各组分数与项目最终评分分开保存。
+
+[主研究者圆桌](teams.zh-CN.md)上，每位主研究者通过一次 `group_exchange` 向其余各组分别提问。控制器收齐所有问题，再让各组通过 `group_defense` 分别回应，按双方问题编号配对。总组 `panel_brainstorm`、四位评审和 `map` 都收到完整问答。评审中只有竞争解释评审会读到前面三位的意见和跨组复盘。总组主研究者最后阅读所有意见。
+
+`team_memory.py` 从项目记录中按任务组装输入。被引用的原文优先完整带入，另给补充原文 36,000 个字符的额度，优先相关来源，轮流从不同论文挑选完整段落。这个数字只限制额外原文。讨论时保留各组最新主张和相关组双向问答。明确追问上一轮时可取回最近的 `team_discussion_archived` 记录。改题后撤下原答辩。索引和对话视图都不会覆盖原始资料。
 
 `map` 在复核过的每项对比中记录 `review_decision`，将取舍和改变判断的条件随对应论证传给 `frame_question`。讨论后失效的对比会清除。主张保存后，`score_idea` 使用单独整理的材料，排除选题理由、先前复核意见及旧评分。主张内容和来源版本共同决定旧评分是否对应这一版主张。手动补评不会重跑选题或改写主张。
 
-`agent_models.for_stage` 在查询缓存和执行前解析五个角色的分工。主研究任务保留原缓存键，复核和评分使用各角色实际采用的连接、模型和强度计算缓存键。重试和格式修正沿用该角色的配置。初次意见变化时，交叉复核和相关问题的补读计划会根据新内容重新判断。报告用 `problem_review_models` 记录复核者，用 `question_brief_provenance.model_choice` 记录主研究者，用 `idea_score_model` 记录评分者。这些标签不会传入独立评分提示。查看原评分保留当时的来源，显式重评时还会比较评分模型配置。
+`agent_models.for_stage` 在查缓存和执行前确定当前角色，含 `g1-lead` 至 `g5-score`。角色任务按实际连接、模型和思考强度计算缓存键。修正输出仍用原角色。项目用量统一累计，单组选 `max_calls`、`max_seconds`，多组选带 `group_` 前缀的两项。仅多组总上限可以用 0 表示不限。JSON 不存无穷数值。`team_view.classroom` 仅在运行任务和模型事件的编号一致时显示正在发言的角色。
 
 `deepen_problem` 为每个候选返回 `contrast`。控制器核对依据是否属于所引论文，在 `problem_contrasts` 中标明来源类型。只有标题时保留线索，移除推测的解决范围。`map` 用 `if_resolved` 比较得到答案后还会影响什么。综合或重述问题时，`argument_handoff.member_arguments` 分别保留各来源问题的依据。
 

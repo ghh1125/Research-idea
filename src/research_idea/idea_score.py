@@ -50,6 +50,8 @@ def delivery_for_discussion(store, checkpoint):
         return {}
     delivery = {'title': brief.get('title'), 'research_claim': brief.get('research_claim'),
                 'why_tractable': brief.get('why_tractable')}
+    from .presentation import idea_card
+    delivery['idea_card'] = idea_card(brief)
     if brief.get('assessment'):
         delivery['assessment'] = brief['assessment']
     record = store.get('idea_score') or {}
@@ -63,25 +65,25 @@ def assessment_input(brief, context):
     selected = {k: brief[k] for k in (
         'title', 'background', 'existing_methods', 'problem', 'motivation', 'research_claim',
         'why_tractable', 'closest_work_ids', 'evidence_ids') if k in brief}
+    if brief.get('idea_card'):
+        # The first thing a reader sees can lose an important qualification
+        # when condensed. Include it, without leaking the author's assessment.
+        from .presentation import idea_card
+        selected['idea_card'] = idea_card(brief)
     material = {k: context[k] for k in (
-        'topic', 'constraints', 'research_intent', 'papers', 'evidence',
-        'literature_landscape', 'source_understandings') if k in context}
+        'topic', 'constraints', 'user_notes', 'research_intent', 'papers', 'evidence',
+        'literature_landscape', 'source_understandings', 'other_passages_by_paper') if k in context}
+    if 'reasoning_notes' in context:
+        material['reasoning_notes'] = [n for n in context['reasoning_notes']
+                                       if n.get('kind') == 'user_objection']
     return {**material, 'idea': selected}
 
 
-def assess_idea(controller, context=None):
-    """Score a completed argument once, never change the selection or the brief."""
+def score_claim(controller, payload):
+    """Apply the same rubric to one argument without writing the project's final grade."""
     from .controller import check_references
     from .problem_discovery import source_basis
 
-    store = controller.store
-    brief = store.get('research_brief')
-    if not brief or store.get('status') != 'completed':
-        raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
-    existing = current_score(store, controller.config)
-    if existing:
-        return existing
-    payload = assessment_input(brief, context if context is not None else controller.ideation_context())
     papers = {p['id']: p for p in payload['papers']}
     evidence = {e['id']: e for e in payload['evidence']}
     notes = {n['paper_id']: n['basis']
@@ -96,7 +98,6 @@ def assess_idea(controller, context=None):
         for ref in value['comparisons']:
             source_basis(ref, papers, evidence, notes)
 
-    controller.progress('[analysis] 独立评分 · 回到原问题和论文，审阅这版研究主张')
     result = deepcopy(controller.task('score_idea', payload, check, publish=False))
     result['overall'] = int(result['overall'])
     for key in DIMENSIONS:
@@ -105,6 +106,21 @@ def assess_idea(controller, context=None):
         ref['basis'] = source_basis(ref, papers, evidence, notes)
         if ref['basis'] == 'lead':
             ref['overlap'] = ref['difference'] = ''
+    return result
+
+
+def assess_idea(controller, context=None):
+    """Score a completed argument once, never change the selection or the brief."""
+    store = controller.store
+    brief = store.get('research_brief')
+    if not brief or store.get('status') != 'completed':
+        raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
+    existing = current_score(store, controller.config)
+    if existing:
+        return existing
+    payload = assessment_input(brief, context if context is not None else controller.ideation_context())
+    controller.progress('[analysis] 独立评分 · 回到原问题和论文，审阅这版研究主张')
+    result = score_claim(controller, payload)
     cfg = for_stage(controller.config, 'score_idea')
     if current_score(store):
         store.event('idea_score_archived', store.get('idea_score'))

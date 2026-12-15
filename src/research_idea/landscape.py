@@ -62,10 +62,11 @@ def _pool(controller, keys, plan, limit):
 
 
 def _enrich(controller, papers):
+    from .config import limit
     from .paper_metadata import enrich_screening_pool
     import time
-    remaining = controller.config['max_seconds'] - controller.previous_elapsed - (time.monotonic() - controller.started)
-    if not papers or remaining <= 0 or controller.store.get('calls_used', 0) >= controller.config['max_calls']:
+    remaining = limit(controller.config, 'max_seconds') - controller.previous_elapsed - (time.monotonic() - controller.started)
+    if not papers or remaining <= 0 or controller.store.get('calls_used', 0) >= limit(controller.config, 'max_calls'):
         return papers
     enriched, audit = enrich_screening_pool(papers, timeout_s=min(12, remaining))
     controller.store.event('landscape_metadata_enrichment', audit)

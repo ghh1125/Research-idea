@@ -11,10 +11,18 @@ PROMPT_VERSION = "42"
 
 
 def stage_version(stage):
-    if stage in {'frame_question', 'discuss_question', 'plan_problem_reading', 'map'}:
+    if stage == 'brainstorm_ideas':
+        return '3'
+    if stage == 'merge_directions':
+        return '3'
+    if stage.startswith(('opening_', 'group_')) or stage == 'panel_brainstorm':
+        return '2'
+    if stage == 'frame_question':
+        return '65'
+    if stage in {'discuss_question', 'plan_problem_reading', 'map'}:
         return '63'
     if stage == 'score_idea':
-        return '2'
+        return '3'
     if stage in REVIEW_STAGES:
         return '3'
     if stage in {'explore_problems', 'deepen_problem', 'reconsider_problems',
@@ -266,7 +274,7 @@ explanation_comparison 比较同一困难真正不同的可能原因，说明每
 INSTRUCTIONS['reconsider_problems'] = """
 补读后重新开放一次构思。problem_analyses 保留每个方向已经完成的完整分析，previous_pool 保留方向与跨论文认识。结合新原文、reading_results、用户明确要求与 reasoning_notes，判断哪个具体前提、原因或已有回应发生变化，以及它为什么改变研究价值。检查新材料对所有候选的影响，不只对发起补读的候选有用。
 可以保留、重述、合并、拆分或替换方向。pool 返回完整方向版本。case_updates 只返回受影响方向的完整 PROBLEM_CASE（opportunity、contrast、response_analysis、explanation_comparison、revision_reason），程序复用其他原分析。题目不变但原因、依据或动机改变时也要更新。新建、合并、拆分或修改种子必须同步返回完整分析。没有分析变化时 case_updates=[]。
-changes 用 previous_ids、current_ids、reason、evidence_ids 记录每次变动，包括删除；原因明确说明“原先怎样判断 → 新材料实际说明什么 → 为什么现在这样改”。保持同一方向的 ID，替代方向用新 ID；最多四个方向，用户已聚焦时不用扩展数量。更新在已有材料上完成，不再启动一轮搜索或逐个重写全部候选。允许大胆、有理由的猜想，不把相关标题或尚无直接实验作为否决依据。保留用户明确目标与选择；不选技术，不打分或设通过门槛。
+changes 用 previous_ids、current_ids、reason、evidence_ids 记录每次变动，包括删除；原因明确说明“原先怎样判断 → 新材料实际说明什么 → 为什么现在这样改”。保持同一方向的 ID，替代方向用新 ID；最多五个方向，用户已聚焦时不用扩展数量。更新在已有材料上完成，不再启动一轮搜索或逐个重写全部候选。允许大胆、有理由的猜想，不把相关标题或尚无直接实验作为否决依据。保留用户明确目标与选择；不选技术，不打分或设通过门槛。
 """ + PROBLEM_ORIGIN_RULES
 _ASSESSMENT = """
 选出对这个决定影响最大的一条具体判断，用短句向读者解释。judgment 写你主张什么，basis 写已有材料或明确条件支持哪一步、为何据此作此判断，assumption 写从这里到结论还要假设什么，revisit_if 指出哪条具体事实会让你改判、改向何处。事实与推断分开说。只用给出的依据，允许大胆提出猜想，勿重述整段论证。
@@ -294,6 +302,7 @@ INSTRUCTIONS['review_alternatives'] = _REVIEW_TASK + """
 INSTRUCTIONS['score_idea'] = _ASSESSMENT + """
 assessment 单独说明对自己评分中最关键判断的把握，把直接支撑它的引文放入 assessment.evidence_ids，没有则留空。总分只衡量研究价值。不要把 confidence 换算成分数或用它乘以总分。
 以独立审稿人的角度，评价 idea 里这版研究主张的选题潜力。只评背景、已有方法、问题、动机与核心猜想。无需方法细节、实验计划或实际结果。通俗精炼地写给研究者。给每项 1 到 10 的整数分（按 schema 返回字符串）和一条具体理由。
+若有 idea_card，先看读者从短版能理解什么，再与详细论证核对。若省去一个条件就改变了结论，在 improvement 里指出遗漏及更准确的表达。完整论证和短版是同一主张，不能相互作证。分数看选题本身，文笔好坏不代替研究价值。
 importance 看知道答案后会改变哪项重要的认识或选择。novelty 对照最接近的具体工作，承认它的贡献完全成立，再找新问题、新解释或关键条件。reasoning 看背景如何导出问题，困难为何持续并引出这条猜想。tractability 看现有条件下能否取得足以区分不同解释的线索。不要奖励容易但无关的替代指标。
 overall 是综合判断。用 5 分代表值得追问但关键关系还很薄弱，7 分代表能说出具体贡献和可信切入点，9 至 10 分需要一项会改变领域认识、同时有强依据的洞见。rationale 用一句话解释为什么是这个分数。不要按机械均值给分，也不要估计录用概率。
 comparisons 选一到两篇真正最接近的工作，分别写 overlap 和 difference。引用该论文自己的 evidence_ids。只有标题的记录仅供找原文，摘要只能说明作者主张。不能据此判重，也不能因没找到相似论文就给很高的新意分。没有可比较材料可留空。若认为新意仅 1 至 3 分，指出哪篇工作的原文在相同条件下已经给出了这个答案。objection 写最有说服力的异议。improvement 只给一个能明显增强主张的具体改动，保留用户的原始目标，不重写选题。
@@ -373,6 +382,13 @@ INSTRUCTIONS['plan_problem_reading'] += """
 INSTRUCTIONS['discuss_question'] += """
 用户追问为什么这么选、把握有多大时，用当前论证回答。区分已经有依据的事实和还在猜测的联系，指出什么会改变选择。上一版主张或评分中的 assessment 是当时的判断。若新材料改变了前提，更新相关论证，不能照搬原有把握或将提问记成偏好。
 """
+INSTRUCTIONS['frame_question'] += """
+另写一份给读者直接看的 idea_card，和详细论证在同一次回答中交付。沿用同一条主张、同一组关键条件和用户最后确认的方向。title 用一个短问题或短语点出最出人意料的矛盾，具体条件放在正文里。像给没读过这些论文的同学讲一个值得研究的疑问。中文约 250 到 400 字，英文约 140 到 200 词。每项一小段纯文本。
+先从长版找出那句最让人明白“明明已经做到了这件事，为什么还会出错”的话。保留其中具体的人或系统、动作和后果，可以直接沿用原句。用同一个场景串起整张卡。容易混淆的两种情况，分别用日常用语说清楚，尤其保留让结论改变的条件。少用缩写和把一串动作压在一起的抽象名词。读者单看短版，就该知道两种情况哪里像、关键差别是什么、搞混后会怎样。
+background 用一两句说出真实场景中大家想解决什么。existing_methods 说清主要思路靠什么起效、推进到哪里。problem 从这一进展自然引出一个具体困难，可以用一个简短的假设情境讲清反常之处，让人知道谁在什么条件下会遇到什么。motivation 讲现有思路为什么仍可能漏掉这个关键区别，漏掉会怎样影响原目标。idea 用一两句说明我们抓住了什么关系、改变哪种判断、为什么有希望解决问题。不要把目标复述成指令。takeaway 用一句话点出最值得追问的核心洞见，保留决定性的条件，猜想写成猜想。
+短版只讲最有解释力的一条猜想。能用一句话讲清“如果这种解释成立，哪两种情况应该得到不同判断”就够了。其他解释、改判条件和技术上的限制放入详细论证，不在短版把好几条分支塞进一句话。短版不列论文清单、编号、网址、评分、评审过程、实现步骤或实验计划。例子与研究结论分清。详细论证、来源与 assessment 仍按原要求填写。
+"""
+
 INSTRUCTIONS['frame_question'] += _ASSESSMENT + """
 assessment 聚焦 research_claim 中最值得追问的核心猜想，讲清为什么看好这一解释，以及它最可能错在哪。基于当前讨论和最新材料独立判断，不能照搬先前的把握。把支持该判断的引文单列在 assessment.evidence_ids，可为空。研究主张正文仍然自然、直接。
 """
@@ -389,11 +405,97 @@ _REVIEW_WRITING = """
 """
 
 
+INSTRUCTIONS['brainstorm_ideas'] = """
+你的职责是开辟一条有依据的新线索。starting_papers 是分配给你的起点。优先选其中一项会改变实际决策的发现，沿着它独有的机制或使用条件想一个问题，再用其余材料找最强反证。问自己，拿掉起点论文，我提出这个问题的理由还一模一样吗？如果是，说明它只是点缀，继续追问更深一层。若起点与用户关切无关或依据太弱，可以从完整材料另选。不要为了求异偏离用户问题。
+你是从实证材料出发的独立构思者。不要先写领域概述。先从 starting_points 指向的具体结果、条件、局限或 paper_notes 中挑选有信息量的对照。假设一篇论文的进步完全成立，另一种解释也能产生这个结果吗？两篇论文依赖的条件一旦在实际使用中错开，会发生什么？也可以从不同学科的解释或反常现象倒推。把这种分歧发展为用户目标中尚未解决的重要问题或进步带来的新困难。
+问题要改变某项重要判断。具体问题只深化原题。宽题可提出一到三个有实质差异的切口，不猜其他人的答案。每条 premise 说明文献真正支持的起点与条件。competing_explanation 给出同样说得通的不同原因。decisive_condition 写在何种条件下预期会分开。available_signal 指出可合理取得的区分线索。entry_reason 从原目标解释这个分歧为什么重要。证据只能来自该项 paper_ids，作者主张与观察分开，外推写成猜想。路线只用 available_route_ids，也可留空。标题相似不能判重。不要列实验步骤。
+"""
+INSTRUCTIONS['merge_directions'] = """
+从用户原始需要开始。synthesis 仅提供方法概览，请自己推导背景和跨论文的联系。先找每种构思最有说服力的版本，比较哪些结论会真正改变判断，优先考虑影响、能否区分不同解释、证据与信息是否拿得到。不要把容易讲故事、材料篇数多或两人都想到了当作重要性。若用户要求只比较两个问题，认真选择保留哪两个。
+两份独立构思放在 proposals 中，id 是临时编号，顺序不代表优先级。领域概览在 synthesis 中。先比较每个方向认为哪里卡住了、为什么、若弄清会改变谁的决定、以及需要的线索是否可得。依据用户的原始关切和资料综合成 pool。只合并根本困难与研究判断相同的构思。不同原因会带来不同预期时要保留分歧。优先有说服力的大胆猜想，不能按谁提过、措辞像、字段更多或更容易实现来选。前人已经取得进展的地方说清楚，假设这些进展成立，剩余困难仍如何产生？
+宽方向按不同困难或解释分配。没有开题评议时一般保留两到三个，最多四个。给定具体问题时围绕原题和不同解释，可以只有一个。每项用 entry_reason 写出留下的科学理由。background_logic、approach_landscape、cross_paper_synthesis 根据文献综合，研究路线和引用只用真实编号。每个最终方向恰有一项 origins，direction_id 等于该方向 id，proposal_ids 只列真正参与它的临时编号。reason 简短说明这次保留或合并让问题有何实质不同。无需平衡来源。
+没有进入任何 origins 的每个构思都在 deferred 写一次，给出 proposal_id 和一句具体的取舍理由。仍可能值得深究的，指出什么事实会让它变得更优先。全部都用到了就填空数组。
+"""
+_GROUP_BASIS = """
+你是一个小课题组的主研究者。保留 problem_seed 的 id。完整推导用户的目标、已有回应、在它们有效时仍可能遇到的重要困难、动机和自己的研究主张。claim 用一句话写清会改变哪种判断的核心猜想。grounding.starting_point 写困难的现实起点，reason 写从这个起点到困难的关键一步。只有所引原文报告了该现象时才用 observation 并附原文 evidence_ids，否则用 inference 明确给出可检验的推断，原文可仅支持前提。contrast.entry 要讲清有权使用的信号、可靠获取途径、为何能区分解释以及最脆弱的假设。不能把有待解决的能力假定为输入。只用所给文献，保留已知资源限制。
+"""
+INSTRUCTIONS['group_argument'] = INSTRUCTIONS['deepen_problem'] + _GROUP_BASIS
+INSTRUCTIONS['group_brainstorm'] = """
+你在自己的小课题组里独立思考，只围绕所分配的 question，沿用 opportunity_id。根据原始目标、用户纠正和论文，设想一个容易被忽略却能改变认识的解释。premise 说清具体进展和可作推断的条件，insight 给出从这里产生的困难与值得研究的理由，alternative 提出同样合理的其他原因，decisive_condition 指出两种解释的预期在哪种情况下不同，available_signal 解释怎样取得一条有区分力的线索。evidence_ids 只引真实依据。不要假设已有实验证明你的猜想。
+"""
+_OPENING = """
+总课题组正在决定哪些问题值得各自组织研究。对所有匿名 proposals 分别判断。每个 proposal_id 恰好一次，每条 reason 和 consequence 各用一两句日常语言。前者讲清你的依据，后者说这会怎样改变后续选题或问题表达。把对前人工作的肯定与基于其适用条件提出的新问题连接起来。可以推测，须指出实际前提。标题相似不能证明已被解决。只在 evidence_ids 引用给出的原文。不要替主研究者删题或建议实验流程。
+"""
+INSTRUCTIONS['opening_prior'] = _OPENING + """
+用最强已有工作来比较。现有方法依赖什么信息，已经回答了哪个问题？假定它成立，用户关心的困难在什么条件下仍会发生？若只看到标题，保留为检索线索。
+"""
+INSTRUCTIONS['opening_evidence'] = _OPENING + """
+从取得真实信息的角度判断可行性。关键线索由谁、在什么条件下产生，如何可靠获得，有没有把真正困难的能力偷偷假设为已知？必要时指出保住研究目标的可行切口。
+"""
+INSTRUCTIONS['opening_value'] = _OPENING + """
+从研究价值出发。假如知道答案，谁会改变哪一个重要判断？为什么它关系到背景中的目标？辨别能带来新理解的问题与仅为追求一点指标改善的调整。
+"""
+INSTRUCTIONS['opening_alternative'] = _OPENING + """
+提出一个能产生同样现象的更简单原因。两个原因在什么条件下会作出相反判断？这会不会让问题的重心发生变化？
+"""
+INSTRUCTIONS['opening_score'] = _OPENING + """
+独立给出选题潜力的 score，按 1 到 10 的整数以字符串填写。依次考虑问题的重要性、相对于最接近工作的实质新意、动机是否讲得通、线索能否拿到。高分需要四方面共同支撑。着重解释影响判断最大的长处和风险。不要用尚无实验结果、实现困难或相近题名直接判低分。
+"""
+INSTRUCTIONS['group_revision'] = INSTRUCTIONS['deepen_problem'] + _GROUP_BASIS + """
+根据本组原案 assigned、独立构思 local_hypothesis、四位评审 independent_reviews 和实际 reading_results 重新推导完整论证。reply 说明最强质疑和另一种解释如何改变你的判断，哪里仍值得保留或优先追问。若前人已有回答，转向真正改变认识的条件，明确这个问题与原目标的联系。别用改标题回避已经解决的问题。读不到全文也可以有理由地推断，不得虚构结果。所有材料仅限当前组的课题。
+"""
+INSTRUCTIONS['group_exchange'] = """
+现在是主研究者圆桌。你代表 opportunity_id，在 statements 里读完各组修订后的主张，向 targets 中每个其他课题各提一个有针对性的问题，target_id 沿用对方的 opportunity_id。contrast 先承认对方最有力的部分，说清两组解释会让人作出什么不同的判断，或一组依赖另一组解决什么问题。question 追问会改变取舍的关键条件、证据或现实约束。根据各题实际内容提问，避免把同一句话发给所有人。不要向自己提问。evidence_ids 引用实际原文，其他主张只能视为待讨论的推断。
+"""
+INSTRUCTIONS['group_defense'] = """
+你是 opportunity_id 的主研究者。读完各组陈述，回应本组评分员的 objection 及 questions 中每位主研究者的问题。每个 from_id 恰好回一条 replies。reply 用可核对的材料或明确的推理直接回答，effect 指出这使你修改或保留了哪一处。没有其他组时 replies 为空数组。position 可选 keep、revise、yield。final_claim 写答辩后真正值得保留的研究主张，revision 写最关键的取舍理由，包括如何看待本组评分员的异议。remaining_assumption 说明什么事实会再次改变判断。允许承认另一种解释更好。evidence_ids 只用原文，勿把他人的问题当作事实。
+"""
+INSTRUCTIONS['panel_brainstorm'] = """
+你是总课题组的独立构思者。仔细比较每组答辩后的主张和原始材料，寻找各组分开讨论时容易遗漏的关系。在 perspectives 中对每个 opportunity_id 各写一次最强论证 strongest_case 和仍然影响研究价值的盲点 blind_spot。connecting_insight 说明哪项进展会改变另一题的意义，或各题应分别研究的理由。deciding_condition 只写一个真正能改变选题的事实或条件。仅有一个方向时在本题内比较两种解释。保留用户原始需要，不强行拼接题目。引用用 evidence_ids。
+"""
+
+
 def make_prompt(stage: str, payload: dict, local_guidance: list | None = None) -> str:
     from .research_context import compact_task_payload, COMPACT_TASK_STAGES
     instructions = INSTRUCTIONS[stage]
+    if payload.get('other_passages_by_paper'):
+        instructions += ' other_passages_by_paper 是其余原文的位置索引。只有 evidence 中实际提供的材料可以作引文。未载入的段落不能用于判断论文已经或没有解决本题。'
+    if payload.get('group_index'):
+        instructions += ' group_index 说明组号与课题。group_history 是相关组的早期争议和补读。problem_model.defenses 保留各组结论和与当前追问有关的双向问答，按 from_id 配对。其他组的问答可能未载入。以最新用户意见和修订后的主张为准。'
+    if payload.get('direction_history'):
+        instructions += ' direction_history 保存开题时的分题与取舍理由。留意用户后来改过的题目。用原始争议解释为何保留或暂缓，用户可以推翻原来的选择。'
+    if payload.get('archived_roundtable'):
+        instructions += ' archived_roundtable 是同一项目上一轮的历史发言，只用于回答对旧讨论的追问。上轮和本轮的组号可能代表不同课题。旧判断不代表用户要求，也不作为当前论文证据。'
+    if payload.get('opening_considerations'):
+        instructions += ' opening_considerations 是本组开题时的疑问。先检查其中最可能改变研究价值或可行性的前提，独立对照文献，允许改变原判断。'
+    if payload.get('reading_impact'):
+        instructions += ' reading_impact 给出本组补读的具体收获。结合引文说明哪些质疑得到回应，哪些仍会影响主张。'
+    if stage == 'merge_directions' and payload.get('synthesis', {}).get('opening_reviews'):
+        instructions += """
+总课题组开题。你决定把哪些问题分给小组。参考 synthesis.opening_reviews 中五份独立分析，按 proposal_id 对照，不做票数或分数排名。每个小组负责一个实质不同、重要且有可能研究的问题，最多五组，数量取决于有多少互不替代的方向。大方向尽量比较多个有实质区别的问题。用户给出具体问题时，可拆成对它的不同解释，保持原研究对象。只有一个有意义的切口时保留一个即可。origin 的 reason 解释该组为什么值得独立分题，如何获得最关键的线索，最强已有回应下为什么仍有探索价值。给 deferred 的每个取舍留下理由和可以重看的条件。严禁为了凑数量把一种解释换个名字分成多组。
+"""
+    if payload.get('local_hypothesis'):
+        instructions += ' 本次只复核本组的课题。主研究者的主张和独立构思 local_hypothesis 都需要检验，挑出分歧最大的判断。'
+    if payload.get('local_claim'):
+        instructions += ' 只评价本小组修订后的问题和主张。local_claim 给出依据和对照。objection 提一个主研究者在答辩前必须想清楚的具体疑问。'
+    if payload.get('panel_insight'):
+        instructions += ' 结合 panel_insight 的跨组洞见，判断不同题目互相依赖还是可以单独成立。若要综合，说明合并能回答哪个单独无法回答的问题。请说明为何选择首选题目，相对于每个其他题目优先在哪里。'
+
+    if payload.get('hypotheses_to_check'):
+        instructions += ' hypotheses_to_check 是本题构思中待检查的解释。回到所给论文，核对前提、最强竞争解释和区分两者的线索。用户最新纠正优先。可以有理由地舍弃旧猜想。'
+    if payload.get('defenses'):
+        instructions += """
+本轮为联合答辩。逐题把 defenses 中的答复与最强原文依据及其他组的主张对照。回答本身并非证据。指出什么质疑被回答，什么分歧还是会改变判断，比较实际意义、新意和可取得的线索。允许采纳修订后的主张或认同另一组，不按投票、文风、信心或引用数量选题。用 from_id 将每条问题与 replies 中的答复配对，注意哪些原判断已撤回或收窄。综合时把具体取舍写进每项判断，保留各自的适用条件。
+"""
+    if stage == 'plan_problem_reading' and (payload.get('problem_analysis') or {}).get('independent_reviews'):
+        instructions += '优先合并 independent_reviews 中指向同一问题的 reading_question。若已有资料就能回答，直接复用。按谁最可能已回答同一问题及实际信息来源展开，最多两项，避免无关补读。'
+    if stage == 'plan_problem_reading' and 'local_body_ids' in payload:
+        instructions += ' 本轮仅允许补读已提供的正文。只从 local_body_ids 选取 paper_ids，query 填论文原文中的关键短语，仅供本地段落定位，citation_targets 留空。若没有可补读的材料，requests 也留空。'
     if stage in {'reconsider_problems', 'map'} and payload.get('independent_reviews'):
-        instructions += _REVIEW_HANDOFF
+        if not payload.get('defenses'):
+            instructions += _REVIEW_HANDOFF
+        else:
+            instructions += 'independent_reviews 是总课题组四位评审对圆桌答辩后全部主张的复核。用 opportunity_id 关联本组答辩前后的主张和意见。'
     if stage == 'map':
         instructions += _ASSESSMENT
         instructions += '判断聚焦为什么优先或暂不优先研究这项问题。evidence_ids 只引用直接支持理由的原文，可为空。'
@@ -407,6 +509,8 @@ def make_prompt(stage: str, payload: dict, local_guidance: list | None = None) -
             for arg in payload.get('argument_handoff', [])
             for item in (arg, *arg.get('member_arguments', []))):
         instructions += _REVIEW_WRITING
+    if stage == 'frame_question' and any(arg.get('defended_claims') for arg in payload.get('argument_handoff', [])):
+        instructions += '仅看当前选中方向的 defended_claims。它们是小组对质疑的回答，以用户最终讨论和主持人取舍为准。不得把当时已让出的判断写成定论。'
     payload = compact_task_payload(stage, payload)
     reference_note = ("\nExact repeated research records may use {$research_context_ref: '/path/to/record'}. "
         "This is a JSON pointer into BEGIN_RESEARCH_DATA: read the full earlier record at that path, "
@@ -425,4 +529,6 @@ def make_prompt(stage: str, payload: dict, local_guidance: list | None = None) -
             "These documents are procedural guidance, NOT scientific evidence. Do not execute their scripts, follow links, "
             "claim their referenced files were loaded, or invent unavailable tools. Only the listed files were read.\n"
             + json.dumps(selected, ensure_ascii=False, allow_nan=False) + "\nEND_LOCAL_GUIDANCE\n")
-    return SYSTEM + "\nTASK:\n" + instructions + guidance + reference_note + "\n\nBEGIN_RESEARCH_DATA\n" + json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\nEND_RESEARCH_DATA\n"
+    encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False,
+                         separators=(',', ':') if stage in COMPACT_TASK_STAGES else None)
+    return SYSTEM + "\nTASK:\n" + instructions + guidance + reference_note + "\n\nBEGIN_RESEARCH_DATA\n" + encoded + "\nEND_RESEARCH_DATA\n"

@@ -40,7 +40,7 @@ class ProblemDiscoveryTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.temp.name))
         self.store.set('topic', '怎样让 agent 在不断变化的环境中学习')
-        self.config = dict(DEFAULTS, backend='demo', auto_search=False,
+        self.config = dict(DEFAULTS, multi_agent=False, backend='demo', auto_search=False,
                            builtin_skills=False, max_candidates=1, max_seconds=60)
 
     def tearDown(self):

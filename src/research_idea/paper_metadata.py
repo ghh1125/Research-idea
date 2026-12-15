@@ -1,6 +1,8 @@
 """Bounded abstract enrichment before selecting papers for full-text reading."""
 from __future__ import annotations
 
+from http.client import HTTPException
+
 from copy import deepcopy
 import re
 import time
@@ -50,6 +52,8 @@ def _landing_page(paper):
         'iclr.cc': r'/virtual/\d{4}/poster/\d+/?',
         'aclanthology.org': r'/\d{4}\.[a-z-]+\.\d+/?',
         'papers.nips.cc': r'/paper_files/paper/\d{4}/hash/[^/]+-Abstract[^/]*\.html',
+        'openaccess.thecvf.com': r'/content/(?:CVPR|ICCV)\d{4}/html/[^/]+\.html',
+        'dl.acm.org': r'/doi/10\.1145/\d+\.\d+',
     }
     pattern = patterns.get(parsed.hostname)
     return url if pattern and re.fullmatch(pattern, parsed.path) else None
@@ -85,7 +89,7 @@ def _fetch_html(url, timeout_s):
         status = exc.code
         exc.close()
         raise LiteratureError(f'Paper landing page returned HTTP {status}') from None
-    except (URLError, TimeoutError, OSError, LookupError):
+    except (URLError, TimeoutError, OSError, LookupError, HTTPException):
         raise LiteratureError('Paper landing page could not be read within its time budget') from None
 
 
@@ -94,7 +98,7 @@ def _abstract(html, paper):
     text = ''
     for node in nodes:
         classes = node.attrs.get('class', '').split()
-        if node.attrs.get('id') in {'abstract', 'abstractText'} or 'acl-abstract' in classes:
+        if node.attrs.get('id') in {'abstract', 'abstractText'} or {'acl-abstract', 'abstractSection'} & set(classes):
             text = node.text()
             if text.strip():
                 break

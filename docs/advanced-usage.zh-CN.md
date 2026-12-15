@@ -4,7 +4,7 @@
 
 [返回 README](../README.zh-CN.md)。首次使用请先看安装启动与 CLI 操作；本页保留文献来源、skill、后端协议、预算与报告的详细说明。
 
-> 当前 v1.5.0 流程以[工作流说明](workflow.zh-CN.md)为准。本页也保留早期实现细节：第二阶段技术设计、首次阅读三分之二名额分配及报告 schema 14 属于历史兼容说明。当前流程采用泛读和两次讨论，交付问题与动机，报告 schema 为 21；不再为技术设计预留初轮阅读名额。
+> 当前 v2.0.0 流程以[工作流说明](workflow.zh-CN.md)为准。本页也保留早期实现细节：第二阶段技术设计、首次阅读三分之二名额分配及报告 schema 14 属于历史兼容说明。当前流程采用泛读和两次讨论，交付问题与动机，报告 schema 为 21；不再为技术设计预留初轮阅读名额。
 
 ## 虚拟环境安装
 
@@ -102,7 +102,8 @@ research-idea start "conflicting evidence in language models" \
 
 - `--venues` 自动选择 OpenAlex 路由；会议身份来自出版来源元数据，不从论文标题推测。COLM 按 OpenReview 的已录用 `venueid` 读取，最近最多三届、每届有限分页，再用标题和摘要的英文关键词匹配排序。这不是完整语义检索。
 - `ai-recent` / `ai-recommended` 默认包含 NeurIPS、ICML、ICLR、ACL、EMNLP、NAACL、COLM、AAAI、IJCAI、AAMAS、KDD、ICDM、ICDE、SIGMOD、VLDB、ACM MM、CVPR、ICCV、SIGIR、WWW。ICAPS、KR、UAI 不在默认范围。会议增加后仍按主题、相关度和时间筛选，全文阅读上限由 `/budget max_papers` 控制。
-- `ACM MM`、`ACMMM`、`MM` 为同一会议；WWW 同时识别 The Web Conference 与 ACM Web Conference，VLDB 检索覆盖 PVLDB。SIGMOD 检索纳入 PACMMOD 系列，结果保留 PACMMOD 的真实出版名称，因为该系列也承载 PODS。评级目录的分级字段与此研究范围分开保存。
+- `ACM MM`、`ACMMM` 和 `MM` 为同一会议。CVPR、ICCV 通过 CVF 搜主会题名。ACM MM 按 Crossref 会议全称和论文集 DOI 前缀核对，必要时查主办方名单。仅凭论文集不能确定具体赛道。最新届模式先查这些来源，再由 OpenAlex 补充。固定窗口内某会结果为空或受限时，官方回退只查窗口最后两个自然年。
+- WWW 同时识别 The Web Conference 与 ACM Web Conference。VLDB 包含 PVLDB。SIGMOD 包含 PACMMOD，保留实际系列名，因为该系列也收录 PODS 文章。会议评级与检索范围分开。
 - 已有项目保留保存的会议设置；输入 `/scope ai-recent` 或 `/venues ai-recommended` 即可启用扩展范围。
 - 分别记录 CCF 2026、ICORE2026、TH-CPL 2019 评级来源。CCF 2026 的 ICLR 为 A、IJCAI 为 B；COLM 为单独关注会议。清华版本对应已核实的校内公开文件，不声称是 2026 修订。`ccf-a-ai-2026`、`tsinghua-a-ai-2019`、`core-astar-ai-2026` 是有版本的范围预设；`core-astar-2026` 提供完整 62 个 A* 会议供显式选择。`ccf-a-ai-2022` 只为旧配置兼容保留。
 - 显式会议筛选针对主会议；Findings、workshop、demo、industry 等不被冒认为主会。解析不到会议来源、分页截断或服务失败会记录在 `coverage.gaps`，不会退回无过滤搜索并冒称命中指定会议。
@@ -132,7 +133,7 @@ JSON 可以包含一个论文对象、对象数组或 `{"papers": [...]}`。例�
 
 ## 选文与围绕问题的阅读
 
-默认每个检索式召回最多 20 篇元数据；第一阶段最多六个检索式按路线记录真实召回出处，合并去重后按路线交错组织最多 40 篇候选，早期流程再用一次模型调用选择相关且互补的论文。v1.5.0 先让首批候选摘要全部参与泛读与综合，再按需选读正文，见[工作流](workflow.zh-CN.md)。路线内考虑词项相关度和发表时间，语义选文关注用户的问题、动机和机制，同等相关时优先近期工作，不为每条路线凑入只共享 agent、adaptation 等词汇的偏题资料。每篇显示选读原因和正文要回答的问题；`reading_question` 与路线信息继续进入正文阅读和分析卡任务。只有题名的记录也可以入选核查，缺少的方法细节仍由正文确认。筛选计入调用预算并可缓存，不作创新性判决。
+默认每个检索式召回最多 20 篇元数据；第一阶段最多六个检索式按路线记录真实召回出处，合并去重后按路线交错组织最多 40 篇候选，早期流程再用一次模型调用选择相关且互补的论文。v2.0.0 先让首批候选摘要全部参与泛读与综合，再按需选读正文，见[工作流](workflow.zh-CN.md)。路线内考虑词项相关度和发表时间，语义选文关注用户的问题、动机和机制，同等相关时优先近期工作，不为每条路线凑入只共享 agent、adaptation 等词汇的偏题资料。每篇显示选读原因和正文要回答的问题；`reading_question` 与路线信息继续进入正文阅读和分析卡任务。只有题名的记录也可以入选核查，缺少的方法细节仍由正文确认。筛选计入调用预算并可缓存，不作创新性判决。
 
 只给入选的 top-k 获取全文；历史默认总量 6 篇，初轮最多 4 篇用于形成问题、动机与基本思路，剩余名额用于技术设计的定向检索。修改 `max_papers` 后，初轮额度为总量的三分之二向上取整。不为凑满数量而选入偏题资料。已知较老近邻不会因滚动时间窗口而删除。读取仍有每篇分块与补读预算；没有实际补读新文本时，保留原分析卡并记录补读请求的处理结果，不重复生成整张卡。
 
@@ -223,13 +224,15 @@ skill_max_chars = 48000
 
 ### 按角色分配模型
 
-在 CLI 对话里输入 `/agents on` 和 `/agent`，或打开网页「设置 → Agent 模型」。默认跟随主研究者。`prior` 负责已有工作，`evidence` 看证据能否获得，`value` 看问题的重要性，`alternative` 研究竞争解释，`score` 负责最后评分。每个角色都可以用同一厂商的其他模型，也可以换厂商。
+输入 `/agents single`（默认）或 `/agents groups`，再用 `/agent` 设置模型。网页打开「设置 → Agent 模型」。每个小组有 `lead`、`brainstorm`、`reader`、`evidence`、`value`、`critic` 和 `score` 七个角色，前缀从 `g1-` 到 `g5-`。组员默认跟随本组主研究者，小组主研究者和总组成员默认使用项目模型。详见[小组分工与答辩](teams.zh-CN.md)。
 
 只想创建项目、先不发送研究材料时，加上 `--setup-only`。每设置一个角色就写一次 `--agent-model`。示例中的模型请换成账号可用的选项。
 
 ```sh
 research-idea start "How do agents adapt to changing environments?" \
-  --project ./research-projects/adaptation --multi-agent \
+  --project ./research-projects/adaptation --team-mode groups \
+  --agent-model g2-critic=claude:sonnet \
+  --agent-model g5-score=claude:sonnet \
   --agent-model prior=codex:gpt-6.1-sol@high \
   --agent-model score=claude:sonnet --setup-only
 ```
@@ -241,6 +244,9 @@ backend = "codex"
 model = "gpt-6.1-sol"
 reasoning_effort = "high"
 multi_agent = true
+team_mode = "groups"
+group_max_calls = 0
+group_max_seconds = 0
 
 [agent_models.prior]
 backend = "codex"
@@ -339,7 +345,7 @@ auto_search = true
 constraints = "单张24GB GPU；两周；允许小规模微调；禁止调用推理时真实答案"
 ```
 
-- 新建项目默认上限为 200 次调用、300 分钟累计运行时间；旧项目显式设置的上限不变。上限不是必须用满的目标。`max_followup_reads = 0` 关闭额外补读，`deep_reading = false` 恢复简要证据抽取。
+- `single` 默认 200 次、300 分钟，上限须为正数。`groups` 默认累计次数和时间不限。将 `group_max_calls` 或 `group_max_seconds` 设为正整数可限制多组，填 0 恢复不限。两种模式共用已消耗的额度。`max_followup_reads = 0` 关闭额外补读。
 - `max_calls` 是持久化的后端 `generate` 调用次数，结构化输出修复也计入。API 每次最多三次 HTTP 尝试，并记录已知尝试数；CLI 内部请求次数未知。
 - `max_seconds` 是项目累计控制器运行时间，在任务边界检查并保存。强制杀死进程可能丢失最后一个检查点之后的时间；它不是操作系统级全局计费限额。
 - 使用 `start` 或 `init` 新建 Codex 项目时，单次调用与对话模式一样默认最多 1,200 秒。其他批处理后端默认为 180 秒。手动指定的 `--timeout-s` 和项目已有时限优先，单次调用也受项目剩余时间限制。

@@ -11,7 +11,7 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
-from .agent_models import PROVIDERS, ROLE_LABELS, effort_levels
+from .agent_models import PROVIDERS, ROLE_LABELS, GROUP_ROLES, effort_levels
 from .config import load_config
 from .model_discovery import discover_models, provider_catalog
 from .web_runtime import WebWorkspace
@@ -66,13 +66,14 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
             if url.path in {'/', '/index.html'}:
                 self.reply(200, files('research_idea').joinpath('web_assets/index.html').read_bytes(),
                            'text/html; charset=utf-8')
-            elif url.path in {'/app.js', '/style.css'}:
+            elif url.path in {'/app.js', '/style.css', '/classroom.js', '/classroom.css'}:
                 self.reply(200, files('research_idea').joinpath('web_assets', url.path[1:]).read_bytes(),
                            'text/javascript; charset=utf-8' if url.path.endswith('.js') else 'text/css; charset=utf-8')
             elif url.path == '/api/session':
                 self.reply(200, {'token': token, 'projects_root': str(workspace.root),
                                  'providers': [{'id': key, 'label': label, 'levels': effort_levels(key)}
                                                for key, label in PROVIDERS.items()],
+                                 'group_roles': [{'id': key, 'label': label} for key, label in GROUP_ROLES.items()],
                                  'roles': [{'id': key, 'label': label} for key, label in ROLE_LABELS.items()]})
             elif url.path == '/api/help':
                 from .web_commands import help_text
@@ -82,7 +83,9 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
             elif url.path == '/api/trash':
                 self.reply(200, {'projects': workspace.list_trash()})
             elif match := re.fullmatch(r'/api/projects/([\w-]+)', url.path):
-                self.reply(200, workspace.snapshot(match[1]))
+                self.reply(200, workspace.snapshot(match[1], compact=parse_qs(url.query).get('compact') == ['1']))
+            elif match := re.fullmatch(r'/api/projects/([\w-]+)/report', url.path):
+                self.reply(200, {'report': workspace.report(match[1])})
             elif url.path.startswith('/api/skills/'):
                 name = url.path.removeprefix('/api/skills/')
                 if not re.fullmatch(r'research-idea-[a-z-]+', name):

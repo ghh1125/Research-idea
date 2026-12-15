@@ -44,7 +44,7 @@ class ProblemDialogueTests(unittest.TestCase):
         self.path = Path(self.tmp.name)
         self.store = Store(self.path)
         self.store.set('topic', '一个跨任务的研究方向')
-        self.cfg = dict(DEFAULTS, backend='demo', builtin_skills=False,
+        self.cfg = dict(DEFAULTS, multi_agent=False, backend='demo', builtin_skills=False,
                         auto_search=False, deep_reading=False, max_calls=100, max_seconds=60)
         self.backend = RecordingBackend()
 
