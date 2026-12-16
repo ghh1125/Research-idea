@@ -4,6 +4,8 @@
 
 ## v2.0.0 · Seminar room and startup updates · 2026-12-16
 
+- The scorer now explains what either outcome would teach and when evidence cannot distinguish the alternatives. After a multi-group study, `/score compare` or **比较各组原案** requests a separate blind comparison. It leaves the roundtable decision intact.
+
 - Multi-group mode overlaps independent model calls. Set the limit in the Web budget panel or with `/budget group_parallelism 3`. The room shows all active members. Changing the limit preserves successful tasks.
 
 - The local Web app opens directly in an academic seminar room. Inspect participants, the activity log, research sources and roundtable decisions. Address a team or let the lead route feedback. Track which later turns received it.

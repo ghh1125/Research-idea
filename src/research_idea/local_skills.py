@@ -291,6 +291,10 @@ MOTIVATION_REFERENCES = {
 
 def task_guidance(skills, stage, payload):
     """Load only the trusted built-in reference for this task; local skills stay intact."""
+    if stage == 'compare_ideas':
+        # Both views are the same scorer. Keep the original skill manifest so
+        # adding this optional view doesn't invalidate unrelated task IDs.
+        stage = 'score_idea'
     result = []
     for skill in skills:
         if stage not in skill['stages']:

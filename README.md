@@ -69,7 +69,9 @@ Choose **多课题组** before you start to include the opening review. The lead
 
 **Choose a model for each role.** In **设置 → 成员与模型** or with `/agent`, change just the reviewers you want. For example, keep Codex for the research and use Claude Code for the final score. A local role follows its team lead, who initially uses the project model. [Model setup and examples](#6-models-and-backends).
 
-**How strong is the idea?** An independent scorer sees the finished claim and its evidence without earlier recommendations or marks. Open **Idea 评分** or enter `/score` for the score out of 10, the reasons, an objection and a possible improvement. A score is advice, never a cutoff for delivery.
+**How strong is the idea?** Open **Idea 评分** or enter `/score`. The independent scorer explains what would change if the claim held, what its refutation would teach, which observation could distinguish competing explanations and when the evidence would remain inconclusive. Scores are advisory.
+
+**Which question should I pursue first?** After a multi-group study, choose **比较各组原案** or enter `/score compare`. The central scorer compares anonymous pre-defense claims against the original literature. It identifies the best next question, the idea with the greatest upside and what would change its choice. This optional comparison usually takes one call and leaves the roundtable decision intact.
 
 **Different starting points need different reasoning.** A broad direction invites comparison of distinct important questions. An existing, coherent idea calls for refining its whole argument. A request to critique a problem calls for examining its premises and the strongest existing responses. The system makes this interpretation before search, shows it briefly, and lets you correct it in ordinary conversation.
 
@@ -315,7 +317,7 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/agents [single\|groups\|on\|off]` | Show or change modes. New projects start in single mode. `off` disables collaboration. `on` restores the saved mode. | `/agents`<br>`/agents single`<br>`/agents groups`<br>`/agents off` |
 | `/agent [role [backend model [effort]]]` | Choose a role and model interactively or set one directly. `inherit` restores the link to the lead. | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
 | `/why [role]` | Read the selection rationale, both drafts (`brainstorm`), a team's defense (`g1` through `g5`), the joint decision (`joint`), a review (`prior`, `evidence`, `value`, `alternative`) or the score rationale. | `/why`<br>`/why brainstorm`<br>`/why g1`<br>`/why joint`<br>`/why score` |
-| `/score [run]` | Read the saved assessment for free. Use `run` to assess an unscored idea or apply a newly selected scoring model, even with reviews off. | `/score`<br>`/score run` |
+| `/score [run\|compare]` | Read the saved score for free. `run` assesses the finished claim or applies a new rubric or model. `compare` reviews two or more teams' original ideas together. Each review has its own cache. | `/score`<br>`/score run`<br>`/score compare` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |
 | `/stop` | Stop the active task while keeping completed work. While input is hidden, press Ctrl+C instead. | `/stop` |

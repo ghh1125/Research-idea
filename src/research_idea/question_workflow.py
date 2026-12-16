@@ -80,11 +80,13 @@ def _fresh_cycle(controller, previous):
         archive = {'research_brief': brief, 'provenance': store.get('question_brief_provenance')}
         if store.get('idea_score'):
             archive['idea_score'] = store.get('idea_score')
+        if store.get('group_comparison'):
+            archive['group_comparison'] = store.get('group_comparison')
         store.event('research_brief_archived', archive)
     from .problem_dialogue import source_key
     cycle = {'created_at': now(), 'source_key': source_key(controller),
              'stage': 'reading', 'confirmations': {}}
-    store.set_many({'question_cycle': cycle, 'research_brief': None, 'idea_score': None,
+    store.set_many({'question_cycle': cycle, 'research_brief': None, 'idea_score': None, 'group_comparison': None,
                     'question_brief_provenance': None, 'problem_model': None,
                     'problem_exploration': None, 'problem_reviews': {}, 'problem_review_models': {},
                     'problem_review_cards': [], 'current_problem_changes': [], 'cohort': None,
@@ -239,7 +241,8 @@ def run_questions(controller, interactive=False, continue_problem=False):
                                 'backend', 'model', 'reasoning_effort', 'api_provider',
                                 'base_url', 'codex_bin', 'codex_profile')}])
         provenance = store.get('question_brief_provenance') or {}
-        new_brief = not store.get('research_brief') or provenance.get('key') != brief_key
+        saved_brief = store.get('research_brief')
+        new_brief = not saved_brief or brief_key not in (provenance.get('key'), provenance.get('verified_key'))
         if new_brief:
             def check_brief(value):
                 # Identity and citation checks only; scientific judgments stay
@@ -257,9 +260,21 @@ def run_questions(controller, interactive=False, continue_problem=False):
             # Keep the complete hearing in the checkpoint and report.
             writing_view = {k: v for k, v in problem.items()
                             if k not in ('defenses', 'joint_idea', 'joint_comparison')}
+            used = store.get('calls_used', 0)
             brief = controller.task('frame_question', {
                 **context, 'problem_model': writing_view, 'discussion_handoff': handoff,
                 'argument_handoff': argument_handoff(problem)}, check_brief)
+            # The global skill fingerprint includes the scoring reference. A
+            # rubric-only upgrade can therefore ask us to verify a finished
+            # brief. A cache hit on the identical confirmed claim must preserve
+            # its old mark and leave regrading to an explicit /score run.
+            if (cycle.get('stage') == 'completed' and store.get('calls_used', 0) == used
+                    and brief == saved_brief and provenance.get('source_key') == cycle['source_key']
+                    and provenance.get('model_choice') == model_info(controller.config)
+                    and provenance.get('confirmed_revision') == checkpoint['confirmed_revision']):
+                store.set('question_brief_provenance', {**provenance, 'verified_key': brief_key})
+                new_brief = False
+        if new_brief:
             store.set_many({'research_brief': brief, 'problem_model': problem, 'idea_score': None,
                 'question_brief_provenance': {'key': brief_key, 'created_at': now(),
                     'model_choice': model_info(controller.config),

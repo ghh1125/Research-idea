@@ -316,6 +316,7 @@ function showEntry(i) {
   if(e.stage==='map')return showDiscussion();
   if(['panel_brainstorm','panel_synthesis'].includes(e.stage))return openClassroom('roundtable');
   if(e.stage==='score_idea' && !e.group && state.project.brief?.score)return showScore();
+  if(e.stage==='compare_ideas' && state.project.brief?.group_comparison)return showComparison();
   if(e.stage?.startsWith('group_') || e.group || e.live || e.role!=='main')return openClassroom(e.role);
   if(['read_section','read_problem_source','screen_papers','extract','skim_papers','paper_card'].includes(e.stage))
     return openLibrary('papers');

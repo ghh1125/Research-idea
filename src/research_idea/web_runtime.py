@@ -42,7 +42,8 @@ def reading_views(store, checkpoint, citations, completed, config=None):
     """Build the short Web views from saved results, including CLI-only projects."""
     from .presentation import activity_summary
     from .problem_reviews import REVIEW_ROLES
-    from .idea_score import current_score, DIMENSIONS
+    from .idea_score import current_score, DIMENSIONS, LEARNING
+    from .score_comparison import score_cases, current_comparison, comparison_view
 
     current = checkpoint.get('current') or {}
     direction = checkpoint.get('kind') == 'direction'
@@ -132,6 +133,11 @@ def reading_views(store, checkpoint, citations, completed, config=None):
         summary['model'] = model_label((store.get('question_brief_provenance') or {}).get('model_choice'))
         if config:
             summary['scorer'] = model_label(for_stage(config, 'score_idea'))
+        if originals := score_cases(store):
+            summary['group_count'] = len(originals)
+            if comparison := current_comparison(store, cases=originals):
+                summary['group_comparison'] = comparison_view(comparison, citations)
+                summary['can_recompare'] = bool(config and not current_comparison(store, config, cases=originals))
         result = current_score(store)
         if result:
             summary['score'] = {
@@ -140,6 +146,8 @@ def reading_views(store, checkpoint, citations, completed, config=None):
                 'model': model_label(store.get('idea_score').get('model_choice')),
                 'can_regrade': bool(config and not current_score(store, config)),
                 **{field: render(result[field]) for field in ('rationale', 'objection', 'improvement')},
+                'learning': [{'label': label, 'text': render(result['learning'][key])}
+                             for key, label in LEARNING.items() if (result.get('learning') or {}).get(key)],
                 'dimensions': [{'label': label, 'score': result[key]['score'],
                                 'reason': render(result[key]['reason'])} for key, label in DIMENSIONS.items()],
                 'comparisons': [{'citation': citations.paper(ref['paper_id']),
@@ -153,7 +161,7 @@ def reading_views(store, checkpoint, citations, completed, config=None):
 
 
 JOB_LABELS = {'chat': '正在回应你的想法', 'run': '开始调研文献', 'continue': '继续下一阶段',
-              'score': '正在独立评阅这版研究主张'}
+              'score': '正在独立评阅这版研究主张', 'compare': '正在匿名比较各组原案'}
 
 
 class WebWorkspace:
@@ -518,6 +526,10 @@ class WebWorkspace:
                         raise ValueError('当前已暂停讨论，请发送意见或点击继续下一阶段')
                     if mode == 'score' and (store.get('status') != 'completed' or not store.get('research_brief')):
                         raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
+                    if mode == 'compare':
+                        from .score_comparison import score_cases
+                        if not score_cases(store):
+                            raise ValueError('完成多组研究后，才能比较至少两组答辩前的原案。')
                     if mode == 'chat' and not store.get('topic'):
                         store.set('topic', message.strip())
                     base = store.get('elapsed_s', 0)

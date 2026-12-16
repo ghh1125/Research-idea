@@ -276,6 +276,23 @@ assert(scoreButton(p).includes('7/10') && !scoreButton(p).includes('data-action'
 assert(renderReport(p).includes('data-show-score'));
 showScore();
 assert(html.includes('One change') && html.includes('Related work') && html.includes('Different goal'));
+assert(!html.includes('研究这个问题能学到什么'));
+p.brief.score.learning=[{label:'如果猜想被推翻',text:'A different cause <script>alert(1)</script>'},
+                         {label:'什么情况还分不清',text:'Missing signal'}];
+showScore();
+assert(html.includes('研究这个问题能学到什么') && html.includes('如果猜想被推翻'));
+assert(html.includes('A different cause') && html.includes('Missing signal') && !html.includes('<script>'));
+assert.equal(comparisonButton(p),'');
+p.brief.group_count=5;
+assert(comparisonButton(p).includes('data-action="compare"'));
+p.brief.group_comparison={priority:'第 2 组',upside:'第 4 组',reason:'Read this <script>alert(1)</script>',
+    findings:[{number:4,question:'Is this a risk?',gain:'A gain',risk:'A risk',sources:['[Paper](https://example.net)']}]};
+assert(comparisonButton(p).includes('data-show-comparison') && !comparisonButton(p).includes('data-action'));
+const saved=html;
+showComparison();
+assert(html.includes('5 组') && html.includes('Read this') && !html.includes('<script>'));
+assert(html.includes('第 4 组 · Is this a risk?') && html.includes('href="https://example.net"'));
+html=saved;
 const [change,draft]=Array.from(html.matchAll(/data-followup="([^"]+)"/g),m=>m[1]);
 assert(change.includes('One change') && change.includes('我原来的目标'));
 const input={value:'Existing text',focus(){},setSelectionRange(){}};

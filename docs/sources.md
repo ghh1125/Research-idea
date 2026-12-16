@@ -12,6 +12,11 @@
 | [CVF Open Access](https://openaccess.thecvf.com/menu), [Crossref REST filters](https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/), [ACM MM 2025](https://acmmm2025.org/accepted-regular-papers/) and [ACM MM 2026](https://2026.acmmm.org/site/technical-programme.html) | Distinguish main-conference indexes, publisher volumes and organizer track lists. Keep the source of the venue and the source of the paper text separate. |
 
 The local controller handles model routing, project history, roundtable exchanges, sources and both discussion checkpoints. These references are design inputs only.
+
+## Research value and priorities · 2026-12-16
+
+[ARIS idea triage](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md#L357-L375) asks which answers would teach the most under a limited budget. We apply this to a question before experiments. The scorer explains the gain from either outcome and distinguishes a refutation from an inconclusive observation. An optional anonymous comparison separates the best immediate question from the highest upside. The four dimensions and score anchors here are specific to Research-idea.
+
 ## Comparing questions before committing to a direction · 2026-12-14
 
 | Source | Adaptation in Research-idea |

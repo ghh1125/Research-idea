@@ -314,16 +314,18 @@ def _reading_questions(analysis):
 def _local_grade(controller, context, pool, revision):
     from .idea_score import assessment_input, score_steps
     case = revision['opportunity']
-    entry = revision['contrast']['entry']
+    contrast = revision['contrast']
     brief = {'title': case['question'], 'background': pool['background_logic'],
              'existing_methods': case['prior_art_delta'], 'problem': case['derivation'],
              'motivation': case['why_it_matters'] + '\n' + case['research_need'],
-             'research_claim': revision['claim'], 'why_tractable': entry,
+             'research_claim': revision['claim'], 'why_tractable': contrast['entry'],
              'closest_work_ids': case['closest_work_ids'], 'evidence_ids': case['evidence_ids']}
     sources = team_sources(context, revision, focus=case['question'])
     payload = assessment_input(brief, sources)
-    payload['local_claim'] = {'opportunity_id': case['id'], 'grounding': revision['grounding'],
-                              'comparison': revision['contrast']['closest_responses']}
+    # Preserve the authors' strongest alternative and differing predictions.
+    # Their reply to reviewers and the review trail remain private.
+    payload['local_claim'] = {'grounding': revision['grounding'], 'comparison': contrast['closest_responses'],
+                              **{key: contrast[key] for key in ('alternative', 'distinction', 'what_changes')}}
     return score_steps(controller, payload)
 
 

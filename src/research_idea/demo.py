@@ -77,8 +77,21 @@ class DemoBackend:
                     assumption='还需要知道模型实际收到的内容是否完整。',
                     revisit_if='如果缺少决定适用范围的那句话，应当先看信息在哪里丢失。', evidence_ids=[]),
                 closest_work_ids=papers, evidence_ids=refs)
+        elif task.stage == 'compare_ideas':
+            ids = [row['case_id'] for row in payload['cases']]
+            output = dict(
+                findings=[dict(case_id=key, gain='能看清检索遗漏和依据误用的区别。',
+                               risk='输入记录不完整时可能分不清。', evidence_ids=refs[:1]) for key in ids],
+                priority_ids=ids, reason='合成演示材料无法区分几组的优先级。',
+                switch_if='若能查到当时输入，优先研究可直接核对的判断。',
+                upside_id=ids[0], upside_reason='合成示例中，这个方向可能改变补充资料的决定。')
         elif task.stage == 'score_idea':
             output = {
+                'learning': dict(
+                    if_supported='若资料齐全时仍用错条件，就值得检查模型怎样选择依据。',
+                    if_refuted='若补齐资料后错误就消失，应先追查检索漏掉了什么。',
+                    decisive_signal='从实际输入记录核对两条依据是否同时可见，遗漏和误用对资料齐全时的错误有不同预期。',
+                    inconclusive='只保存检索列表，看不到送给模型的原文，就分不清两种原因。'),
                 'assessment': dict(judgment='区分查不到资料和用错资料，会改变下一步的研究选择。',
                     confidence='medium', basis='前者要改进检索，后者即使补齐材料也可能继续选错。',
                     assumption='两种原因在现有记录里未必能区分。',

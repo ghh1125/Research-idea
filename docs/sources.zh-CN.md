@@ -12,6 +12,11 @@
 | [CVF 开放论文库](https://openaccess.thecvf.com/menu)、[Crossref REST 筛选](https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/)、[ACM MM 2025](https://acmmm2025.org/accepted-regular-papers/) 和 [ACM MM 2026](https://2026.acmmm.org/site/technical-programme.html) | 分开核对主会目录、出版社论文集和主办方赛道名单。会议身份和正文来源分别保存。 |
 
 模型调度、状态保存、组间提问配对、来源记录和两次讨论都由本项目控制器实现，不会运行上述框架。
+
+## 研究价值与优先级 · 2026-12-16
+
+[ARIS 选题比较](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md#L357-L375) 关心在有限预算下，哪个问题的答案最能带来新认识。这里把这个思路用于实验前的选题。评分员分别说明猜想成立与被推翻的收获，区分有力反证和无法判断的情况。可选的匿名对照分别说明最值得先做的方向和潜在影响最大的方向。四个评分维度和各分档标准由本项目定义。
+
 ## 选题前如何比较不同问题 · 2026-12-14
 
 | 来源 | 在 Research-idea 中借鉴的部分 |

@@ -78,7 +78,7 @@ def why_text(store, role='main'):
     """Read back the original rationale, without asking a model to justify it later."""
     from .agent_models import MAX_GROUPS, ROLE_LABELS, ROLE_STAGES, model_label
     from .citations import Citations
-    from .idea_score import current_score
+    from .idea_score import current_score, learning_lines
     from .presentation import activity_summary
 
     citations = Citations.from_store(store)
@@ -116,6 +116,7 @@ def why_text(store, role='main'):
         if not score:
             return '当前主张没有已保存的评分。用 /score 查看评分选项。'
         lines = [f"**评分理由 · {score['overall']}/10**  " + score['rationale'],
+                 *learning_lines(score),
                  *assessment_lines(score.get('assessment'), citations)]
     elif role != 'main':
         stage = ROLE_STAGES[role]

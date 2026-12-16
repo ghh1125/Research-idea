@@ -23,6 +23,8 @@ def _outcome(stage, result):
         return (result['candidates'][0]['opportunity']['question'] if result.get('candidates') else result.get('reason'))
     if stage == 'score_idea':
         return str(result.get('overall', '')) + ' / 10 · ' + result.get('rationale', '')
+    if stage == 'compare_ideas':
+        return result.get('reason', '')
     if stage == 'screen_papers':
         return '选中 ' + str(len(result.get('selected', []))) + ' 篇文献'
     if stage.startswith('opening_') and result.get('findings'):

@@ -213,6 +213,7 @@ def export_report(store: Store, output_dir: Path | None = None):
     candidates = [] if store.get("workflow") == "question" else store.rows("candidates")
     from .landscape import reference_papers
     from .idea_score import current_score, score_markdown
+    from .score_comparison import current_comparison, comparison_markdown
     from .agent_models import model_label
     papers = reference_papers(store)
     evidence = store.rows("evidence")
@@ -241,6 +242,7 @@ def export_report(store: Store, output_dir: Path | None = None):
         "literature_landscape": store.get("literature_landscape"),
         "research_brief": store.get("research_brief"), "workflow": store.get("workflow"),
         "idea_score": current_score(store),
+        "group_comparison": current_comparison(store),
         "idea_score_model": (store.get('idea_score') or {}).get('model_choice') if current_score(store) else None,
         "question_brief_provenance": store.get("question_brief_provenance"),
         "problem_research_ledger": store.get("problem_research_ledger", {}),
@@ -314,6 +316,8 @@ def export_report(store: Store, output_dir: Path | None = None):
     if data['workflow'] == 'question' and data['problem_checkpoint']:
         from .problem_dialogue import problem_text
         lines.extend(['## 完整问题推导', '', problem_text(store, detail=True), ''])
+    if data['group_comparison']:
+        lines.extend(['## 各组原案匿名比较', '', comparison_markdown(data['group_comparison'], citations), ''])
     if data['idea_score']:
         lines.extend(['## Idea 独立评分', '', score_markdown(data['idea_score'], citations,
                       model=model_label(data['idea_score_model'])), ''])

@@ -139,7 +139,7 @@ function title(value) {
 function statusLabel(p) {
   if (p.stopping) return '正在停止';
   if (p.external) return 'CLI 运行中';
-  if (p.busy) return ({chat:'正在讨论',score:'正在评阅 Idea'})[p.mode] || '研究进行中';
+  if (p.busy) return ({chat:'正在讨论',score:'正在评阅 Idea',compare:'正在匿名比较各组原案'})[p.mode] || '研究进行中';
   if (p.interrupted) return '可以恢复';
   if (p.pending_message) return '待重试';
   if (p.can_continue) return '等待讨论';
@@ -273,6 +273,24 @@ function scoreButton(p) {
   if (p.brief.score) return `<button class="button secondary score-link" data-show-score>Idea 评分 · ${esc(p.brief.score.overall)}/10</button>`;
   return `<button class="button secondary" data-action="score" ${p.busy ? 'disabled' : ''}>${p.busy ? '处理中…' : '给 Idea 打分 · '+(p.brief.scorer ? esc(p.brief.scorer)+' · ' : '')+'通常 1 次调用'}</button>`;
 }
+function comparisonButton(p) {
+  if (p.status !== 'completed' || !p.brief?.group_count || p.demo) return '';
+  if (p.brief.group_comparison) return '<button class="button secondary" data-show-comparison>查看原案对照</button>';
+  return `<button class="button secondary" data-action="compare" ${p.busy ? 'disabled' : ''}>比较各组原案 · 通常 1 次调用</button>`;
+}
+function showComparison() {
+  const {brief,busy,demo}=state.project;
+  const c=brief?.group_comparison;
+  if (!c) return;
+  openResult('各组原案对照',`<p class="muted small">${esc(c.model)} · 匿名比较 ${esc(brief.group_count)} 组答辩前的主张，评分员看不到旧分数和圆桌结论。</p>
+    <div class="prose review-items"><section class="claim"><strong>优先追问 · ${esc(c.priority)}</strong>${markdown(c.reason)}</section>
+      <h3>如果成立，影响最大 · ${esc(c.upside)}</h3>${markdown(c.upside_reason)}
+      <h3>什么会改变选择</h3>${markdown(c.switch_if)}
+      <h3>各组的收获、风险和依据</h3>
+      ${c.findings.map(f=>`<details class="report-detail"><summary>第 ${esc(f.number)} 组 · ${inline(f.question)}</summary>
+        ${markdown(f.gain)}<h4>风险</h4>${markdown(f.risk)}${sources(f.sources)}</details>`).join('')}</div>
+    ${!demo && brief.can_recompare ? `<button class="button secondary" data-action="compare" ${busy ? 'disabled' : ''}>用 ${esc(brief.scorer)} 重新比较 · 通常 1 次调用</button>` : ''}`);
+}
 function sources(items) {
   return items?.length ? '<ul class="prose sources">'+items.map(s=>'<li>'+inline(s)+'</li>').join('')+'</ul>' : '';
 }
@@ -324,7 +342,7 @@ function ideaCard(p) {
       `<section><h3>${label}</h3><p>${inline(c[key])}</p></section>`).join('')}
     ${c.takeaway ? `<blockquote class="claim"><strong>核心猜想</strong>${inline(c.takeaway)}</blockquote>` : ''}
     ${judgmentPanel(b.assessment,b.title,'claim')}
-    <div class="actions"><button class="button secondary" data-full-report>${icon('doc')}查看完整报告</button>${scoreButton(p)}${reviewButton(p)}</div></div>`;
+    <div class="actions"><button class="button secondary" data-full-report>${icon('doc')}查看完整报告</button>${scoreButton(p)}${comparisonButton(p)}${reviewButton(p)}</div></div>`;
 }
 function messageCard(p, e, i) {
   const user = e.role === 'user';
@@ -431,6 +449,8 @@ function showScore() {
   openResult('Idea 评分',`<div class="score-total"><strong>${esc(s.overall)}<small> / 10</small></strong>
     <div class="prose">${markdown(s.rationale)}</div></div>
     <p class="muted">${s.model ? '评分模型 · '+esc(s.model) : '独立评阅这版主张'}。总分衡量选题潜力，判断把握只针对给分理由。</p>
+    ${s.learning?.length ? `<div class="prose review-items"><h3>研究这个问题能学到什么</h3>
+      ${s.learning.map(item=>`<h4>${esc(item.label)}</h4>${markdown(item.text)}`).join('')}</div>` : ''}
     ${judgmentPanel(s.assessment,b.title,'grade','评分者')}
     ${!state.project.demo && s.can_regrade ? `<button class="button secondary" data-action="score" ${state.project.busy ? 'disabled' : ''}>用 ${esc(b.scorer)} 重新评分 · 通常 1 次调用</button>` : ''}
     <div class="prose review-items">
@@ -574,7 +594,7 @@ function renderReport(p) {
   </article>` : `<div class="prose report-prose">${markdown(body)}</div>`;
   return `<div class="panel-heading">
     <h2>${p.status === 'completed' ? '研究主张' : '当前讨论稿'}</h2>
-    <div class="actions report-tools">${scoreButton(p)}${reviewButton(p)}
+    <div class="actions report-tools">${scoreButton(p)}${comparisonButton(p)}${reviewButton(p)}
       ${b && body ? '<button class="button secondary" data-full-report>完整报告</button>' : ''}
       ${body ? '<button class="button secondary" data-download="report">'+icon('save')+'导出 Markdown</button>' : ''}
     </div></div>${argument}<button class="button secondary" data-tab="discussion">回到讨论</button>`;
@@ -1286,13 +1306,14 @@ function bindEvents() {
     if(d.activity!==undefined) showActivity(Number(d.activity));
     if(d.review!==undefined) showReviews(Number(d.review));
     if(d.showScore!==undefined) showScore();
+    if(d.showComparison!==undefined) showComparison();
     if(d.followup) useFollowup(d.followup);
     if(d.discussion!==undefined) showDiscussion();
     if(d.fullReport!==undefined) viewReport().catch(handleError);
     if(d.paper) showPaper(d.paper);
     if(d.resetPapers!==undefined) updatePaperFilter(true);
     if(d.action) {
-      if(d.action==='score' && $('result-dialog').open) $('result-dialog').close();
+      if(['score','compare'].includes(d.action) && $('result-dialog').open) $('result-dialog').close();
       if(d.action==='retry') {
         const last=state.project.messages.findLast(m=>m.role==='user');
         if(last) action('chat',last.content).catch(handleError);

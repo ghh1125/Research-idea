@@ -29,6 +29,7 @@ ROLE_LABELS = {'main': '主研究者', 'brainstorm': '独立构思', **{
     role: REVIEW_ROLES[stage].label for role, stage in ROLE_STAGES.items() if stage in REVIEW_ROLES},
     'score': 'Idea 评分'}
 STAGE_ROLES = {stage: role for role, stage in ROLE_STAGES.items()}
+STAGE_ROLES['compare_ideas'] = 'score'
 MAX_GROUPS = 5
 # Local roles mirror the seven central roles. The original slot names
 # 'reader' and 'critic' still resolve to the same model overrides.

@@ -17,6 +17,8 @@ def stage_version(stage):
         return '3'
     if stage == 'merge_directions':
         return '3'
+    if stage == 'opening_score':
+        return '3'
     if stage.startswith(('opening_', 'group_')) or stage == 'panel_brainstorm':
         return '2'
     if stage == 'frame_question':
@@ -24,7 +26,9 @@ def stage_version(stage):
     if stage in {'discuss_question', 'plan_problem_reading', 'map'}:
         return '63'
     if stage == 'score_idea':
-        return '3'
+        return '4'
+    if stage == 'compare_ideas':
+        return '1'
     if stage in REVIEW_STAGES:
         return '3'
     if stage in {'explore_problems', 'deepen_problem', 'reconsider_problems',
@@ -301,12 +305,23 @@ INSTRUCTIONS['review_alternatives'] = _REVIEW_TASK + """
 同一问题内先看 peer_findings.focus_roles 指向的判断，找出一旦不成立就会改变选题的假设。回到材料比较两种解释。若更重要的疑点在别处，仍可选择其他角色并说明原因。responds_to 记录实际回应的意见，assessment 写你自己对竞争解释的判断。
 你在三份独立判断之后交叉复核。按 opportunity_id 查看 peer_findings。review_prior_work 关心前人解决到哪，review_tractability 关心线索能否取得，review_significance 关心什么值得研究。先从原材料推理，再找三者之间最重要的分歧或共同忽略的前提。responds_to 填本题你重点回应的角色键。upside 说明这条判断最值得保留的部分。challenge 提出能让同一现象出现、却会改变研究重点的另一种具体原因，优先探索卡片尚未考虑的解释。implication 指出什么条件下两种解释会给出不同预期，这怎样改变对原问题的看法。若已有证据区分了它们，就说清原因，别为了争论虚构冲突。别人的意见属于分析，引用回到论文本身。
 """
-INSTRUCTIONS['score_idea'] = _ASSESSMENT + """
+_SCORE_ANCHORS = """
+按预期能学到什么和它的影响给选题潜力打 1 到 10 的整数分，以字符串填写。用同一尺度独立判断，允许同分。1–3 分已有明确答案或偏离原目标，4–5 分问题值得问但不同答案几乎不改变判断，6 分有具体收益但现有线索仍很难排除常见解释，7 分有实质贡献和可信的区分线索，8 分能挑战重要假设，且有办法分清结果会改变哪些决策，9–10 分需要足以改变领域认识的洞见和扎实依据。大胆的解释可以成立概率低、研究价值高。若猜错也能排除一个关键解释，或猜对将带来很大的突破，说明这为何值得冒险。不要求正反两种结果同样有用。不要按平均分、信心、写作质量、实现难易或录用概率给分。
+"""
+
+INSTRUCTIONS['compare_ideas'] = """
+你是独立评分员，面对同一研究目标下的匿名原案 cases。编号和顺序随机性不代表质量。只比较这些原案，保留原问题。不要给分或合并改题。先把每项主张最强的版本想清楚，考虑最接近的已有回应即使成立，仍能学到什么。标题相似不能判重，找不到相似论文也不能证明原创。
+每个 case_id 在 findings 恰好一次。gain 用一句人话说明最能改变认识的收获，包括猜想被可靠推翻时仍能排除什么。risk 用一句话指出最可能白忙的原因，包括哪些观察仍然分不清两种解释。evidence_ids 只引支撑实际前提的原文，没有就留空。别把推断写成结果。
+假设时间只够追一个问题，综合影响、实质新意、推理和取得关键线索的现实条件，给出最优先的 priority_ids。有确切理由才拉开差距，无法区分可并列。reason 直接与最强对手比较，具体说赢在哪或为何分不开。switch_if 给出一个现实中能查到且足以改变取舍的事实，说明届时更看好哪个思路。upside_id 单列一项若成立最可能改变重要认识的构思，可以与首选相同。upside_reason 说清值得冒险的回报和最脆弱的前提。不要因缺少实验而偏爱最安全的想法。用简短、易懂的中文，正文用研究问题本身指代，编号仅填在编号字段。不要写实验流程。
+"""
+
+INSTRUCTIONS['score_idea'] = _ASSESSMENT + _SCORE_ANCHORS + """
 assessment 单独说明对自己评分中最关键判断的把握，把直接支撑它的引文放入 assessment.evidence_ids，没有则留空。总分只衡量研究价值。不要把 confidence 换算成分数或用它乘以总分。
 以独立审稿人的角度，评价 idea 里这版研究主张的选题潜力。只评背景、已有方法、问题、动机与核心猜想。无需方法细节、实验计划或实际结果。通俗精炼地写给研究者。给每项 1 到 10 的整数分（按 schema 返回字符串）和一条具体理由。
 若有 idea_card，先看读者从短版能理解什么，再与详细论证核对。若省去一个条件就改变了结论，在 improvement 里指出遗漏及更准确的表达。完整论证和短版是同一主张，不能相互作证。分数看选题本身，文笔好坏不代替研究价值。
 importance 看知道答案后会改变哪项重要的认识或选择。novelty 对照最接近的具体工作，承认它的贡献完全成立，再找新问题、新解释或关键条件。reasoning 看背景如何导出问题，困难为何持续并引出这条猜想。tractability 看现有条件下能否取得足以区分不同解释的线索。不要奖励容易但无关的替代指标。
-overall 是综合判断。用 5 分代表值得追问但关键关系还很薄弱，7 分代表能说出具体贡献和可信切入点，9 至 10 分需要一项会改变领域认识、同时有强依据的洞见。rationale 用一句话解释为什么是这个分数。不要按机械均值给分，也不要估计录用概率。
+先比较最接近的工作，指出最强异议，再判断 learning。四项各写一句日常语言，均为条件推断。if_supported 写猜想成立会让谁改变什么重要判断，if_refuted 写在足以区分解释的条件下，猜想被推翻仍能排除什么或指导哪个选择。收益有限就直说。decisive_signal 写在什么可观察条件下，猜想和最强替代解释会给出不同预期，指出这条信息如何获得。inconclusive 写什么情况仍分不清原因，特别注意取不到信息和没有观察到差异。无需实验步骤。
+最后给 overall。rationale 用一两句说明哪项具体收获或缺口使它落在这一档，与相邻档差在哪里。保留关键假设，别靠给主张加条件换高分。
 comparisons 选一到两篇真正最接近的工作，分别写 overlap 和 difference。引用该论文自己的 evidence_ids。只有标题的记录仅供找原文，摘要只能说明作者主张。不能据此判重，也不能因没找到相似论文就给很高的新意分。没有可比较材料可留空。若认为新意仅 1 至 3 分，指出哪篇工作的原文在相同条件下已经给出了这个答案。objection 写最有说服力的异议。improvement 只给一个能明显增强主张的具体改动，保留用户的原始目标，不重写选题。
 """
 INSTRUCTIONS['plan_problem_reading'] += """
@@ -440,8 +455,8 @@ INSTRUCTIONS['opening_value'] = _OPENING + """
 INSTRUCTIONS['opening_alternative'] = _OPENING + """
 提出一个能产生同样现象的更简单原因。两个原因在什么条件下会作出相反判断？这会不会让问题的重心发生变化？
 """
-INSTRUCTIONS['opening_score'] = _OPENING + """
-独立给出选题潜力的 score，按 1 到 10 的整数以字符串填写。依次考虑问题的重要性、相对于最接近工作的实质新意、动机是否讲得通、线索能否拿到。高分需要四方面共同支撑。着重解释影响判断最大的长处和风险。不要用尚无实验结果、实现困难或相近题名直接判低分。
+INSTRUCTIONS['opening_score'] = _OPENING + _SCORE_ANCHORS + """
+独立给出每个方向的 score。比较问题的重要性、相对最接近工作的实质新意、动机和线索可得性。假如下一步只能追问一个问题，哪个答案最能改变认识？reason 说清猜想成立或被可靠推翻时，最有价值的收获。consequence 说明相比其他切口，哪个可获得的事实最能改变优先顺序。只有一个方向就同最强替代解释比较。说明最值得冒险的理由及真正风险，避免在理由中透露分数。不要用尚无实验结果或相近题名直接判低分。
 """
 INSTRUCTIONS['group_revision'] = INSTRUCTIONS['deepen_problem'] + _GROUP_BASIS + """
 根据本组原案 assigned、独立构思 local_hypothesis、四位评审 independent_reviews 和实际 reading_results 重新推导完整论证。reply 说明最强质疑和另一种解释如何改变你的判断，哪里仍值得保留或优先追问。若前人已有回答，转向真正改变认识的条件，明确这个问题与原目标的联系。别用改标题回避已经解决的问题。读不到全文也可以有理由地推断，不得虚构结果。所有材料仅限当前组的课题。

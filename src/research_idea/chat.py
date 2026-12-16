@@ -347,7 +347,8 @@ class Chat:
             self.base_elapsed = store.get('elapsed_s', 0)
         finally:
             store.close()
-        self.started, self.state = time.monotonic(), {'chat': '答复中', 'score': '评分中'}.get(mode, '研究中')
+        self.started, self.state = time.monotonic(), {
+            'chat': '答复中', 'score': '评分中', 'compare': '匿名比较中'}.get(mode, '研究中')
         self.step_started = self.started
         self.job = asyncio.create_task(self.work(mode, message))
         # Let process creation begin before the next prompt or /stop.
@@ -641,16 +642,25 @@ class Chat:
             self.show('paper', f'已导入 {len(records)} 条论文记录')
         elif command == '/score':
             from .idea_score import current_score, score_markdown
-            if value not in {'', 'run'}:
-                raise ValueError('用 /score 查看评分，/score run 可给完成的主张补评。')
+            from .score_comparison import current_comparison, comparison_markdown, score_cases
+            if value not in {'', 'run', 'compare'}:
+                raise ValueError('用 /score 查看评分，/score run 补评，/score compare 匿名比较各组原案。')
             store = Store(self.project, readonly=True)
             try:
-                result = current_score(store, self.cfg if value == 'run' else None)
+                if value == 'compare':
+                    if not score_cases(store):
+                        raise ValueError('完成多组研究后，才能比较至少两组答辩前的原案。')
+                    if saved := current_comparison(store, self.cfg):
+                        self.show('review', comparison_markdown(saved, Citations.from_store(store)))
+                        return True
+                result = current_score(store, self.cfg if value == 'run' else None) if value != 'compare' else None
                 if result:
                     scorer = model_label(store.get('idea_score').get('model_choice'))
                     message = score_markdown(result, Citations.from_store(store), model=scorer)
                     if not current_score(store, self.cfg):
-                        message += '\n\n评分模型已变更，用 /score run 按新设置重新评分。'
+                        message += '\n\n评分标准或模型已有更新，用 /score run 可按新设置重新评分。'
+                    if score_cases(store):
+                        message += '\n\n/score compare 匿名比较各组原案，同一设置下首次通常调用 1 次。'
                     self.show('review', message)
                     return True
                 ready = store.get('status') == 'completed' and store.get('research_brief')
@@ -658,8 +668,8 @@ class Chat:
                 store.close()
             if not ready:
                 self.show('system', '完成研究主张后可查看 Idea 评分。')
-            elif value == 'run':
-                await self.start('score')
+            elif value in {'run', 'compare'}:
+                await self.start('compare' if value == 'compare' else 'score')
             else:
                 self.show('system', '这版主张还没有评分。用 /score run 单独评阅，通常调用 1 次模型。')
         elif command == '/report':

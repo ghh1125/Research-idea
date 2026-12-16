@@ -129,10 +129,11 @@ COMMAND_HELP = (
         '直接输入查看当前选择。prior、evidence、value、alternative 查看选题时各角色的意见。'
         'brainstorm 对照两份构思和取舍。g1 到 g5 查看各组如何回应质询。joint 查看共同构思、反例和最后取舍。score 查看本版评分理由。只读已有记录，不调用模型。',
         ('/why', '/why brainstorm', '/why g1', '/why joint', '/why evidence', '/why score')),
-    CommandHelp('记录与结果', '/score [run]', '查看 Idea 评分，或给已完成的主张单独补评。',
-        '/score 只读本版评分。没有评分或更换评分模型后，/score run 可单独评分，通常调用 1 次。\n'
-        '同一主张和评分配置可复用评分，不重新检索或改题。评分供讨论参考。',
-        ('/score', '/score run')),
+    CommandHelp('记录与结果', '/score [run|compare]', '查看评分、补评，或匿名比较多组原案。',
+        '/score 只读本版评分。缺少评分、标准更新或换模型后，/score run 可评最终主张。\n'
+        '完成多组研究后，/score compare 比较答辩前的原案，解释优先选择和可能改变选择的事实。\n'
+        '两种评阅各自通常调用 1 次，复用已有评阅免费，不改动选题。',
+        ('/score', '/score run', '/score compare')),
     CommandHelp('记录与结果', '/report', '查看当前保存的研究主张。',
         '显示背景、现有方法、问题、动机、核心研究主张，以及为什么有希望做成。只读取结果，不重新调用模型。\n'
         '最终报告还没形成时，可用 /problems 查看当前讨论，/output 查看结果保存位置。',

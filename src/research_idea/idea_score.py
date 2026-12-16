@@ -14,6 +14,18 @@ DIMENSIONS = {
     'reasoning': '动机与逻辑',
     'tractability': '可研究性',
 }
+LEARNING = {
+    'if_supported': '如果猜想成立',
+    'if_refuted': '如果猜想被推翻',
+    'decisive_signal': '什么能分清两种解释',
+    'inconclusive': '什么情况还分不清',
+}
+
+
+def learning_lines(result):
+    """Show the two possible gains separately from an inconclusive observation."""
+    learning = result.get('learning') or {}
+    return [f'**{label}**  {learning[k]}' for k, label in LEARNING.items() if learning.get(k)]
 
 
 def _version(store):
@@ -27,6 +39,9 @@ def current_score(store, config=None):
         return None
     record = store.get('idea_score') or {}
     if config is not None:
+        from .prompts import stage_version
+        if record.get('rubric_version') != stage_version('score_idea'):
+            return None
         if record.get('model_key') and record['model_key'] != model_key(for_stage(config, 'score_idea')):
             return None
         if not record.get('model_key') and config.get('agent_models', {}).get('score'):
@@ -97,6 +112,8 @@ def score_steps(controller, payload):
     def check(value):
         check_references(value, evidence, papers)
         check_assessment(value['assessment'])
+        if any(not value['learning'][key].strip() for key in LEARNING):
+            raise ValueError('Explain what both outcomes teach, the distinguishing signal and an inconclusive case')
         if any(not value[k]['reason'].strip() for k in DIMENSIONS) or any(
                 not value[k].strip() for k in ('rationale', 'objection', 'improvement')):
             raise ValueError('Explain the mark, each dimension, the main objection and a specific improvement')
@@ -116,6 +133,7 @@ def score_steps(controller, payload):
 
 def assess_idea(controller, context=None):
     """Score a completed argument once, never change the selection or the brief."""
+    from .prompts import stage_version
     store = controller.store
     brief = store.get('research_brief')
     if not brief or store.get('status') != 'completed':
@@ -130,6 +148,7 @@ def assess_idea(controller, context=None):
     if current_score(store):
         store.event('idea_score_archived', store.get('idea_score'))
     store.set('idea_score', {'brief_version': _version(store), 'created_at': now(),
+                             'rubric_version': stage_version('score_idea'),
                              'model_key': model_key(cfg), 'model_choice': model_info(cfg),
                              'model': cfg.get('model'), 'result': result})
     return result
@@ -152,6 +171,7 @@ def score_markdown(result, citations, *, short=False, model=''):
     if model:
         lines.insert(1, f'评分模型 · {model}')
     if not short:
+        lines.extend(learning_lines(result))
         lines.extend(assessment_lines(result.get('assessment'), citations))
         for key, label in DIMENSIONS.items():
             part = result[key]

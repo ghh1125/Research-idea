@@ -67,7 +67,9 @@ flowchart TD
 
 **每个 Agent 可以选不同模型。** 打开网页「设置 → 成员与模型」或在 CLI 输入 `/agent`，只改需要单独分配的角色。比如主研究者继续用 Codex，最后用 Claude Code 给 Idea 评分。小组成员默认跟随本组主研究者，本组主研究者默认跟随项目设置。[查看设置和示例](#6-可以绑定的模型与后端)。
 
-**这个 Idea 值得做吗？** 独立评分员拿到写好的研究主张与依据，看不到先前的推荐理由和分数。点「Idea 评分」或输入 `/score` 能看到十分制得分、理由、反对意见和改进建议。分数供你参考，不决定是否交付。
+**这个 Idea 值得做吗？** 点「Idea 评分」或输入 `/score`。独立评分员说明猜想成立会改变什么、被推翻仍能学到什么、哪条线索能分清不同解释，以及哪些结果还不足以下判断。分数供讨论参考。
+
+**几个方向同分，先做哪一个？** 多组研究结束后，点「比较各组原案」或输入 `/score compare`。总组评分员匿名阅读答辩前的主张和当时的文献，分别给出优先追问的方向、猜想成立后影响最大的方向，以及什么事实会改变选择。通常只需一次调用，不改动圆桌结论。
 
 **不同输入用不同的推理方式。** 宽方向适合比较不同的重要问题；已有连贯想法时，重点是完善整条论证；审视一个具体问题时，重点是检查它的前提与最强已有回应。系统在检索前判断并简短说明，你可以直接发消息纠正。
 
@@ -316,7 +318,7 @@ research-idea web
 | `/agents [single\|groups\|on\|off]` | 查看或切换课题组。新项目默认单组。用 `off` 关闭协作，用 `on` 恢复已保存的模式。 | `/agents`<br>`/agents single`<br>`/agents groups`<br>`/agents off` |
 | `/agent [角色 [连接方式 模型 [强度]]]` | 逐步选择或直接指定各角色的模型。用 `inherit` 恢复跟随主研究者。 | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
 | `/why [角色]` | 查看当前取舍、两份构思（`brainstorm`）、某组答辩（`g1` 至 `g5`）、共同构思与取舍（`joint`）、原始评审（`prior`、`evidence`、`value`、`alternative`）或评分理由。 | `/why`<br>`/why brainstorm`<br>`/why g1`<br>`/why joint`<br>`/why score` |
-| `/score [run]` | 查看已保存的评分不消耗调用。用 `run` 补评或用新选的模型重新评分，未开启多 Agent 也能用。 | `/score`<br>`/score run` |
+| `/score [run\|compare]` | 只读评分免费。`run` 补评最终主张，或应用更新的评分标准、模型。`compare` 匿名对照至少两组原案。两种评阅各自缓存。 | `/score`<br>`/score run`<br>`/score compare` |
 | `/run [研究方向]` | 开始调研，或从已保存的进度继续。 | `/run`<br>`/run 多智能体如何持续改进协作` |
 | `/continue` | 结束当前讨论，进入底部提示的下一步。 | `/continue` |
 | `/stop` | 停止当前任务，保留已完成的进度。 | `/stop` |

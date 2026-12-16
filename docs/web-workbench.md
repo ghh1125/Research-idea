@@ -56,6 +56,7 @@ The browser requests model lists for selected connections. Codex reads the local
 | See who is speaking | Click a member or the activity log | Reading recorded statements costs no calls. |
 | Understand a decision | Expand **为什么这样判断** in a question, review, claim or score | Check the evidence and the assumption behind it. **追问这条判断 · 放入草稿** puts a follow-up in the composer for you to edit and send. |
 | Assess a completed idea | **给 Idea 打分**, then **Idea 评分** | Usually 1 call for a new assessment. Viewing a saved score is free. |
+| Compare teams after completion | **主张 → 比较各组原案**, then **查看原案对照** | The central scorer compares at least two anonymous pre-defense claims. One call usually covers all teams. See which question to pursue, which could have the biggest impact, and what would change that choice. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |
 | Inspect search, skills and analysis | Activity log → All records → Process | Search entries by keyword or category and open their details. |

@@ -105,7 +105,11 @@ The text is detailed and plain, with each section building on the previous one. 
 
 A separate call evaluates the written claim against the user’s goal, constraints and paper evidence. It does not see the previous opinions, priorities or grades. It gives an overall mark and four reasons on a 1–10 scale. **Importance** asks who would change a decision. **Novelty** tests the actual difference from the closest answer under comparable conditions. **Reasoning** follows the link from background to motivation and claim. **Tractability** asks which observable clue or argument could separate competing explanations.
 
-A 5 means the central link still needs work. A 7 means the contribution and starting point are clear. A 9 or 10 calls for strong support for an insight that could change how the field understands the issue. The overall mark reflects the most consequential argument, with a strong objection and one concrete improvement. It never changes the selection. These are judgment calls, with no calibrated probability of publication.
+The scorer asks what would change if the claim held and what a credible refutation could rule out. It names an observable difference between competing explanations and a result that would leave the question open. Missing measurements alone cannot refute a claim. For a team revision, the scorer also receives the team's own alternative, distinguishing prediction and account of what would change.
+
+A 5 indicates limited payoff from resolving the uncertainty. A 6 indicates a specific payoff but weak ways to distinguish explanations. A 7 requires a credible clue and a concrete contribution. An 8 challenges an important assumption with consequences for real decisions. A 9 or 10 requires strong support for a potentially field-changing insight. The scorer explains the boundary with a neighboring score. Ties are allowed. The score is advisory and does not estimate the probability of publication.
+
+After a completed study with at least two teams, `/score compare` lets the central scorer read the pre-defense revisions side by side. It sees the literature available at revision time without team numbers, grades, debate or selection. The recommendation distinguishes immediate priority from potential impact and names a fact that would change it. This optional assessment usually costs one call. It preserves the original marks and final decision.
 
 ### Why an agent chose a question
 
@@ -113,7 +117,7 @@ Use `/why` to read the rationale recorded when the decision was made. Each judgm
 
 For each question, reviewers mark assumptions that would change the choice. The alternative reviewer and the reader prioritize these uncertainties. Even a confident claim gets flagged for attention when the reviewer only had an abstract, notes or a search lead. The flag never drops a candidate or forces another call. A merged question gets its own rationale. A correction retires outdated decisions from the current discussion. `/why evidence` still shows what the evidence reviewer originally thought, and `/why score` explains the assessment for the current brief.
 
-Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a different scoring model to the finished claim. A provider change alone never starts research. Single mode uses four reviews and a final assessment. See [team costs](teams.md) for groups mode. A failed or interrupted assessment leaves the brief in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
+Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a new rubric or scoring model to the finished claim. A provider change alone never starts research. Single mode uses four reviews and a final assessment. See [team costs](teams.md) for groups mode. A failed or interrupted assessment leaves the brief and previous mark in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
 
 ## Original dialogue, active requirements, and research versions
 

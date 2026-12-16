@@ -353,14 +353,15 @@ def research(project, *, continue_problem=False):
             store.close()
 
 
-def score(project):
+def score(project, *, compare=False):
     """Assess a saved brief without restarting discovery or consuming a discussion."""
     from .idea_score import assess_idea, current_score, score_markdown
+    from .score_comparison import compare_groups, current_comparison, comparison_markdown
     with project_lock(project):
         store = Store(project)
         try:
             cfg = load_config(project)
-            result = current_score(store, cfg)
+            result = current_comparison(store, cfg) if compare else current_score(store, cfg)
             if not result:
                 if store.get('status') != 'completed' or not store.get('research_brief'):
                     raise ValueError('请先完成研究主张，再给这版 Idea 评分。')
@@ -368,10 +369,13 @@ def score(project):
                     raise ValueError('合成演示项目不调用真实模型。')
                 controller = Controller(store, make_backend(cfg, project), cfg, progress=progress)
                 try:
-                    result = assess_idea(controller)
+                    result = compare_groups(controller) if compare else assess_idea(controller)
                 finally:
                     controller.checkpoint_time()
                 export_report(store)
+            if compare:
+                event('review', comparison_markdown(result, Citations.from_store(store)))
+                return
             from .agent_models import model_label
             event('review', score_markdown(result, Citations.from_store(store),
                                           model=model_label(store.get('idea_score').get('model_choice'))))
@@ -387,6 +391,8 @@ def main():
             chat_turn(project, request['message'])
         elif request['mode'] == 'score':
             score(project)
+        elif request['mode'] == 'compare':
+            score(project, compare=True)
         elif request['mode'] in {'run', 'continue'}:
             research(project, continue_problem=request['mode'] == 'continue')
         else:
@@ -396,8 +402,9 @@ def main():
         event('stopped', '已停止；研究检查点已保留，可用 /run 继续。')
         return 130
     except BudgetExhausted:
-        if request.get('mode') == 'score':
-            event('budget', '研究主张已保存。用 /budget 调整预算后，可用 /score run 继续评分。')
+        if request.get('mode') in {'score', 'compare'}:
+            command = '/score compare' if request['mode'] == 'compare' else '/score run'
+            event('budget', f'研究主张已保存。用 /budget 调整预算后，可用 {command} 继续评分。')
         else:
             event('budget', '本轮预算已用完，方案和进度已保存。用 /budget 查看；调整 max_seconds（累计时间）或 max_calls（调用次数）后 /run 继续。')
         return 3

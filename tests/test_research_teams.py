@@ -188,6 +188,8 @@ class TeamTests(unittest.TestCase):
             self.assertEqual(len(team['models']), 7)
             self.assertEqual(set(team['reviews']), set(REVIEW_STAGES))
             self.assertTrue(team['score']['objection'])
+            self.assertTrue(team['score']['learning']['if_refuted'])
+            self.assertIn(team['score']['learning']['decisive_signal'], why_text(self.store, f"g{team['number']}"))
             self.assertEqual(len(team['questions']), 1)
             self.assertNotEqual(team['questions'][0]['from_id'], pid)
             self.assertEqual(team['questions'][0]['from_id'],team['defense']['replies'][0]['from_id'])
@@ -200,9 +202,18 @@ class TeamTests(unittest.TestCase):
             self.assertEqual(len(panel['defenses']), 2)
             self.assertEqual('peer_findings' in panel,stage=='review_alternatives')
             self.assertEqual('panel_insight' in panel,stage=='review_alternatives')
+        for data in self.backend.inputs('score_idea'):
+            revision = next(t['revision'] for t in session['teams'].values()
+                            if t['revision']['claim'] == data['idea']['research_claim'])
+            self.assertEqual(set(data['local_claim']), {'grounding', 'comparison', 'alternative',
+                                                        'distinction', 'what_changes'})
+            for key in ('alternative', 'distinction', 'what_changes'):
+                self.assertEqual(data['local_claim'][key], revision['contrast'][key])
+            self.assertFalse({'reviews', 'assigned', 'independent_reviews', 'defense', 'selection_reason'} & data.keys())
         for reply in self.backend.inputs('group_defense'):
             self.assertNotIn('defenses', reply)
             self.assertNotIn('overall', json.dumps(reply))
+            self.assertNotIn('if_refuted', json.dumps(reply))
             self.assertEqual(len(reply['questions']), 1)
             self.assertTrue(reply['objection'])
         for stage in ('group_exchange','panel_brainstorm',*REVIEW_STAGES,'map','group_defense'):
@@ -252,6 +263,89 @@ class TeamTests(unittest.TestCase):
         self.assertIn('小课题组与联合答辩', md.read_text(encoding='utf-8'))
         self.assertIn('第 1 组提问', md.read_text(encoding='utf-8'))
         self.assertEqual(self.store.get('calls_used'), len(self.backend.tasks))
+
+    def test_optional_comparison_uses_blind_originals_and_never_changes_the_winner(self):
+        from research_idea.score_comparison import compare_groups, current_comparison, score_cases, comparison_input
+        from research_idea.web_runtime import reading_views
+        self.cfg.update(team_mode='groups')
+        self.run_stage()
+        self.run_stage(True)
+        self.assertFalse(score_cases(self.store))
+        self.run_stage(True)
+        self.assertNotIn('compare_ideas', self.backend.stages())
+        session = self.store.get('group_session')
+        for team in session['teams'].values():
+            team['score']['rationale'] = 'PRIVATE GRADE'
+            team['defense']['final_claim'] = 'PRIVATE DEFENSE'
+            team['revision']['reply'] = 'PRIVATE DEBATE'
+        self.store.set('group_session', session)
+        before = {key: self.store.get(key) for key in ('group_session', 'research_brief',
+                  'problem_model', 'idea_score', 'conversation_memory')}
+        cases = score_cases(self.store)
+        context = self.store.get('problem_development')['context']
+        first, numbers = comparison_input(cases, context)
+        second, new_numbers = comparison_input(dict(zip(cases, reversed(list(cases.values())))), context)
+        self.assertEqual(first, second)
+        self.assertNotEqual(numbers, new_numbers)
+        used = self.store.get('calls_used')
+        original = compare_groups(self.controller())
+        self.assertEqual(compare_groups(self.controller()), original)
+        self.assertEqual(self.store.get('calls_used'), used + 1)
+        self.assertEqual(original['numbers'], numbers)
+        data = self.backend.inputs('compare_ideas')[0]
+        self.assertNotIn('PRIVATE', json.dumps(data))
+        for field in ['overall', 'score', 'author', 'number', 'selection_reason', 'opportunity_id']:
+            self.assertNotIn('"' + field + '":', json.dumps(data))
+        self.assertEqual({r['claim'] for r in data['cases']},
+                         {t['revision']['claim'] for t in session['teams'].values()})
+        self.assertEqual({key: self.store.get(key) for key in before}, before)
+        self.assertEqual(len(original['result']['priority_ids']), 2)  # real ties are allowed
+        views = reading_views(self.store, self.store.get('problem_checkpoint'), Citations.from_store(self.store),
+                              True, self.cfg)
+        self.assertEqual('第 1 组、第 2 组', views['brief']['group_comparison']['priority'])
+        for row in views['brief']['group_comparison']['findings']:
+            self.assertEqual(row['question'], cases[row['number']]['question'])
+        self.assertFalse(views['brief']['can_recompare'])
+        md, js = export_report(self.store, self.project)
+        self.assertIn('什么会改变选择', md.read_text(encoding='utf8'))
+        self.assertEqual(json.loads(js.read_text(encoding='utf8'))['group_comparison'], original)
+        self.assertIsNone(current_comparison(self.store, {**self.cfg, 'model': 'other'}))
+        next(iter(session['teams'].values()))['revision']['claim'] = 'New claim'
+        self.store.set('group_session', session)
+        self.assertIsNone(current_comparison(self.store))
+
+    def test_incomplete_archive_keeps_the_brief_without_a_partial_comparison(self):
+        from research_idea.web_runtime import reading_views
+        self.cfg.update(team_mode='groups')
+        self.run_stage()
+        self.run_stage(True)
+        self.run_stage(True)
+        session = self.store.get('group_session')
+        del next(iter(session['teams'].values()))['revision']['opportunity']['research_need']
+        self.store.set('group_session', session)
+        views = reading_views(self.store, self.store.get('problem_checkpoint'), Citations.from_store(self.store),
+                              True, self.cfg)
+        self.assertTrue(views['brief']['research_claim'])
+        self.assertNotIn('group_count', views['brief'])
+        self.assertNotIn('compare_ideas', self.backend.stages())
+
+    def test_comparison_rejects_invented_cases_and_dangling_evidence(self):
+        from research_idea.score_comparison import compare_groups
+        from research_idea.controller import OutputValidationError
+        self.cfg.update(team_mode='groups')
+        self.run_stage()
+        self.run_stage(True)
+        self.run_stage(True)
+        for field, replacement in [('priority_ids', ['unknown']), ('upside_id', 'unknown'),
+                                   ('priority_ids', ['c1', 'c1']), ('findings', []), ('switch_if', ' ')]:
+            self.backend.hook = lambda task, out: out.update({field: replacement})
+            with self.subTest(field=field), self.assertRaises(OutputValidationError):
+                compare_groups(self.controller())
+        self.backend.hook = lambda task, out: out['findings'][0].update(evidence_ids=['no-such-ref'])
+        with self.assertRaisesRegex(OutputValidationError, 'Unknown evidence'):
+            compare_groups(self.controller())
+        self.assertIsNone(self.store.get('group_comparison'))
+        self.assertEqual(self.store.get('status'), 'completed')
 
     def test_joint_review_uses_an_actual_exchange_and_independent_parent_edits(self):
         from research_idea.roundtable import exchange_for

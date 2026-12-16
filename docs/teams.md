@@ -25,7 +25,7 @@ The lead decides which directions deserve separate teams. The maximum is **five*
 | `evidence` | `g1-evidence` | Explain how to obtain the key information and when it could mislead. |
 | `value` | `g1-value` | Identify what decision would change if the question were answered. |
 | `alternative` | `g1-critic` | Test a competing explanation against the other reviews. Find a condition where the explanations predict different outcomes. |
-| `score` | `g1-score` | Assess importance, novelty, reasoning and tractability. The central scorer evaluates opening proposals in groups mode and the final claim. |
+| `score` | `g1-score` | Assess importance, novelty, reasoning and tractability. A local scorer sees its group's alternative explanation and how to distinguish it. The central scorer reviews opening ideas and the final claim. After completion, `/score compare` optionally compares all pre-defense claims in one additional call. |
 
 The roles are separate model tasks that can use the same model or different providers. They share the initial literature search. Teams are assigned to the confirmed directions, so empty slots incur no calls. At the opening, all five assessments are independent. In the local and final reviews, the first three reviewers work independently. The fourth reads their arguments.
 

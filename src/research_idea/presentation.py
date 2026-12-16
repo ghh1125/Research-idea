@@ -14,6 +14,7 @@ STAGE_LABELS = {
     "interpret_research": ("concept", "理解研究目标与关键关切"),
     "reconsider_problems": ("analysis", "根据补读修订问题论证"),
     "score_idea": ("review", "独立评估最终研究主张"),
+    "compare_ideas": ("review", "匿名比较各组答辩前的主张"),
     **{stage: ('analysis', ('交叉复核' if stage == 'review_alternatives' else '独立复核')
                + ' · ' + role.task) for stage, role in REVIEW_ROLES.items()},
     'plan_search': ('search', '第一阶段 · 文献构思 · 找论文'),

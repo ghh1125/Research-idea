@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .problem_reviews import INDEPENDENT_STAGES
-from .idea_score import DIMENSIONS
+from .idea_score import DIMENSIONS, LEARNING
 from .judgments import CONFIDENCE, IMPACT
 
 
@@ -259,11 +259,14 @@ REVIEW_DECISION = obj(issue=STR, **ASSESSMENT['properties'])
 REVIEWED_MAP = obj(**{**MAP['properties'], 'problem_comparisons': array(
     obj(**COMPARISON_FIELDS, review_decision=REVIEW_DECISION))})
 MARK = string(str(i) for i in range(1, 11))
+SCHEMAS['compare_ideas'] = obj(
+    findings=array(obj(case_id=STR, gain=STR, risk=STR, evidence_ids=STRINGS)),
+    priority_ids=STRINGS, reason=STR, switch_if=STR, upside_id=STR, upside_reason=STR)
 SCHEMAS['score_idea'] = obj(
-    overall=MARK, rationale=STR, assessment=ASSESSMENT,
-    **{key: obj(score=MARK, reason=STR) for key in DIMENSIONS},
     comparisons=array(obj(paper_id=STR, overlap=STR, difference=STR, evidence_ids=STRINGS)),
-    objection=STR, improvement=STR)
+    objection=STR, learning=obj(**dict.fromkeys(LEARNING, STR)), assessment=ASSESSMENT,
+    **{key: obj(score=MARK, reason=STR) for key in DIMENSIONS},
+    overall=MARK, rationale=STR, improvement=STR)
 SCHEMAS['reconsider_problems'] = obj(pool=PROBLEM_POOL,
     case_updates=array(PROBLEM_CASE),
     changes=array(obj(previous_ids=STRINGS, current_ids=STRINGS, reason=STR, evidence_ids=STRINGS)))

@@ -547,7 +547,8 @@ class DevelopmentTests(unittest.TestCase):
     def test_blind_assessment_is_advisory_cached_and_visible_in_every_view(self):
         from research_idea.web_runtime import reading_views
         from research_idea.citations import Citations
-        from research_idea.idea_score import current_score, assess_idea, DIMENSIONS
+        from research_idea.idea_score import current_score, assess_idea, DIMENSIONS, LEARNING
+        from research_idea.judgments import why_text
         from research_idea.report import export_report
         def low_mark(task, output):
             if task.stage == 'score_idea':
@@ -563,6 +564,9 @@ class DevelopmentTests(unittest.TestCase):
         task = self.backend.calls[-1]
         self.assertEqual(task.stage, 'score_idea')
         self.assertIn('LOADED REFERENCE: scoring.md', task.prompt)
+        self.assertIn('若猜错', task.prompt)
+        self.assertIn('if_refuted', task.prompt)
+        self.assertLess(task.output_schema['required'].index('learning'), task.output_schema['required'].index('overall'))
         self.assertIn('有方向的猜想', self.backend.calls[-2].prompt)
         payload = data(task)
         self.assertEqual(payload['idea']['research_claim'], self.store.get('research_brief')['research_claim'])
@@ -580,10 +584,59 @@ class DevelopmentTests(unittest.TestCase):
         self.assertEqual(len(views['review_notes']), 4)
         self.assertEqual(len(views['brief']['score']['dimensions']), 4)
         self.assertEqual(views['brief']['score']['overall'], 2)
+        self.assertEqual(views['brief']['score']['learning'], [
+            dict(label=label, text=score['learning'][key]) for key, label in LEARNING.items()])
         self.assertTrue(views['discussion']['questions'][0]['decision']['judgment'])
         md, js = export_report(self.store, self.store.project)
         self.assertIn('Idea 评分 · 2/10', md.read_text(encoding='utf8'))
+        for statement in score['learning'].values():
+            self.assertIn(statement, md.read_text(encoding='utf8'))
+            self.assertIn(statement, why_text(self.store, 'score'))
         self.assertEqual(json.loads(js.read_text(encoding='utf8'))['idea_score'], score)
+
+    def test_old_mark_remains_readable_until_explicit_regrade_and_survives_failed_attempt(self):
+        from research_idea.citations import Citations
+        from research_idea.controller import OutputValidationError
+        from research_idea.idea_score import assess_idea, current_score, score_markdown
+        from research_idea.web_runtime import reading_views
+        controller = self.controller(multi_agent=True)
+        controller.run_questions(continue_problem=True)
+        controller.run_questions(continue_problem=True)
+        old = self.store.get('idea_score')
+        old.pop('rubric_version')
+        old['result'].pop('learning')
+        self.store.set('idea_score', old)
+        # Simulate the old task cache, whose ID used the previous schema version.
+        self.store.db.execute("DELETE FROM tasks WHERE stage='score_idea'")
+        brief = self.store.get('research_brief')
+        used = self.store.get('calls_used')
+        citations = Citations.from_store(self.store)
+        # The built-in skill manifest changes when just the scoring reference
+        # changes. A frame cache hit must not silently replace or bill a mark.
+        controller.skill_key = 'updated-scoring-reference'
+        controller.run_questions()
+        controller.run_questions()
+        self.assertEqual(self.store.get('idea_score'), old)
+        self.assertEqual(current_score(self.store), old['result'])
+        self.assertIsNone(current_score(self.store, controller.config))
+        self.assertNotIn('如果猜想被推翻', score_markdown(old['result'], citations))
+        view = reading_views(self.store, self.store.get('problem_checkpoint'), citations, True, controller.config)
+        self.assertEqual(view['brief']['score']['learning'], [])
+        self.assertTrue(view['brief']['score']['can_regrade'])
+        self.assertEqual(self.store.get('calls_used'), used)
+        self.backend.hook = lambda task, result: result['learning'].update(if_refuted=' ')
+        with self.assertRaisesRegex(OutputValidationError, 'distinguishing signal'):
+            assess_idea(controller)
+        self.assertEqual(self.store.get('idea_score'), old)
+        self.backend.hook = None
+        fresh = assess_idea(controller)
+        self.assertTrue(fresh['learning']['if_refuted'])
+        self.assertEqual(current_score(self.store, controller.config), fresh)
+        self.assertEqual(assess_idea(controller), fresh)
+        self.assertEqual(self.store.get('calls_used'), used + 3)
+        self.assertEqual(self.store.get('research_brief'), brief)
+        archived = self.store.db.execute("SELECT payload FROM events WHERE kind='idea_score_archived'").fetchall()
+        self.assertEqual([json.loads(r[0]) for r in archived], [old])
 
     def test_optional_assessment_exhaustion_then_manual_scoring_and_revision(self):
         from research_idea.idea_score import assess_idea, current_score, delivery_for_discussion
