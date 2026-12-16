@@ -370,10 +370,15 @@ def build_parser():
         description="从文献梳理背景、现有方法、重要问题与动机，形成研究主张。",
         epilog="直接输入 research-idea 打开对话窗口。单项帮助：research-idea start --help；窗口内：/help 或 /help date。")
     parser.add_argument("--version", action="version", version=__version__, help="显示当前安装版本并退出")
+    skip_update = '跳过本次 GitHub main 自动更新，直接启动本地版本'
+    parser.add_argument('--no-update', action='store_true', help=skip_update)
     sub = parser.add_subparsers(dest="command", required=True)
     def command(name, description, example):
-        return sub.add_parser(name, help=description, description=description,
+        child = sub.add_parser(name, help=description, description=description,
             epilog='示例：\n  ' + example, formatter_class=argparse.RawDescriptionHelpFormatter)
+        if name in ('chat', 'web', 'launch'):
+            child.add_argument('--no-update', action='store_true', default=argparse.SUPPRESS, help=skip_update)
+        return child
     def project_arg(p):
         p.add_argument("--project", type=Path, required=True, help="项目目录；保存配置、材料、对话和进度，例如 ./research-projects/my-idea")
     def scope_args(p):
@@ -727,12 +732,17 @@ def execute(args):
 
 
 def main(argv=None):
-    if argv is None:
+    console = argv is None
+    if console:
         argv = sys.argv[1:]
-    if not argv and sys.stdin.isatty():
-        argv = ["chat"]
+    if (not argv or argv == ['--no-update']) and sys.stdin.isatty():
+        argv = [*argv, 'chat']
     args = build_parser().parse_args(argv)
     try:
+        if console and not args.no_update and (args.command == 'web' or
+                (args.command in ('chat', 'launch') and sys.stdin.isatty())):
+            from .startup_update import on_start
+            on_start(argv)
         return execute(args)
     except BudgetExhausted as exc:
         print(f"Budget stopped: {exc}", file=sys.stderr)
