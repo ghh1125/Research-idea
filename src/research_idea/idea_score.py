@@ -80,6 +80,11 @@ def assessment_input(brief, context):
 
 
 def score_claim(controller, payload):
+    from .model_jobs import inline
+    return inline(score_steps(controller, payload))
+
+
+def score_steps(controller, payload):
     """Apply the same rubric to one argument without writing the project's final grade."""
     from .controller import check_references
     from .problem_discovery import source_basis
@@ -98,7 +103,7 @@ def score_claim(controller, payload):
         for ref in value['comparisons']:
             source_basis(ref, papers, evidence, notes)
 
-    result = deepcopy(controller.task('score_idea', payload, check, publish=False))
+    result = deepcopy((yield from controller.task_steps('score_idea', payload, check, publish=False)))
     result['overall'] = int(result['overall'])
     for key in DIMENSIONS:
         result[key]['score'] = int(result[key]['score'])

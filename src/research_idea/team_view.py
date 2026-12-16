@@ -11,21 +11,26 @@ from .store import digest
 from .source_understanding import TYPE_LABELS
 
 
-def _speaker(store):
-    current = store.db.execute(
-        "SELECT id,stage FROM tasks WHERE status='running' ORDER BY started DESC LIMIT 1"
-    ).fetchone()
+def _speakers(store):
+    current = dict(store.db.execute(
+        "SELECT id,stage FROM tasks WHERE status='running' ORDER BY started DESC, rowid DESC"))
     if not current:
-        return None
-    entry = store.db.execute(
-        "SELECT payload FROM events WHERE kind='model_context' ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-    info = json.loads(entry[0]) if entry else {}
-    if info.get('task_id') != current[0]:
-        return None
-    stage, group = current[1], info.get('group', 0)
-    return {'role': stage_role(stage, group) or 'main', 'group': group, 'stage': stage,
-            'label': stage_label(stage)[1], 'model': model_label(info.get('model_choice'))}
+        return []
+    # A faster sibling can complete before the oldest call. Match IDs even
+    # if the most recent log entry now belongs to a finished task.
+    speakers = {}
+    for row in store.db.execute("SELECT payload FROM events WHERE kind='model_context' ORDER BY id DESC"):
+        info = json.loads(row[0])
+        key = info.get('task_id')
+        if key in current and key not in speakers:
+            stage, group = current[key], info.get('group', 0)
+            label = '组内独立评分' if stage == 'score_idea' and group else stage_label(stage)[1]
+            speakers[key] = {'role': stage_role(stage, group) or 'main', 'group': group,
+                             'stage': stage, 'label': label,
+                             'model': model_label(info.get('model_choice'))}
+            if len(speakers) == len(current):
+                break
+    return [speakers[k] for k in current if k in speakers]
 
 
 def team_notes(row, teams, citations):
@@ -228,7 +233,8 @@ def classroom(store, checkpoint, citations, busy, config=None):
                 or (team.get('revision') or team.get('draft') or {}).get('claim', ''), compact=True),
             'steps': steps, 'exchanges': exchanges(team, teams, citations),
             'archived': archived, 'status': '已改题' if archived else team_status(team)})
-    return {'active': _speaker(store) if busy else None, 'phase': session.get('phase', ''),
+    speakers = _speakers(store) if busy else []
+    return {'active': speakers[0] if speakers else None, 'speakers': speakers, 'phase': session.get('phase', ''),
             'log': activity_log(store, citations, config), 'joint': joint_notes(session, citations),
             'joint_state': session.get('joint', {}).get('state', ''),
             'chair_record': _chair_record(checkpoint, teams, citations),

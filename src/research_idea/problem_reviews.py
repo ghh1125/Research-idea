@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from .judgments import check_assessment, review_focus
 from .store import digest
+from .model_jobs import group_jobs, inline
 
 
 class ReviewRole(NamedTuple):
@@ -149,6 +150,10 @@ def review_pool(controller, pool, context, analyses, *, session=None):
 
 
 def conduct_reviews(controller, payload, save, prefix, panel_insight=None):
+    return inline(review_steps(controller, payload, save, prefix, panel_insight))
+
+
+def review_steps(controller, payload, save, prefix, panel_insight=None):
     """Use the same four perspectives locally and centrally, with distinct journals."""
     from .controller import check_references
     from .problem_discovery import source_basis
@@ -173,7 +178,8 @@ def conduct_reviews(controller, payload, save, prefix, panel_insight=None):
                 source_basis(source, papers, evidence, notes)
 
     reviews = {}
-    for index, stage in enumerate(REVIEW_STAGES, 1):
+    def review(controller, stage):
+        index = REVIEW_STAGES.index(stage) + 1
         # The first three reviewers cannot see the other opinions. The fourth
         # tests their assumptions against the independent cross-group insight.
         task_data = payload
@@ -183,7 +189,7 @@ def conduct_reviews(controller, payload, save, prefix, panel_insight=None):
                 task_data['panel_insight'] = panel_insight
         controller.progress(f'[analysis] {prefix} {index}/{len(REVIEW_STAGES)} · {REVIEW_ROLES[stage].task}')
         before = controller.store.get('calls_used', 0)
-        result = deepcopy(controller.task(stage, task_data, check, publish=False))
+        result = deepcopy((yield from controller.task_steps(stage, task_data, check, publish=False)))
         for finding in result['findings']:
             finding['question'] = cases[finding['opportunity_id']]['question']
             for source in finding['sources']:
@@ -191,8 +197,17 @@ def conduct_reviews(controller, payload, save, prefix, panel_insight=None):
                 if source['basis'] == 'lead':
                     source['relation'] = 'lead'
         reviews[stage] = result
-        save(reviews, stage, controller.store.get('calls_used', 0) == before)
-    return reviews
+        save({s: reviews[s] for s in REVIEW_STAGES if s in reviews}, stage,
+             controller.store.get('calls_used', 0) == before)
+
+    if controller.active_group:
+        # The outer job already occupies one slot. Never multiply the pool.
+        for stage in INDEPENDENT_STAGES:
+            yield from review(controller, stage)
+    else:
+        group_jobs(controller, INDEPENDENT_STAGES, review)
+    yield from review(controller, 'review_alternatives')
+    return {s: reviews[s] for s in REVIEW_STAGES}
 
 
 def reviewed_analysis(analysis, reviews):

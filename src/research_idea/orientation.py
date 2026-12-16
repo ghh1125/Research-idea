@@ -40,6 +40,7 @@ def orientation_excerpt(paper, limit):
 def orient_papers(controller, selected_ids):
     """One bounded reading per source; no full cards, audits or follow-up loop."""
     from .store import digest
+    from .model_jobs import group_jobs
     store = controller.store
     selected = set(selected_ids)
     papers = [p for p in controller.reading_papers() if p['id'] in selected]
@@ -50,22 +51,23 @@ def orient_papers(controller, selected_ids):
             controller.extract_papers(selected_ids=selected_ids)
             return
         controller.extract_papers(skip_full_text=True, selected_ids=selected_ids)
-        for paper in papers:
-            if paper.get('content_kind') != 'full_text':
-                continue
+        def read(controller, paper):
             # Preserve completed readings when upgrading/resuming an old project.
             existing = [e for e in store.rows('evidence') if e['paper_id'] == paper['id']
                         and e.get('source_hash') == digest(paper.get('text', ''))
                         and e.get('extraction_stage') in {'read_section', 'extract'}
                         and e.get('guidance_key') == controller.guidance_keys.get(e.get('extraction_stage'))]
             if existing:
-                continue
+                return
             question = '这个领域希望实现什么，主要方法依靠什么取得了哪些进展？从引言、相关工作和结论建立方法版图，提出值得讨论的研究方向。'
             candidate = {'id': 'orientation', 'proposal': {'title': question,
                          'problem': question, 'closest_work_ids': [paper['id']]}}
-            readings = controller.focus_sources(candidate, [paper['id']], reading_question=question)
+            readings = yield from controller.focus_steps(candidate, [paper['id']], reading_question=question)
             refs = set(store.get('question_source_evidence', []))
             refs.update(eid for reading in readings for eid in reading['evidence_ids'])
             store.set('question_source_evidence', sorted(refs))
+
+        group_jobs(controller, [p for p in papers if p.get('content_kind') == 'full_text'],
+                   read, shared_role='main')
     finally:
         controller.phase = previous_phase

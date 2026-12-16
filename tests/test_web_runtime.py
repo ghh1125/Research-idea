@@ -116,6 +116,11 @@ class RuntimeTests(unittest.TestCase):
         self.assertNotIn('api_key_env', p['config'])
         self.assertTrue(p['config']['multi_agent'])
         self.assertEqual(p['config']['team_mode'], 'single')
+        self.assertEqual(p['config']['group_parallelism'], 3)
+        endpoint = '/api/projects/'+p['id']+'/settings'
+        self.assertEqual(self.request('POST', endpoint, {'group_parallelism': 2})[0], 200)
+        self.assertEqual(self.request('POST', endpoint, {'group_parallelism': 8})[0], 400)
+        self.assertEqual(load_config(Path(p['path']))['group_parallelism'], 2)
         status, changed = self.request('POST', '/api/projects/'+p['id']+'/settings',
                                        {'reasoning_effort':'high', 'max_calls':90, 'multi_agent': True})
         self.assertEqual(status, 200)

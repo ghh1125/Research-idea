@@ -25,6 +25,7 @@ BUDGET_LABELS = {
     'max_candidates': '优先问题数量',
     'max_calls': '模型调用上限',
     'max_seconds': '累计时间（秒）',
+    'group_parallelism': '多课题组同时运行的任务上限（1–5，默认 3，1 为依次运行）',
     'timeout_s': '单次调用超时（秒）',
 }
 
@@ -163,7 +164,8 @@ COMMAND_HELP = (
         + '\nmax_seconds 和 timeout_s 的单位是秒；单组默认 200 次调用、18000 秒（300 分钟）。多组默认不限，两种上限可分别设为 0 恢复不限。\n'
         '调用包括讨论、研究、格式修复与失败重试；等待重试计入时间，等待用户输入不计入。\n'
         '提高上限不会清零已用预算；用 /run 恢复中断的研究，/new 开始新的计数。',
-        ('/budget', '/budget max_calls 200', '/budget max_seconds 18000', '/budget max_papers 6')),
+        ('/budget', '/budget max_calls 200', '/budget max_seconds 18000', '/budget max_papers 6',
+         '/budget group_parallelism 3')),
     CommandHelp('项目与设置', '/output [目录|default]', '查看或更改结果保存的父目录。',
         '不带参数显示位置；传目录会保存设置，有结果时重新导出，原文件保留；default 恢复默认。\n'
         '文件夹名固定为 idea-时间戳；同一项目继续运行沿用原名称。\n'

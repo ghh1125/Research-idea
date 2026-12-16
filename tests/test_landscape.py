@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import json
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -147,6 +148,25 @@ class LandscapeTests(unittest.TestCase):
         self.assertEqual(notes['p2']['claimed_progress'], '')
         self.assertEqual(notes['p2']['basis'], 'title_only')
         self.assertEqual(context_view(self.store)['reading_counts'], {'skimmed': 2, 'title_only': 1})
+
+    def test_parallel_abstract_batches_preserve_source_order_and_cache(self):
+        self.seed(24)
+        together = threading.Barrier(3, timeout=6)
+        original = self.backend.generate
+
+        def read(task):
+            if task.stage == 'skim_papers':
+                together.wait()
+            return original(task)
+
+        with patch.object(self.backend, 'generate', read):
+            prepare_landscape(self.controller(team_mode='groups'), ['a'], self.plan)
+        notes = context_view(self.store)['paper_notes']
+        self.assertEqual(len(notes), 24)
+        before = len(self.backend.calls)
+        prepare_landscape(self.controller(team_mode='groups', group_parallelism=1), ['a'], self.plan)
+        self.assertEqual(len(self.backend.calls), before)
+        self.assertEqual(context_view(self.store)['paper_notes'], notes)
 
     def test_interrupted_batches_resume_without_repeating_completed_model_calls(self):
         self.seed(20)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .problem_discovery import _check_analysis, grounded_contrast
 from .team_memory import team_sources
+from .model_jobs import group_jobs
 
 
 def exchange_for(answers, seed):
@@ -52,18 +53,20 @@ def joint_review(controller, session, payload, context):
     data = team_sources({**context, 'evidence': payload['evidence']}, seed, exchange, answers,
                         cards, focus=seed['question'], budget=12000)
     data.update(joint_seed=seed, exchange=exchange, parent_claims=answers, parent_cards=cards)
-    for pid in members:
+    def contribute(controller, pid):
         def check(value):
             _check_focus(value, pid, data, ('contribution', 'revision', 'counterexample', 'signal'))
 
         with _assigned(controller, session['teams'][pid]['number'], '共同构思 · 独立提出修改和反例'):
-            leads[pid] = controller.task('group_contribution', {**data, 'opportunity_id': pid}, check)
+            leads[pid] = yield from controller.task_steps('group_contribution', {**data, 'opportunity_id': pid}, check)
             store.set('group_session', session)
 
+    group_jobs(controller, members, contribute)
+    joint['contributions'] = {pid: leads[pid] for pid in members}
     cid = 'joint'
     while cid in session['teams']:
         cid += '_new'
-    data.update(candidate_id=cid, contributions=list(leads.values()),
+    data.update(candidate_id=cid, contributions=[leads[pid] for pid in members],
                 discovery_plan={'research_routes': context.get('discovery_plan', {}).get('research_routes', [])})
 
     def check_synthesis(result):

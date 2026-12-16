@@ -27,11 +27,18 @@ const faceFor=(n,r)=>(n+localRoles.indexOf(r))%7;
 const zones=()=>Math.max(...(state.groupRoles || []).map(r=>Number(r.id[1])),0)||5;
 const schoolGroups=p=>isGroupMode(p.config)||!!p.classroom?.phase;
 const onTable=active=>!!active?.group && ['group_exchange','group_defense','group_contribution'].includes(active.stage);
+const speakersFor=p=>!p.busy?[]:(p.classroom?.speakers || (p.classroom?.active?[p.classroom.active]:[]));
 const findTeam=(teams,n)=>teams.find(t=>t.number===Number(n));
 
 function roomActivity(p) {
   const speaker=p.classroom?.active;
   if(p.stopping) return '正在保存进度';
+  const speakers=speakersFor(p);
+  if(speakers.length>1) {
+    const groups=[...new Set(speakers.map(s=>s.group))].sort((a,b)=>a-b);
+    if(groups.every(Boolean)) return '第 '+groups.join('、')+' 组正在同时工作';
+    return speakers.length+' 项并行 · '+(speakers.every(s=>s.stage===speaker?.stage)?speaker.label:'总课题组独立评议');
+  }
   if(p.busy && speaker) {
     const role=speaker.group?'第 '+speaker.group+' 组 · '+memberNames[speaker.role.split('-')[1]]:memberNames[speaker.role];
     return role+' · '+speaker.label.replace(/^(小课题组|联合答辩|第一阶段|主研究者圆桌) · /,'');
@@ -50,7 +57,7 @@ function seatButton(key,title,face,label,chosen,working=false,extra='') {
 }
 function councilSeats(active,selected,groups,solo=false) {
   const seat=(key,i)=>seatButton(key,(groups?'总课题组 · ':'')+memberNames[key],roleFace[key],memberNames[key],
-    selected,active?.role===key,'judge judge-'+key);
+    selected,active.some(s=>s.role===key),'judge judge-'+key);
   if(solo) return '<section class="council-seats" aria-label="仅主研究者">'+seat('main')+'</section>';
   return `<section class="council-seats" aria-label="${groups?'总课题组':'单课题组'} · 7 席">
     <div class="bench bench-leads">${['main','brainstorm','score'].map(seat).join('')}</div>
@@ -59,7 +66,7 @@ function councilSeats(active,selected,groups,solo=false) {
 function teamZone(t,active,selected) {
   const n=t.number, prefix='g'+n, title='第 '+n+' 组', seated=selected===prefix || selected.startsWith(prefix+'-');
   const members=localRoles.map((r,i)=>seatButton(prefix+'-'+r,title+' · '+memberNames[r],faceFor(n,r),shortRole[i],
-    selected,active?.role===prefix+'-'+r && !onTable(active),'pupil')).join('');
+    selected,active.some(s=>s.role===prefix+'-'+r && !onTable(s)),'pupil')).join('');
   return `<section class="study-group tone-${n} ${seated?'chosen':''}" aria-label="${title} · ${esc(t.question)}">
     <button type="button" class="team-plate" data-seat="${prefix}" aria-pressed="${selected===prefix}"
       aria-label="查看${title}" title="${esc(t.question)}">
@@ -76,7 +83,7 @@ function tableScene(teams,active,selected) {
     1:['n'],2:['w','e'],3:['w','n','e'],4:['nw','ne','sw','se'],5:['n','w','e','sw','se']
   };
   const leads=teams.map((t,i)=>seatButton('round-'+t.number,'圆桌 · 第 '+t.number+' 组主研究者',faceFor(t.number,'lead'),
-     t.number+' 组',selected,onTable(active) && active.group===t.number,
+     t.number+' 组',selected,active.some(s=>onTable(s) && s.group===t.number),
      'delegate tone-'+t.number+' pos-'+positions[size][i])).join('');
   const links=teams.flatMap(t=>t.exchanges||[]);
   const caption=!size?'分题后开始':size===1?'本组答辩':links.length?
@@ -87,7 +94,7 @@ function tableScene(teams,active,selected) {
       aria-label="查看主研究者圆桌"><b>主研圆桌</b><span>${caption}</span></button>${leads}</section>`;
 }
 function schoolScene(p,selected='',cover=false) {
-  const room=p.classroom||{}, active=p.busy && room.active, teams=room.teams||[], groups=schoolGroups(p);
+  const room=p.classroom||{}, active=speakersFor(p), teams=room.teams||[], groups=schoolGroups(p);
   const solo=!groups && p.config?.multi_agent===false;
   const title=groups?'联合研讨室':'课题组研讨室';
   const phase={drafts:'各组独立研究',reading:'按需查证原文',revision:'各组修订与评分',
@@ -278,7 +285,7 @@ function fieldEntries(p) {
   const status=(p.events || []).filter(e=>['error','budget','stopped','retry','search','skill','paper','recovered','gap','start'].includes(e.tag))
     .map(e=>({...e,label:headingFor(e.tag),role:'main',alert:isAlert(e)}));
   const entries=[...messages,...(room.log || []),...status].sort((a,b)=>String(a.time).localeCompare(String(b.time)));
-  if(p.busy && room.active) entries.push({role:room.active.role,label:'正在进行',text:room.active.label,live:true});
+  for(const s of speakersFor(p).slice().reverse()) entries.push({role:s.role,label:'正在进行',text:s.label,live:true});
   return entries;
 }
 function entryView(item,i) {

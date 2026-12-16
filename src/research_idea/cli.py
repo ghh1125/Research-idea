@@ -203,7 +203,7 @@ def execution_config(args, project):
         changed = True
     for key in ("backend", "model", "codex_bin", "codex_profile", "reasoning_effort", "constraints",
                 "search_results_per_query", "max_papers", "max_candidates", "max_rounds", "max_calls", "max_seconds",
-                "timeout_s", "auto_search"):
+                "timeout_s", "group_parallelism", "auto_search"):
         value = getattr(args, key, None)
         if value is not None:
             cfg[budget_key(cfg, key)] = (_binary_setting(value) if key == "codex_bin" else
@@ -412,6 +412,8 @@ def build_parser():
                        help="独立构思、四位评审和最终评分。默认开启，--no-multi-agent 可关闭")
         p.add_argument("--team-mode", choices=("single", "groups"),
                        help="single 单课题组（默认），groups 多课题组联合答辩。多组默认不限总调用和时长，可用 --max-calls 和 --max-seconds 单独设限。")
+        p.add_argument("--group-parallelism", type=int, choices=range(1, 6),
+                       help="多课题组同时进行的独立模型任务数，默认 3。选择 1 即依次运行。")
         for name, help_text in (("search-results-per-query", "每个查询召回的论文记录数，不是精读篇数"), ("max-papers", "背景正文选读上限；摘要泛读独立，后续定向补读共用总预算"), ("max-candidates", "优先问题数量；系统先比较不同问题再决定重点"),
                                 ("max-rounds", "Revision-round limit"), ("max-calls", "累计模型调用次数上限，默认 200；包括讨论、分析、修复和重试"),
                                 ("max-seconds", "累计运行时间上限，单位秒；默认 18000，即 300 分钟"),

@@ -440,6 +440,9 @@ Enter 发送；先按 Esc 再按 Enter 换行；Tab 补全命令；↑↓ 浏览
 | 当前模式的累计运行秒数上限 | `/budget max_seconds 18000` | 单组 300 分钟，多组不限 |
 | 多组取消两项总上限 | `/budget max_calls 0` 和 `/budget max_seconds 0` | 仅这两项多组上限允许填 0 |
 | 单次模型调用超时（秒） | `/budget timeout_s 1200` | 20 分钟 |
+| 多组同时运行的任务上限 | `/budget group_parallelism 3` | 1–5，默认 3，设为 1 时依次运行 |
+
+网页打开**设置 → 预算与存储 → 同时运行的任务数**即可调整。研讨室会同时点亮正在工作的成员。每组照常独立评议，圆桌收齐所有问题后，各组再同时答辩。如果模型服务频繁限流，可以先停止，调低这个数，再在原项目里继续。已完成的任务可复用，停止时尚未完成的调用可能需要重跑。
 
 底部的 **“调用 3/200”表示本项目累计使用了 3 次模型调用，上限为 200 次**，不是论文数量。讨论、研究、结构化输出修复和失败重试共享预算；达到预算后可以提高上限并继续。
 
@@ -510,6 +513,7 @@ Windows 也可以直接输入 `/output D:\ResearchResults`；带空格的路径�
 | `--papers ./papers paper.pdf` | 导入 PDF、TXT、Markdown、论文 JSON 或目录 |
 | `--constraints "资源条件"` | 记录设备、时间和数据等条件 |
 | `--team-mode single` / `--team-mode groups` | 选择单课题组或多课题组联合答辩。用 `--max-calls` 和 `--max-seconds` 限制当前模式。 |
+| `--group-parallelism 3` | 限制多组模式同时运行的独立模型任务数。主研究者仍根据课题本身决定分几组。 |
 | `--multi-agent` / `--no-multi-agent` | 开关独立构思、评审和自动评分。新项目默认开启。 |
 | `--literature-preset ai-recent` | 使用近期会议与 CS arXiv |
 | `--date-mode rolling --strategy-months 12 --novelty-months 6` | 设置 arXiv 动态窗口；会议时间策略单独选择 |

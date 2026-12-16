@@ -81,6 +81,10 @@ If a joint question is proposed, add three calls for the two leads and synthesis
 
 Single mode defaults to **200 calls and 300 minutes**. Multi-group mode defaults to unlimited total calls and time. Expand **个人上限** for a member's own call and model-time limits. Zero means no separate limit. The project budget still applies to the whole study.
 
+Multi-group mode can run up to **three independent requests at once** by default. Abstract batches, background reading, opening reviews, separate teams, questions and defenses can overlap within each stage. Searches that update the shared source list run in order. All questions arrive before any defense begins. The panel's alternative explanation follows the first three reviews.
+
+Two members working for one minute each use two calls and about one minute of project time. Each member uses one minute of their own limit. If your provider rate-limits requests, try `/budget group_parallelism 2` or set it to 1 for sequential work. The range is 1–5. Changing this number preserves completed work. To resume a stopped run in the CLI, enter `/run`.
+
 ```text
 /budget max_calls 100
 /budget max_seconds 10800

@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -374,6 +375,68 @@ class TeamTests(unittest.TestCase):
         self.assertTrue(any(e['label']=='分派给主研究者、第 2 组' for e in view['log']))
         self.assertNotIn(texts['g1'], str(memory_context(self.store, 'Follow up')))
 
+    def test_two_live_groups_share_one_route_but_not_each_others_mail(self):
+        from research_idea.classroom_mail import mailbox, post_note
+        self.cfg.update(team_mode='groups', backend='codex')
+        write_config(self.project, self.cfg)
+        self.run_stage()
+        channel = mailbox(self.store, self.cfg)['channel']
+        together = threading.Barrier(2, timeout=6)
+        direct, routed = 'Only to group one', 'Route to group two'
+
+        def deliver(task, result):
+            if task.stage == 'group_argument':
+                if together.wait() == 0:
+                    # Another connection, as used by a Web message arriving
+                    # after both groups have committed their turn cutoff.
+                    writer = Store(self.project)
+                    try:
+                        post_note(writer, self.cfg, direct, 'g1', channel)
+                        post_note(writer, self.cfg, routed, 'auto', channel)
+                    finally:
+                        writer.close()
+                together.wait()
+            if task.stage == 'route_feedback':
+                result['routes'][0]['recipients'] = ['g2']
+
+        self.backend.hook = deliver
+        self.run_stage(True)
+        self.assertEqual(len(self.backend.inputs('route_feedback')), 1)
+        self.assertTrue(all('classroom_messages' not in p for p in self.backend.inputs('group_argument')))
+        self.assertTrue(all('classroom_messages' not in p for p in self.backend.inputs('score_idea')))
+        teams = self.store.get('group_session')['teams']
+        for stage in ('group_brainstorm', 'group_exchange', 'group_defense'):
+            self.assertEqual(len(self.backend.inputs(stage)), 2)
+            for data in self.backend.inputs(stage):
+                group = teams[data['opportunity_id']]['number']
+                self.assertEqual([m['content'] for m in data['classroom_messages']],
+                                 [direct if group == 1 else routed])
+
+    def test_parallel_interruption_keeps_completed_turns_and_confirmed_directions(self):
+        self.cfg.update(team_mode='groups', backend='codex')
+        self.run_stage()
+
+        def pause(task, result):
+            if task.stage == 'group_exchange':
+                raise KeyboardInterrupt
+
+        self.backend.hook = pause
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_stage(True)
+        self.assertEqual(self.store.get('status'), 'interrupted')
+        self.assertEqual(self.store.get('problem_checkpoint')['state'], 'confirmed')
+        self.assertNotIn('running', self.store.task_summary())
+        self.assertIsNone(self.store.get('agent_running'))
+        saved = {t.task_id for t in self.backend.tasks if self.store.task(t.task_id)['status'] == 'succeeded'}
+        self.assertTrue(any(k.startswith('group_revision_') for k in saved))
+        self.backend.hook = None
+        self.backend.tasks.clear()
+        self.cfg.update(group_parallelism=1)
+        self.run_stage()
+        self.assertEqual(self.store.get('status'), 'awaiting_problem_discussion')
+        self.assertFalse(saved.intersection(t.task_id for t in self.backend.tasks))
+        self.assertEqual(len(self.backend.inputs('group_defense')), 2)
+
     def test_message_arriving_after_turn_start_survives_interrupt_without_changing_earlier_inputs(self):
         from research_idea.classroom_mail import mailbox, post_note
         self.cfg.update(team_mode='groups')
@@ -721,7 +784,8 @@ class TeamTests(unittest.TestCase):
         def simulate(client, task):
             calls.append((task.stage, model_info(client.config), task.task_id))
             output = DemoBackend().generate(task)
-            if task.stage == 'review_alternatives' and sum(s == task.stage for s, *_ in calls) == 1:
+            if (task.stage == 'review_alternatives' and task.model == 'skeptic'
+                    and sum(tid == task.task_id for _, _, tid in calls) == 1):
                 output.output['findings'][0]['opportunity_id'] = 'another-case'
             return output
         for provider in (APIBackend, ClaudeBackend, CodexBackend):
@@ -729,13 +793,13 @@ class TeamTests(unittest.TestCase):
         self.run_stage()
         self.run_stage(True)
         self.run_stage(True)
-        self.assertEqual([m['model'] for stage,m,_ in calls if stage=='review_alternatives'],
-                         ['skeptic','skeptic','challenge'])
-        self.assertEqual([m['model'] for stage,m,_ in calls if stage=='score_idea'],
-                         ['one','two','advisory'])
-        self.assertEqual([m['model'] for stage,m,_ in calls if stage=='group_brainstorm'],['one','two'])
-        self.assertEqual([m['model'] for stage,m,_ in calls if stage=='group_exchange'],['one','two'])
-        self.assertEqual([m['model'] for stage,m,_ in calls if stage=='group_contribution'],['two','one'])
+        self.assertCountEqual([m['model'] for stage,m,_ in calls if stage=='review_alternatives'],
+                              ['skeptic','skeptic','challenge'])
+        scores = [m['model'] for stage,m,_ in calls if stage=='score_idea']
+        self.assertCountEqual(scores[:-1], ['one', 'two'])
+        self.assertEqual(scores[-1], 'advisory')
+        for step in ('group_brainstorm', 'group_exchange', 'group_contribution'):
+            self.assertCountEqual([m['model'] for stage,m,_ in calls if stage==step], ['one','two'])
         self.assertEqual([m['model'] for stage,m,_ in calls if stage=='panel_synthesis'],['author-b'])
         repairs = [k for _,m,k in calls if m['model']=='skeptic']
         self.assertEqual(repairs[0], repairs[1])
@@ -821,6 +885,12 @@ class TeamTests(unittest.TestCase):
         self.assertIsNone(view(True))
         self.store.event('model_context', {'task_id': 'busy', 'group': 2,
                         'model_choice': {'backend': 'claude', 'model': 'fixture'}})
+        self.assertEqual(view(True)['role'], 'g2-critic')
+        self.store.begin_task('second', 'group_exchange')
+        self.store.event('model_context', {'task_id': 'second', 'group': 1})
+        speakers = classroom(self.store, {}, Citations.from_store(self.store), True)['speakers']
+        self.assertEqual([s['role'] for s in speakers], ['g1-lead', 'g2-critic'])
+        self.store.finish_task('second', {}, {})
         self.assertEqual(view(True)['role'], 'g2-critic')
         self.assertIsNone(view(False))
         self.store.interrupt_running_tasks()

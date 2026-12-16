@@ -439,6 +439,9 @@ Single mode defaults to **200 calls and 300 minutes**. Multiple groups default t
 | Cumulative runtime in seconds | `/budget max_seconds 18000` | Single 300 minutes, groups unlimited |
 | Remove both group limits in group mode | `/budget max_calls 0` and `/budget max_seconds 0` | Zero is accepted for these two group limits only |
 | Timeout per model call in seconds | `/budget timeout_s 1200` | 20 minutes |
+| Concurrent tasks in multi-group mode | `/budget group_parallelism 3` | 1–5, default 3. Set 1 to run in sequence. |
+
+In **Settings → 预算与存储 → 同时运行的任务数**, choose how many independent model calls can run at once. The room highlights all active members. Each group still reviews its own claim, and every lead receives the full set of questions before the defense. If your provider limits concurrent requests, stop the run, lower this number and resume the same project. Completed tasks remain cached. Calls in progress may have to be repeated.
 
 The footer's **“调用 3/200” means the project has used 3 model calls out of a limit of 200**, not that it has read three papers. Discussion, research, structured-output repair, and failed retries share the budget. You can raise the limit and continue after reaching it.
 
@@ -509,6 +512,7 @@ Every subcommand has a description, argument help, and examples. Use `research-i
 | `--papers ./papers paper.pdf` | Import PDF, TXT, Markdown, paper JSON, or a directory |
 | `--constraints "Resource constraints"` | Record equipment, time, data, and other constraints |
 | `--team-mode single` / `--team-mode groups` | Select a single research group or a joint defense. Supply `--max-calls` and `--max-seconds` to cap the active mode. |
+| `--group-parallelism 3` | Limit simultaneous independent model calls in multi-group mode. This does not change how many groups the lead selects. |
 | `--multi-agent` / `--no-multi-agent` | Enable or disable independent brainstorming, reviews and automatic scoring. New projects default to enabled. |
 | `--literature-preset ai-recent` | Use recent conferences and CS arXiv |
 | `--date-mode rolling --strategy-months 12 --novelty-months 6` | Set rolling arXiv windows; conference date policy is separate |

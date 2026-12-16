@@ -995,6 +995,7 @@ function openSettings(panel='general',team=0) {
   f.team_mode.value=c.team_mode || 'single';
   f.group_max_calls.value=c.group_max_calls || '';
   f.group_minutes.value=c.group_max_seconds ? c.group_max_seconds/60 : '';
+  f.group_parallelism.value=c.group_parallelism ?? 3;
   for (const k of ['max_calls','max_papers','timeout_s','constraints','search_date_mode','strategy_months','novelty_months',
                    'search_since','search_until','conference_policy','search_results_per_query','max_candidates']) {
     f[k].value=c[k] ?? '';
@@ -1038,6 +1039,7 @@ function editedSettings(f,c) {
   if (f.team_mode) {
     values.team_mode=f.team_mode.value;
     values.group_max_calls=Number(f.group_max_calls.value);
+    values.group_parallelism=Number(f.group_parallelism.value);
     values.group_max_seconds=Math.round(Number(f.group_minutes.value)*60);
     if (Number(f.group_minutes.value)>0 && !values.group_max_seconds) throw new Error('时间上限最短为 1 秒，留空表示不限。');
   }

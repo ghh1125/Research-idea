@@ -211,6 +211,11 @@
           <div class="settings-grid">
             <label>模型调用上限<input name="group_max_calls" type="number" min="0" placeholder="不限"></label>
             <label>运行时间上限（分钟）<input name="group_minutes" type="number" min="0" step="any" placeholder="不限"></label>
+            <label class="field-label">同时运行的任务数<select name="group_parallelism">
+              <option value="1">1 项 · 依次运行</option><option value="2">2 项</option>
+              <option value="3">3 项 · 默认</option><option value="4">4 项</option><option value="5">5 项</option>
+            </select></label>
+            <small class="muted">互不依赖的任务可以同时进行。遇到限流时，可减少同时运行的任务数。</small>
           </div>
           <div class="budget-caption">通用设置</div>
           <div class="settings-grid">

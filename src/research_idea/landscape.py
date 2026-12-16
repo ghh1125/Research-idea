@@ -83,9 +83,10 @@ def _enrich(controller, papers):
 
 
 def _skim(controller, papers):
-    notes = []
+    from .model_jobs import group_jobs
     readable = [p for p in papers if p.get('abstract')]
-    for offset in range(0, len(readable), BATCH_SIZE):
+
+    def skim(controller, offset):
         batch = readable[offset:offset + BATCH_SIZE]
         allowed = {p['id'] for p in batch}
         def check(value):
@@ -93,13 +94,16 @@ def _skim(controller, papers):
             if len(ids) != len(allowed) or set(ids) != allowed:
                 raise ValueError('Keep one abstract note for each supplied paper, including tangential papers')
         controller.progress(f'[read] 摘要泛读 {offset + 1}–{offset + len(batch)}/{len(readable)} · 保留不同思路供讨论')
-        result = controller.task('skim_papers', {
+        result = yield from controller.task_steps('skim_papers', {
             'topic': controller.store.get('topic'), 'research_intent': controller.store.get('research_intent'),
             'research_mode': research_mode(controller.store.get('research_intent')),
             'papers': [{k: p.get(k, '') for k in ('id', 'title', 'url', 'year', 'venue')}
                        | {'abstract': p['abstract'][:4000], 'truncated': len(p['abstract']) > 4000} for p in batch]},
             check, publish=False)
-        notes.extend(result['notes'])
+        return result['notes']
+
+    batches = group_jobs(controller, range(0, len(readable), BATCH_SIZE), skim, shared_role='main')
+    notes = [note for batch in batches for note in batch]
     for p in papers:
         if not p.get('abstract'):
             notes.append(dict(paper_id=p['id'], relevance='insufficient', problem='', approach='',

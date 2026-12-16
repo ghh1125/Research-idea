@@ -11,6 +11,7 @@ from copy import deepcopy
 
 from .agent_models import GROUP_ROSTER, MAX_GROUPS, OPENING_ROLES, ROLE_LABELS, for_stage, grouped, model_info
 from .store import digest
+from .model_jobs import group_jobs
 from .team_memory import direction_origin, opening_findings, team_sources
 
 
@@ -90,14 +91,16 @@ def _opening_board(controller, shared, proposals, authors, models, source_links=
         _references(value, data)
         _require_coverage(value['findings'], 'proposal_id', authors, ('reason', 'consequence'))
 
-    for role in OPENING_ROLES:
+    def read(controller, role):
         stage = 'opening_' + role
         controller.progress('[analysis] 总课题组开题 · ' + ROLE_LABELS[role])
-        result = controller.task(stage, data, check, publish=False)
+        result = yield from controller.task_steps(stage, data, check, publish=False)
         board[role] = result['findings']
         models[role] = model_info(for_stage(controller.config, stage))
         controller.store.set('brainstorm', record)
-    return board
+
+    group_jobs(controller, OPENING_ROLES, read)
+    return {role: board[role] for role in OPENING_ROLES}
 
 
 def brainstorm(controller, context, check_pool):
@@ -265,21 +268,21 @@ def _case_input(context, seed, pool):
 
 def _internal_review(controller, session, pool, context, seed):
     """Two independent accounts followed by the same four lenses as single mode."""
-    from .problem_reviews import comparison_cards, conduct_reviews, reviewed_analysis
+    from .problem_reviews import comparison_cards, review_steps, reviewed_analysis
 
     store = controller.store
     pid = seed['id']
     team = session['teams'][pid]
     data = _case_input(context, seed, pool)
     data.update(seed_insights(store, seed))
-    draft = controller.task('group_argument', data, lambda v: _check_argument(v, seed, context))
+    draft = yield from controller.task_steps('group_argument', data, lambda v: _check_argument(v, seed, context))
     team['draft'] = draft
     store.set('group_session', session)
     assigned = _draft_view(seed, draft, context)
 
     material = team_sources(context, seed, focus=seed['question'])
     author = {**material, 'opportunity_id': pid, 'question': seed['question']}
-    independent = controller.task('group_brainstorm', author, lambda v: _check_focus(
+    independent = yield from controller.task_steps('group_brainstorm', author, lambda v: _check_focus(
         v, pid, author, ('premise', 'insight', 'alternative', 'decisive_condition', 'available_signal')))
     team['independent'] = independent
     store.set('group_session', session)
@@ -296,7 +299,7 @@ def _internal_review(controller, session, pool, context, seed):
         team['reviews'] = reviews
         store.set('group_session', session)
 
-    reviews = conduct_reviews(controller, payload, save, f"第 {team['number']} 组 · 组内复核")
+    reviews = yield from review_steps(controller, payload, save, f"第 {team['number']} 组 · 组内复核")
     return reviewed_analysis({**assigned, 'local_hypothesis': independent}, reviews)
 
 
@@ -309,7 +312,7 @@ def _reading_questions(analysis):
 
 
 def _local_grade(controller, context, pool, revision):
-    from .idea_score import assessment_input, score_claim
+    from .idea_score import assessment_input, score_steps
     case = revision['opportunity']
     entry = revision['contrast']['entry']
     brief = {'title': case['question'], 'background': pool['background_logic'],
@@ -321,7 +324,7 @@ def _local_grade(controller, context, pool, revision):
     payload = assessment_input(brief, sources)
     payload['local_claim'] = {'opportunity_id': case['id'], 'grounding': revision['grounding'],
                               'comparison': revision['contrast']['closest_responses']}
-    return score_claim(controller, payload)
+    return score_steps(controller, payload)
 
 
 def reading_record(reading, need):
@@ -348,7 +351,7 @@ def develop_groups(controller, pool, context, work):
     store = controller.store
     seeds = pool['problem_seeds']
     numbers = group_slots(store, seeds)
-    teams, analyses, drafts = {}, [], {}
+    teams = {}
     session = {'teams': teams, 'phase': 'drafts', 'format': 2}
     for seed in seeds:
         pid = seed['id']
@@ -358,10 +361,12 @@ def develop_groups(controller, pool, context, work):
                       'seed_key': digest(seed)}
     store.set('group_session', session)
 
-    for seed in seeds:
+    def draft(controller, seed):
         team = teams[seed['id']]
         with _assigned(controller, team['number'], '独立构思与组内复核 · ' + seed['question']):
-            drafts[seed['id']] = _internal_review(controller, session, pool, context, seed)
+            return (yield from _internal_review(controller, session, pool, context, seed))
+
+    drafts = dict(zip(teams, group_jobs(controller, seeds, draft), strict=True))
 
     # Freeze all first opinions before acquiring extra sources. One investigation
     # combines overlapping questions within a team. Reuse the shared source ledger.
@@ -387,7 +392,7 @@ def develop_groups(controller, pool, context, work):
             store.set('problem_development', work)
         context = work['revision_context']
     session['phase'] = 'revision'
-    for seed in seeds:
+    def revise(controller, seed):
         pid = seed['id']
         team = teams[pid]
 
@@ -400,14 +405,15 @@ def develop_groups(controller, pool, context, work):
             payload = _case_input(context, seed, pool)
             payload.update(assigned=drafts[pid], reading_results=readings[pid],
                            reading_impact=team['reading']['findings'])
-            revised = controller.task('group_revision', payload, check)
+            revised = yield from controller.task_steps('group_revision', payload, check)
             team['revision'] = revised
-            analyses.append(revised)
             store.set('group_session', session)
             controller.progress(f"[analysis] 第 {team['number']} 组 · 独立评分")
-            team['score'] = _local_grade(controller, context, pool, revised)
+            team['score'] = yield from _local_grade(controller, context, pool, revised)
             store.set('group_session', session)
+            return revised
 
+    analyses = group_jobs(controller, seeds, revise)
     _publish_analyses(controller, pool, analyses, context, drafts)
     _roundtable(controller, session, context)
     session['phase'] = 'panel'
@@ -444,7 +450,8 @@ def _roundtable(controller, session, context):
     session['phase'] = 'exchange' if len(teams) > 1 else 'defense'
     store.set('group_session', session)
     if len(teams) > 1:
-        for pid, team in teams.items():
+        def ask(controller, pid):
+            team = teams[pid]
             others = [key for key in teams if key != pid]
 
             def check_questions(value):
@@ -453,9 +460,11 @@ def _roundtable(controller, session, context):
 
             with _assigned(controller, team['number'], '主研究者圆桌 · 比较所有课题并逐组提问'):
                 # Freeze all questions before showing anyone what they were asked.
-                team['exchange'] = controller.task('group_exchange',
+                team['exchange'] = yield from controller.task_steps('group_exchange',
                     {**common, 'opportunity_id': pid, 'targets': others}, check_questions)
                 store.set('group_session', session)
+
+        group_jobs(controller, teams, ask)
         for pid, row in teams.items():
             for question in row['exchange']['questions']:
                 target = teams[question['target_id']]
@@ -463,7 +472,8 @@ def _roundtable(controller, session, context):
 
     session['phase'] = 'defense'
     store.set('group_session', session)
-    for pid, team in teams.items():
+    def defend(controller, pid):
+        team = teams[pid]
         callers = [q['from_id'] for q in team['questions']]
 
         def check_reply(value):
@@ -473,10 +483,12 @@ def _roundtable(controller, session, context):
         with _assigned(controller, team['number'], '主研究者答辩 · 回应质疑并说明取舍'):
             # The local scorer's strongest objection can improve this claim.
             # The actual mark is excluded both here and from every panel input.
-            team['defense'] = controller.task('group_defense', {
+            team['defense'] = yield from controller.task_steps('group_defense', {
                 **common, 'opportunity_id': pid, 'assigned': team['revision']['claim'],
                 'objection': team['score']['objection'], 'questions': team['questions']}, check_reply)
             store.set('group_session', session)
+
+    group_jobs(controller, teams, defend)
 
 
 def panel_brainstorm(controller, session, payload):

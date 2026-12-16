@@ -25,7 +25,9 @@ Click **?** beside the input for the guide. The Web app uses Chinese controls. T
 
 ## Follow the seminar and join in
 
-The main view is the seminar room. A highlighted participant identifies the active task. Click a member for their argument or a colored area for the team's question. **研讨日志** shows research actions, skills, papers and messages. Click a row to inspect it. **全部记录** opens the longer history.
+The main view is the seminar room. Active participants light up together. Click a member for their argument or a colored area for the team's question. **研讨日志** shows research actions, skills, papers and messages. Click a row to inspect it. **全部记录** opens the longer history.
+
+Under **设置 → 预算与存储 → 同时运行的任务数**, choose a limit of 1 to 5 for independent model requests in multi-group mode. Start with 3. Choose 1 if the provider only allows one request at a time. Stop the research before changing the setting, then resume in the same project.
 
 When **发给** appears, you can leave a note of up to 2,000 characters. **主研分派** lets the central lead choose relevant teams. **主研究者** reaches the lead alone, **所有组** includes the central group, and the numbered options address individual teams. While the direction discussion is paused, **直接讨论** is the default. The other options queue feedback for the next stage after you click Continue.
 

@@ -20,17 +20,34 @@ def validated_limits(values):
     return result
 
 
+def _running(store):
+    active = store.get('agent_running') or {}
+    # Projects interrupted before parallel scheduling stored one attempt.
+    return {'legacy': active} if 'role' in active else active
+
+
+def _add_elapsed(rows, active, finished_at=None):
+    row = rows[active['role']]
+    end = time.time() if finished_at is None else finished_at
+    row['seconds'] += min(active['timeout'], max(0, end - active['start']))
+
+
 def usage(store):
     rows = store.get('agent_usage', {})
-    if active := store.get('agent_running'):
-        row = rows[active['role']]
-        row['seconds'] += min(active['timeout'], max(0, time.time() - active['start']))
+    for active in _running(store).values():
+        _add_elapsed(rows, active)
     return rows
 
 
-def finish_attempt(store):
-    if store.get('agent_running'):
-        store.set_many({'agent_usage': usage(store), 'agent_running': None})
+def finish_attempt(store, task_id=None, *, finished_at=None):
+    """Settle only this attempt. Project recovery settles every orphan once."""
+    running = _running(store)
+    if not running or (task_id is not None and task_id not in running):
+        return
+    rows = store.get('agent_usage', {})
+    for key in (list(running) if task_id is None else [task_id]):
+        _add_elapsed(rows, running.pop(key), finished_at)
+    store.set_many({'agent_usage': rows, 'agent_running': running or None})
 
 
 def available(store, config, role):
@@ -46,11 +63,15 @@ def available(store, config, role):
     return remaining
 
 
-def begin_attempt(store, config, role, remaining):
+def begin_attempt(store, config, role, remaining, *, task_id='chat'):
     timeout = min(float(config['timeout_s']), remaining, available(store, config, role))
+    running = _running(store)
+    if task_id in running:
+        raise RuntimeError('This model task is already running')
+    running[task_id] = {'role': role, 'start': time.time(), 'timeout': timeout}
     rows = store.get('agent_usage', {})
     row = rows.setdefault(role, {'calls': 0, 'seconds': 0.0})
     row['calls'] += 1
     store.set_many({'calls_used': store.get('calls_used', 0) + 1, 'agent_usage': rows,
-                    'agent_running': {'role': role, 'start': time.time(), 'timeout': timeout}})
+                    'agent_running': running})
     return timeout

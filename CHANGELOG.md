@@ -4,6 +4,8 @@
 
 ## v2.0.0 · Seminar room and startup updates · 2026-12-16
 
+- Multi-group mode overlaps independent model calls. Set the limit in the Web budget panel or with `/budget group_parallelism 3`. The room shows all active members. Changing the limit preserves successful tasks.
+
 - The local Web app opens directly in an academic seminar room. Inspect participants, the activity log, research sources and roundtable decisions. Address a team or let the lead route feedback. Track which later turns received it.
 - Two leads can develop a joint question from an actual exchange. The panel tests its prediction against counterexamples and explains the choice against the best original question.
 - Set an optional call and model-time allowance for each member. A group project still has no overall limit by default.

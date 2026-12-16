@@ -28,7 +28,8 @@ from .store import Store
 from .landscape import research_mode, source_records
 
 
-SETTINGS = {*MODEL_FIELDS, 'team_mode', 'group_max_calls', 'group_max_seconds', 'agent_models', 'agent_limits', 'max_calls', 'max_seconds', 'timeout_s',
+SETTINGS = {*MODEL_FIELDS, 'team_mode', 'group_max_calls', 'group_max_seconds', 'group_parallelism',
+            'agent_models', 'agent_limits', 'max_calls', 'max_seconds', 'timeout_s',
             'max_papers', 'max_candidates', 'constraints', 'auto_search', 'multi_agent',
             'search_results_per_query', 'search_date_mode', 'strategy_months', 'novelty_months',
             'search_since', 'search_until', 'conference_policy', 'search_venues', 'search_source',

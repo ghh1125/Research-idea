@@ -86,6 +86,10 @@ Citation validation checks IDs, source locations, paper ownership, and actual qu
 
 ## Budgets and recovery
 
+`model_jobs.py` schedules independent model calls in multi-group mode. The project owner advances each job, reserves attempts, fixes the input and feedback cutoff, validates replies and writes SQLite. Pool threads execute only provider requests and retry waits. Each subteam owns one slot throughout its local review. Batch results retain input order. A separate phase collects every question before starting defenses.
+
+The project counts elapsed wall time. `agent_running` tracks each in-flight attempt by task ID, allowing individual member budgets and interrupted older projects to settle correctly. Reading batches for a member with a personal time cap run sequentially. Changing `group_parallelism` does not change task fingerprints or discussion choices.
+
 `max_papers` controls initial reading slots; targeted work for a specific problem or discussion turn selects at most two papers. All work shares the project's call and runtime budgets. Text windows are additionally bounded by `source_chars` and chunk/follow-up limits. Successful calls are cached and failed tasks can resume. Waiting for user input does not consume runtime.
 
 Model-service errors are categorized and retried after 30 seconds, up to ten retries; each attempt checks the remaining budget. Structure or citation errors receive one targeted output-repair attempt. Backends handle authentication and API requests; the application does not copy CLI credentials.

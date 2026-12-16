@@ -159,6 +159,8 @@ def progress(message, phase='ideation'):
         if stage == 'cached':
             return
         tag, label = stage_label(stage, phase)
+        if stage == 'score_idea' and message.startswith('score_idea · 第 '):
+            label = '组内独立评分'
         text = message.replace(stage, label, 1)
     if tag == 'skill':
         for name in text.replace(' · ', ', ').split(', '):
@@ -168,7 +170,7 @@ def progress(message, phase='ideation'):
                 _, label = stage_label(stage, phase)
                 text = text.replace(stage + ' · ', label + ' · ', 1)
                 break
-    text = re.sub(r'\(call (\d+)/(\d+)\)', r'· 模型调用 \1/\2', text)
+    text = re.sub(r'\(call (\d+)/(\d+|∞)\)', r'· 模型调用 \1/\2', text)
     event(tag, text)
 
 

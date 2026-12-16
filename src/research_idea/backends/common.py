@@ -10,12 +10,13 @@ import signal
 import subprocess
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
 
 from research_idea.backend_types import BackendError
 from research_idea.backend_errors import ProviderError, classify_provider_error
+from research_idea.model_jobs import cancellation
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 _LOG = logging.getLogger(__name__)
@@ -70,8 +71,10 @@ def positive_timeout(value: Any) -> float:
     return result
 
 
-def _terminate_process_group(process: subprocess.Popen) -> None:
-    """Stop a timed-out CLI tree, including Windows launcher descendants."""
+def _signal_process_group(process: subprocess.Popen, *, force=False) -> None:
+    """Signal our private CLI tree. The communicating thread owns reaping."""
+    if force and process.poll() is not None:
+        return
     if os.name == 'nt':
         try:
             subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
@@ -81,11 +84,16 @@ def _terminate_process_group(process: subprocess.Popen) -> None:
             pass  # Still reap/terminate the direct child below.
     try:
         if os.name == "posix":
-            os.killpg(process.pid, signal.SIGTERM)
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
         else:
             process.terminate()
     except ProcessLookupError:
         pass
+
+
+def _terminate_process_group(process: subprocess.Popen) -> None:
+    """Stop a timed-out CLI tree, including Windows launcher descendants."""
+    _signal_process_group(process)
     try:
         process.communicate(timeout=2)
     except subprocess.TimeoutExpired:
@@ -103,6 +111,9 @@ def run_cli(argv: list[str], prompt: str, cwd: Path, timeout_s: float) -> str:
     """No shell; input over stdin; output spooled to disk with a read limit."""
     timeout_s = positive_timeout(timeout_s)
     deadline = time.monotonic() + timeout_s
+    stop = cancellation()
+    if stop is not None and stop.is_set():
+        raise KeyboardInterrupt
     with tempfile.TemporaryFile(mode="w+b") as stdout, tempfile.TemporaryFile(mode="w+b") as stderr:
         try:
             process = subprocess.Popen(
@@ -114,7 +125,12 @@ def run_cli(argv: list[str], prompt: str, cwd: Path, timeout_s: float) -> str:
         except OSError as exc:
             raise BackendError(f"Could not start {argv[0]}") from exc
         try:
-            process.communicate(input=prompt.encode("utf-8"), timeout=max(0.0, deadline - time.monotonic()))
+            # One uninterrupted stdin write, even if the CLI is slow to start.
+            # Polling communicate with a short timeout can strand a partial prompt.
+            guard = (stop.interruptible(lambda: _signal_process_group(process, force=True))
+                     if stop is not None else nullcontext())
+            with guard:
+                process.communicate(input=prompt.encode("utf-8"), timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired as exc:
             _terminate_process_group(process)
             raise ProviderError('timeout', diagnostic=f"exceeded the {timeout_s:g}s task timeout") from exc

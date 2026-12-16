@@ -25,7 +25,8 @@ from .search_planning import normalize_search_plan, normalize_design_axes, check
 from .search_scope import config_scope
 from .selection import rank_metadata, discovery_pool
 from .paper_reading import read_paper, current_cards
-from .retries import with_retries
+from .retries import retry_steps
+from .model_jobs import inline
 from .research_context import compact_research_context, problem_discovery_context
 from .paper_metadata import enrich_screening_pool, paper_heading
 
@@ -209,6 +210,7 @@ def evidence_gate(spec: dict, evidence: list) -> tuple[str, list[str]]:
 
 class Controller:
     active_group = 0
+    stopping = None
 
     def __init__(self, store: Store, backend: Backend, config: dict, progress=None, activity=None):
         self.store, self.backend, self.config = store, backend, config
@@ -251,12 +253,16 @@ class Controller:
         return budget_limit(self.config, 'max_seconds') - elapsed
 
     def generate(self, task_id, stage, prompt, repair=False, *, output_schema=None):
+        return inline(self._generate_steps(task_id, stage, prompt, repair, output_schema=output_schema))
+
+    def _generate_steps(self, task_id, stage, prompt, repair=False, *, output_schema=None):
         cfg = for_stage(self.config, stage, self.active_group)
         backend = self.backend
         if cfg is not self.config:
             from .backends import make_backend
             backend = make_backend(cfg, self.store.project)
         label = ' · ' + model_label(cfg) if stage_role(stage, self.active_group) else ''
+        group_label = f' · 第 {self.active_group} 组' if self.active_group else ''
         self.store.event('model_context', {'task_id': task_id, 'stage': stage,
             'model_choice': model_info(cfg), 'group': self.active_group,
             'characters': len(prompt), 'utf8_bytes': len(prompt.encode('utf-8'))})
@@ -268,25 +274,37 @@ class Controller:
         role = stage_role(stage, self.active_group) or 'main'
 
         def invoke():
+            if self.stopping is not None and self.stopping.is_set():
+                raise BackendError('Parallel batch stopped before the next attempt')
             remaining = self.check_budget()
-            timeout = begin_attempt(self.store, self.config, role, remaining)
-            self.checkpoint_time()
-            self.store.begin_task(task_id, stage)
-            self.progress(f"{stage} (call {self.store.get('calls_used')}/{limit_text(self.config, 'max_calls')})" + label +
-                          (' · 修正输出格式或引用' if repair else ''))
-            spec = TaskSpec(task_id=task_id, stage=stage, prompt=prompt,
-                            output_schema=output_schema or SCHEMAS[stage], workspace=self.store.project,
-                            timeout_s=timeout,
-                            model=cfg.get('model') or None)
+            finished_at = None
+
+            def request():
+                nonlocal finished_at
+                try:
+                    return backend.generate(spec)
+                finally:
+                    # A different seat can be routing feedback or validating
+                    # evidence on the owner thread when this request returns.
+                    finished_at = time.time()
+
+            timeout = begin_attempt(self.store, self.config, role, remaining, task_id=task_id)
             try:
-                return backend.generate(spec)
+                self.checkpoint_time()
+                self.store.begin_task(task_id, stage)
+                self.progress(f"{stage}{group_label} (call {self.store.get('calls_used')}/{limit_text(self.config, 'max_calls')})" + label +
+                              (' · 修正输出格式或引用' if repair else ''))
+                spec = TaskSpec(task_id=task_id, stage=stage, prompt=prompt,
+                                output_schema=output_schema or SCHEMAS[stage], workspace=self.store.project,
+                                timeout_s=timeout, model=cfg.get('model') or None)
+                return (yield request).result()
             except BackendError as error:
                 attempts = getattr(error, 'transport_attempts', None)
                 if isinstance(attempts, int):
                     self.store.set('known_http_attempts', self.store.get('known_http_attempts', 0) + attempts)
                 raise
             finally:
-                finish_attempt(self.store)
+                finish_attempt(self.store, task_id, finished_at=finished_at)
 
         def failure(error, retry):
             self.store.fail_task(task_id, str(error))
@@ -295,15 +313,23 @@ class Controller:
             self.checkpoint_time()
 
         def before_wait(delay):
+            if self.stopping is not None and self.stopping.is_set():
+                raise BackendError('Parallel batch stopped before retry')
             available(self.store, self.config, role)
             if self.check_budget() <= delay:
                 raise BudgetExhausted('Remaining time is insufficient for the 30s retry wait. Increase max_seconds, then resume.')
 
-        return with_retries(invoke, progress=self.progress, before_wait=before_wait, on_failure=failure)
+        return (yield from retry_steps(invoke, progress=self.progress, before_wait=before_wait, on_failure=failure))
 
     def task(self, stage, payload, checker=None, *, publish=True):
+        return inline(self.task_steps(stage, payload, checker, publish=publish))
+
+    def task_steps(self, stage, payload, checker=None, *, publish=True):
         from .local_skills import task_guidance
         from .classroom_mail import with_messages
+        if self.stopping is not None and self.stopping.is_set():
+            # Keep the mailbox open for the next turn until it can actually run.
+            raise BackendError('Parallel batch stopped before the next task')
         payload = with_messages(self, stage, payload)
         guidance = task_guidance(self.skills, stage, payload)
         schema = task_schema(stage, payload)
@@ -342,7 +368,7 @@ class Controller:
         for attempt in range(2):
             result = None
             try:
-                result = self.generate(task_id, stage, prompt, repair=bool(attempt), output_schema=schema)
+                result = yield from self._generate_steps(task_id, stage, prompt, repair=bool(attempt), output_schema=schema)
                 attempts = result.usage.get("transport_attempts")
                 if isinstance(attempts, int):
                     self.store.set("known_http_attempts", self.store.get("known_http_attempts", 0) + attempts)
@@ -808,6 +834,9 @@ class Controller:
         self.store.put('candidates', candidate)
 
     def focus_sources(self, candidate, selected_ids=None, reading_question='', acquisition_requests=None):
+        return inline(self.focus_steps(candidate, selected_ids, reading_question, acquisition_requests))
+
+    def focus_steps(self, candidate, selected_ids=None, reading_question='', acquisition_requests=None):
         """Read source details that answer a specific question about the idea."""
         closest = list(dict.fromkeys(candidate.get("retrieved_work_ids", []) + candidate["proposal"].get("closest_work_ids", [])))
         design = self.phase == 'design'
@@ -879,7 +908,7 @@ class Controller:
                 if stage == 'read_problem_source':
                     from .source_understanding import validate_reading_points
                     validate_reading_points(value)
-            result = self.task(stage, payload, check_reading, publish=stage != 'read_problem_source')
+            result = yield from self.task_steps(stage, payload, check_reading, publish=stage != 'read_problem_source')
             retained = [e for e in self.store.rows("evidence") if e["paper_id"] == paper["id"]
                 and e.get("source_hash") == digest(text) and e.get("source_kind") == "full_text"
                 and e.get("extraction_stage") in self.guidance_keys

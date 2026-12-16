@@ -134,6 +134,16 @@ assert.equal((live.match(/npc speaking/g)||[]).length,1);
 p.classroom.active={group:2,role:'g2-lead',label:'答辩',stage:'group_defense'};
 assert(schoolScene(p).includes('working" data-seat="round-2"'));
 assert.equal((schoolScene(p).match(/npc speaking/g)||[]).length,1);
+p.classroom.speakers=[p.classroom.active,{group:4,role:'g4-lead',stage:'group_defense',label:'答辩'}];
+assert(schoolScene(p).includes('working" data-seat="round-4"'));
+assert(!schoolScene(p).includes('working" data-seat="g4-lead"'));
+assert.equal((schoolScene(p).match(/npc speaking/g)||[]).length,2);
+assert(roomActivity(p).includes('第 2、4 组'));
+p.classroom.speakers=[{group:0,role:'prior',stage:'review_prior_work'},
+                     {group:0,role:'value',stage:'review_significance'}];
+assert.equal((schoolScene(p).match(/npc speaking/g)||[]).length,2);
+assert(roomActivity(p).includes('2 项并行'));
+delete p.classroom.speakers;
 assert(!speakerNote(p,'g2').includes('data-seat-model'));
 p.busy=false; p.brief={scorer:'replacement',score:{overall:7,model:'actual reviewer'}};
 assert(speakerNote(p,'score').includes('actual reviewer'));
@@ -336,6 +346,10 @@ controls.minutes={value:'300'};
 assert.equal(JSON.stringify(editedSettings(controls,cfg)),'{}');
 controls.max_calls.value='240';
 assert.equal(JSON.stringify(editedSettings(controls,cfg)),'{"max_calls":240}');
+Object.assign(cfg,{max_calls:240,team_mode:'groups',group_max_calls:0,group_max_seconds:0,group_parallelism:3});
+Object.assign(controls,{team_mode:{value:'groups'},group_max_calls:{value:''},group_minutes:{value:''},
+                        group_parallelism:{value:'2'}});
+assert.equal(JSON.stringify(editedSettings(controls,cfg)),'{"group_parallelism":2}');
 ''')
 
     def test_markdown_links_code_and_report_disclosures_are_safe_and_readable(self):

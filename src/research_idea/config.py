@@ -19,7 +19,7 @@ DEFAULTS = {
     "skill_paths": [], "skill_roots": [], "skill_max_chars": 48000, "builtin_skills": True,
     "max_candidates": 3, "max_rounds": 2, "max_papers": 6, "search_results_per_query": 20,
     "source_chars": 24000, "search_source": "arxiv", "auto_search": True, "multi_agent": True,
-    "team_mode": "single", "group_max_calls": 0, "group_max_seconds": 0,
+    "team_mode": "single", "group_max_calls": 0, "group_max_seconds": 0, "group_parallelism": 3,
     "deep_reading": True, "max_paper_read_chunks": 3, "max_followup_reads": 2,
     "search_date_mode": "rolling", "strategy_months": 12, "novelty_months": 6,
     "conference_policy": "latest",
@@ -109,6 +109,8 @@ def _validated_settings(supplied: dict) -> dict:
     data['agent_models'] = validated_assignments(data['agent_models'])
     if not isinstance(data['team_mode'], str) or data['team_mode'] not in TEAM_LABELS:
         raise ValueError('team_mode must be single or groups')
+    if type(data['group_parallelism']) is not int or not 1 <= data['group_parallelism'] <= 5:
+        raise ValueError('group_parallelism must be an integer from 1 to 5')
     for key in ('group_max_calls', 'group_max_seconds'):
         if type(data[key]) is not int or data[key] < 0:
             raise ValueError(f'{key} must be a nonnegative integer (0 means unlimited)')
