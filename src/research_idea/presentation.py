@@ -33,6 +33,9 @@ STAGE_LABELS = {
     'opening_value': ('review', '总课题组开题 · 研究价值'),
     'opening_alternative': ('review', '总课题组开题 · 其他解释'),
     'opening_score': ('review', '总课题组开题 · 独立评分'),
+    'group_contribution': ('concept', '圆桌共同构思 · 主研究者提出修改'),
+    'panel_synthesis': ('concept', '圆桌共同构思 · 比较新解释与原题'),
+    'route_feedback': ('analysis', '主研究者分派意见'),
     'panel_brainstorm': ('analysis', '总课题组 · 复盘各组遗漏的联系'),
     'group_exchange': ('review', '主研究者圆桌 · 逐组提问'),
     'group_revision': ('analysis', '小课题组 · 回应质询并修订主张'),
@@ -357,7 +360,23 @@ def activity_summary(stage, result, citations=None, *, headings=True):
             add('两题的关系', question['contrast'])
             add('主研究者追问', question['question'])
             add('原文依据', question['evidence_ids'])
+    elif stage == 'group_contribution':
+        for key, label in [('contribution', '本组带来的认识'), ('revision', '修改建议'),
+                           ('counterexample', '原题可能更好的情形'), ('signal', '能从哪里看出区别'),
+                           ('evidence_ids', '原文依据')]:
+            add(label, result[key])
+    elif stage == 'panel_synthesis':
+        add('共同构思后的判断', result['reason'])
+        for item in result['candidates']:
+            add('共同提出的问题', item['opportunity']['question'])
+            add('多解释了什么', item['gain'])
+            add('不同的预期', item['prediction'])
+            add('关键线索', item['contrast']['entry']['access'])
+            add('原文依据', item['opportunity']['evidence_ids'])
     elif stage == 'panel_brainstorm':
+        for seed in result.get('joint_seed', []):
+            add('圆桌提出的猜想', seed['question'])
+            add('两个问题的联系', seed['interaction'])
         add('各组之间的联系', result['connecting_insight'])
         add('什么会改变选择', result['deciding_condition'])
         for item in result['perspectives']:

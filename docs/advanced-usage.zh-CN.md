@@ -224,7 +224,15 @@ skill_max_chars = 48000
 
 ### 按角色分配模型
 
-输入 `/agents single`（默认）或 `/agents groups`，再用 `/agent` 设置模型。网页打开「设置 → Agent 模型」。每个小组有 `lead`、`brainstorm`、`reader`、`evidence`、`value`、`critic` 和 `score` 七个角色，前缀从 `g1-` 到 `g5-`。组员默认跟随本组主研究者，小组主研究者和总组成员默认使用项目模型。详见[小组分工与答辩](teams.zh-CN.md)。
+输入 `/agents single`（默认）或 `/agents groups`，再用 `/agent` 设置模型。网页打开「设置 → 成员与模型」。每个小组有 `lead`、`brainstorm`、`reader`、`evidence`、`value`、`critic` 和 `score` 七个角色，前缀从 `g1-` 到 `g5-`。组员默认跟随本组主研究者，小组主研究者和总组成员默认使用项目模型。详见[小组分工与答辩](teams.zh-CN.md)。
+
+点成员行的「个人上限」，或停止任务后在 `research.toml` 中修改对应段落。每次发起模型调用计 1 次，含重试和输出修正。个人时间只累计模型用时。命中缓存不计费。省略或填 0 时，该项沿用项目预算。
+
+```toml
+[agent_limits.g1-lead]
+max_calls = 13
+max_seconds = 1290
+```
 
 只想创建项目、先不发送研究材料时，加上 `--setup-only`。每设置一个角色就写一次 `--agent-model`。示例中的模型请换成账号可用的选项。
 

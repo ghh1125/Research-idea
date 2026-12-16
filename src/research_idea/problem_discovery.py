@@ -153,6 +153,10 @@ def argument_handoff(problem):
         # A synthesis/reframe has its own ID. Keep its source arguments separate
         # so an explanation for one member is not attributed to the whole claim.
         members = forms.get(case['id'], {}).get('member_ids', [case['id']])
+        joint = problem.get('joint_idea', {})
+        is_joint = case['id'] == joint.get('id')
+        if is_joint:
+            members = joint['member_ids']
         entry = (forms.get(case['id'], {}).get('entry')
                  or contrasts.get(case['id'], {}).get('entry'))
         arguments.append({
@@ -177,6 +181,7 @@ def argument_handoff(problem):
             'comparison': deepcopy(comparisons.get(case['id'])),
             **({'defended_claims': [deepcopy(problem['defenses'][mid]) for mid in members
                                     if mid in problem['defenses']]} if problem.get('defenses') else {}),
+            **({'joint_idea': deepcopy(joint)} if is_joint else {}),
             'member_arguments': [
                 {'id': mid, 'question': cases[mid]['question'],
                  'contrast': deepcopy(contrasts.get(mid)), 'comparison': deepcopy(comparisons.get(mid)),

@@ -15,7 +15,7 @@ DEFAULTS = {
     "timeout_s": 180, "max_calls": 200, "max_seconds": 18000,
     "max_output_tokens": 8192, "api_max_tokens_field": "max_completion_tokens",
     "codex_bin": "codex", "codex_profile": "", "reasoning_effort": "",
-    "output_dir": "", "agent_models": {},
+    "output_dir": "", "agent_models": {}, "agent_limits": {},
     "skill_paths": [], "skill_roots": [], "skill_max_chars": 48000, "builtin_skills": True,
     "max_candidates": 3, "max_rounds": 2, "max_papers": 6, "search_results_per_query": 20,
     "source_chars": 24000, "search_source": "arxiv", "auto_search": True, "multi_agent": True,
@@ -104,6 +104,8 @@ def _validated_settings(supplied: dict) -> dict:
             data[key] = value
     if data["backend"] not in {*PROVIDERS, "demo"}:
         raise ValueError("backend must be one of " + ", ".join(PROVIDERS) + " or demo")
+    from .agent_budget import validated_limits
+    data['agent_limits'] = validated_limits(data['agent_limits'])
     data['agent_models'] = validated_assignments(data['agent_models'])
     if not isinstance(data['team_mode'], str) or data['team_mode'] not in TEAM_LABELS:
         raise ValueError('team_mode must be single or groups')
@@ -158,11 +160,12 @@ def write_config(project: Path, overrides: dict | None = None) -> None:
     lines = ["# Research-idea configuration. Put credentials in environment variables.",
              "# api_provider, base_url and api_key_env apply to the custom 'api' connection."]
     for key, value in settings.items():
-        if key == 'agent_models':
+        if key in ('agent_models', 'agent_limits'):
             continue
         literal = str(value).lower() if isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
         lines.append(f"{key} = {literal}")
-    for role, choice in settings['agent_models'].items():
-        lines.extend(['', f'[agent_models.{role}]'])
-        lines.extend(f'{key} = {json.dumps(value, ensure_ascii=False)}' for key, value in choice.items())
+    for section in ('agent_models', 'agent_limits'):
+        for role, choice in settings[section].items():
+            lines.extend(['', f'[{section}.{role}]'])
+            lines.extend(f'{key} = {json.dumps(value, ensure_ascii=False)}' for key, value in choice.items())
     (project / "research.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -70,6 +70,8 @@ def problem_text(store, detail=False):
     citations = Citations.from_store(store)
     lines = ['## 调研后的问题 · 先讨论，再构思', '',
              '**背景：** ' + problem.get('research_frame', {}).get('literature_logic', '')]
+    if decision := problem.get('joint_comparison'):
+        lines += ['', '**圆桌共同构思与取舍**  ' + decision['reason']]
     for route in problem.get('approach_landscape', []):
         lines += ['', '**现有方法 · ' + route['name'] + '**', route['principle'], route['achieved_progress']]
     chosen = {c['opportunity_id']: c['selection_reason'] for c in problem.get('selected_problems', [])}

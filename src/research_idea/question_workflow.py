@@ -255,7 +255,8 @@ def run_questions(controller, interactive=False, continue_problem=False):
             # All alternatives still inform the comparison, but only the chosen
             # argument(s) should pitch their case again to the final writer.
             # Keep the complete hearing in the checkpoint and report.
-            writing_view = {k: v for k, v in problem.items() if k != 'defenses'}
+            writing_view = {k: v for k, v in problem.items()
+                            if k not in ('defenses', 'joint_idea', 'joint_comparison')}
             brief = controller.task('frame_question', {
                 **context, 'problem_model': writing_view, 'discussion_handoff': handoff,
                 'argument_handoff': argument_handoff(problem)}, check_brief)

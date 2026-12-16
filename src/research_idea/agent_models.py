@@ -43,9 +43,9 @@ GROUP_ROSTER = {
 }
 GROUP_LABELS = {role: label for role, (label, _) in GROUP_ROSTER.items()}
 GROUP_STAGES = {stage: role for role, (_, stage) in GROUP_ROSTER.items()}
-GROUP_STAGES.update(group_revision='lead', group_exchange='lead', group_defense='lead',
+GROUP_STAGES.update(group_revision='lead', group_exchange='lead', group_defense='lead', group_contribution='lead',
                     plan_problem_reading='reader', read_problem_source='reader', screen_papers='reader')
-STAGE_ROLES['panel_brainstorm'] = 'brainstorm'
+STAGE_ROLES['panel_brainstorm'] = STAGE_ROLES['panel_synthesis'] = 'brainstorm'
 OPENING_ROLES = ('prior', 'evidence', 'value', 'alternative', 'score')
 STAGE_ROLES.update({'opening_' + role: role for role in OPENING_ROLES})
 GROUP_ROLES = {f'g{i}-{role}': f'第 {i} 组 · {label}'

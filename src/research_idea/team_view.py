@@ -168,7 +168,38 @@ def _chair_record(checkpoint, teams, citations):
     return choices
 
 
-def classroom(store, checkpoint, citations, busy):
+def joint_notes(session, citations):
+    joint = session.get('joint') or {}
+    if not joint:
+        return ''
+    labels = {'separate': '分开研究', 'developing': '双方独立修改', 'withdrawn': '两组保留原题',
+              'reviewing': '与各组原题一起评议', 'adopted': '优先共同构思', 'retained': '优先单组原题'}
+    teams = session['teams']
+    lines = ['**圆桌共同构思 · ' + labels[joint['state']] + '**']
+    if seed := joint.get('seed'):
+        first, second = [teams[pid]['number'] for pid in joint['member_ids']]
+        pair = joint['exchange']
+        lines += [f"第 {first} 组问第 {second} 组 · " + pair['question']['question'],
+                  '回应 · ' + pair['response']['reply'], '由此想到 · ' + seed['interaction']]
+    for pid in joint.get('member_ids', []):
+        if response := joint['contributions'].get(pid):
+            lines += [f"**第 {teams[pid]['number']} 组的修改**  " + response['revision'],
+                      response['counterexample'], *[citations.reference(e) for e in response['evidence_ids']]]
+    if joint.get('reason'):
+        lines.append(joint['reason'])
+    if candidate := joint.get('candidate'):
+        lines += ['**新问题**  ' + candidate['opportunity']['question'], candidate['gain'],
+                  '**与原题不同的预期**  ' + candidate['prediction'],
+                  '**线索从哪里来**  ' + candidate['contrast']['entry']['access']]
+    if decision := joint.get('comparison'):
+        rival = teams[decision['strongest_original_id']]
+        lines += [f"**最强原题 · 第 {rival['number']} 组**  " + rival['question'],
+                  decision['added_value'], decision['limitation'], '**为什么这样选**  ' + decision['reason']]
+    return citations.text('\n\n'.join(lines), compact=True)
+
+
+def classroom(store, checkpoint, citations, busy, config=None):
+    from .classroom_log import activity_log
     draft = store.get('brainstorm') or {}
     session = store.get('group_session') or {}
     teams = session.get('teams', {})
@@ -186,6 +217,9 @@ def classroom(store, checkpoint, citations, busy):
         archived = bool(pid in (checkpoint.get('original') or {}).get('defenses', {})
                         and pid not in (checkpoint.get('current') or {}).get('defenses', {}))
         steps = team_notes(team, teams, citations)
+        if note := session.get('joint', {}).get('contributions', {}).get(pid):
+            steps.append({'title': '共同构思 · 我的修改', 'role': 'lead',
+                          'text': activity_summary('group_contribution', note, citations)})
         rows.append({'number': team['number'], 'question': citations.text(team['question'], compact=True),
             'authors': [ROLE_LABELS[k] for k in origin.get('authors', [])],
             'reason': citations.text(origin.get('reason', ''), compact=True),
@@ -195,6 +229,8 @@ def classroom(store, checkpoint, citations, busy):
             'steps': steps, 'exchanges': exchanges(team, teams, citations),
             'archived': archived, 'status': '已改题' if archived else team_status(team)})
     return {'active': _speaker(store) if busy else None, 'phase': session.get('phase', ''),
+            'log': activity_log(store, citations, config), 'joint': joint_notes(session, citations),
+            'joint_state': session.get('joint', {}).get('state', ''),
             'chair_record': _chair_record(checkpoint, teams, citations),
             'opening': opening_reviews(draft, citations),
             'panel': (activity_summary('panel_brainstorm', session['panel_insight'], citations)
@@ -228,6 +264,8 @@ def team_report(data, citations):
                 lines.extend([GROUP_LABELS.get(key, key) + ' · ' + model_label(model), ''])
             for item in team_notes(row, teams, citations):
                 lines.extend(['**' + item['title'] + '**', '', item['text'], ''])
+    if joint := joint_notes(data.get('group_session') or {}, citations):
+        lines.extend(['### 圆桌共同构思与取舍', '', joint, ''])
     if (data.get('group_session') or {}).get('panel_insight'):
         lines.extend(['### 总课题组 · 跨组复盘', '',
                       activity_summary('panel_brainstorm', data['group_session']['panel_insight'], citations), ''])

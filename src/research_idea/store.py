@@ -114,6 +114,8 @@ class Store:
 
     def interrupt_running_tasks(self):
         """Close unfinished journal entries while the caller owns the project lock."""
+        from .agent_budget import finish_attempt
+        finish_attempt(self)
         with self.db:
             result = self.db.execute(
                 "UPDATE tasks SET status='failed',error=?,finished=? WHERE status='running'",

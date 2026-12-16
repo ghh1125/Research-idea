@@ -42,6 +42,16 @@ class WebTests(unittest.TestCase):
         self.assertTrue(args.no_browser)
         self.assertEqual(args.port, 0)
 
+    def test_seminar_assets_and_log_are_local(self):
+        html = self.get('/')[1].decode()
+        for name in ('研讨日志', '成员与模型', '发给', '查看当前发言人'):
+            self.assertIn(name, html)
+        for asset in ('seminar.png', 'researchers.png'):
+            status, data = self.get('/' + asset)
+            self.assertEqual(status, 200)
+            self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n'))
+        self.assertEqual(self.get('/unlisted.png')[0], 404)
+
     def test_model_refresh_returns_all_choices(self):
         with patch('research_idea.web.discover_models', return_value={'models': [{'id':'a'}, {'id':'b'}]}) as discover:
             status, body = self.get('/api/models?refresh=1')

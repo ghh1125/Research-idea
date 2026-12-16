@@ -200,6 +200,9 @@ def discussion_lookup(store, checkpoint, message):
     for form in current.get('formulation', []):
         if form['opportunity']['id'] in chosen:
             chosen.update(form.get('member_ids', []))
+    joint = current.get('joint_idea') or {}
+    if joint.get('id') in chosen:
+        chosen.update(joint['member_ids'])
     all_groups = not mentioned and re.search(r'各组|全部|所有组|每个组|每一组|每组|完整圆桌|all groups', message, re.I)
     selected, index = [], []
     for pid, team in teams.items():

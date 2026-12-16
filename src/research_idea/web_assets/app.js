@@ -87,7 +87,17 @@ function connection(ok) {
   $('offline').textContent = '本地服务连接中断，正在重新连接。尚未发送的文字已保留。';
   updateControls();
 }
-function saveDraft() { if (state.project) storage.set('draft:' + state.project.id, $('composer').value); }
+function saveDraft() {
+  if (!state.project) return;
+  const value=$('composer').value, id=state.project.id;
+  storage.set('draft:' + id,value);
+  storage.set('draft-address:' + id,value?JSON.stringify(state.mailAddress || null):'');
+}
+function restoreDraft(id) {
+  $('composer').value=storage.get('draft:' + id);
+  try { state.mailAddress=JSON.parse(storage.get('draft-address:' + id) || 'null'); }
+  catch { state.mailAddress=null; }
+}
 function resizeComposer() { $('composer').style.height='auto';$('composer').style.height=Math.min(172,Math.max(46,$('composer').scrollHeight))+'px'; }
 
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -172,7 +182,7 @@ function setSidebar(open) {
   if (mobile && open) $('sidebar-close').focus();
 }
 function showSidebar(open) {
-  setSidebar(matchMedia('(max-width:760px)').matches ? open : storage.get('sidebar') !== 'folded');
+  setSidebar(matchMedia('(max-width:760px)').matches ? open : storage.get('sidebar') === 'open');
 }
 function renderProjects() {
   const query = $('project-filter').value;
@@ -205,6 +215,10 @@ const isAlert = e => ['error','budget','stopped'].includes(e.tag);
 
 function groupsFor(p) {
   const entries = p.messages.map(m => ({time:m.time,role:m.role,text:m.display_text || m.content}));
+  for (const note of p.classroom?.log || []) {
+    if(note.role==='user' || note.note_id) entries.push({...note,role:note.role==='user'?'user':'assistant',
+      text:note.label+' · '+note.text});
+  }
   for (const e of p.events) {
     // The live status already shows this transient preamble.
     if (e.tag === 'assistant' || (e.tag==='start' && e.text==='正在回应你的想法')) continue;
@@ -585,11 +599,11 @@ function readLatest(region) {
 }
 function renderContent(force=false) {
   const p = state.project;
-  if (!p) return;
+  if (!p || !$('library-dialog').open) return;
   const viewKey = p.id+':'+state.tab;
-  const discussion = state.tab==='discussion', home = discussion && isNew(p);
+  const discussion = state.tab==='discussion';
   const region = $('scroll-region'), content = $('content');
-  const signature = JSON.stringify([viewKey,home,p.busy,p.status,p.stage,p.can_continue,p.checkpoint_time,
+  const signature = JSON.stringify([viewKey,p.busy,p.status,p.stage,p.can_continue,p.checkpoint_time,
     discussion ? [p.messages,p.events,p.discussion,p.brief,p.review_notes] :
     state.tab==='papers' ? [p.papers,p.evidence,p.literature_landscape] :
     state.tab==='report' ? [p.report,p.problem,p.brief,p.review_notes] : p.memory]);
@@ -597,18 +611,9 @@ function renderContent(force=false) {
   state.fingerprint=signature;
   const nearBottom = region.scrollHeight-region.scrollTop-region.clientHeight < 100;
   const changed = content.dataset.view !== viewKey;
-  const wasHome = !$('welcome').hidden;
   rememberView();
   const previous = state.viewStates.get(viewKey);
-  $('workspace').classList.toggle('home',home);
-  $('tabs').hidden = home && !p.papers.length && !p.events.length;
-  $('progress').hidden = home || !discussion;
-  $('welcome').hidden = !home;
-  $('suggestions').hidden = !home;
-  $('composer-area').hidden = !discussion;
-  content.hidden = home;
-  if (home) content.replaceChildren();
-  else if (discussion) content.innerHTML = timeline(p);
+  if (discussion) content.innerHTML = timeline(p);
   else if (state.tab==='papers') renderPapers(p);
   else if (state.tab==='report') content.innerHTML = renderReport(p);
   else content.innerHTML = `<div class="panel-heading"><h2>研究要点</h2><span>持续要求、当前意见与修改理由</span></div>
@@ -618,9 +623,8 @@ function renderContent(force=false) {
     el.dataset.detail ||= 'disclosure-'+i;
     if (previous?.open.has(el.dataset.detail)) el.open=previous.open.get(el.dataset.detail);
   }
-  if (discussion && (changed || wasHome!==home)) resizeComposer();
   const requested = state.follow.has(p.id);
-  if (discussion && !home && (requested || (changed ? !previous : nearBottom || wasHome))) {
+  if (discussion && (requested || (changed ? !previous : nearBottom))) {
     if (p.busy) region.scrollTop=region.scrollHeight;
     else {
       readLatest(region);
@@ -672,19 +676,6 @@ function renderModels() {
   if (!state.project) return;
   const cfg = state.project.config;
   if (usesCLI(cfg.backend) && !catalogFor(cfg.backend)) fetchCatalog(cfg.backend);
-  function choose(control, values, value, label) {
-    replaceIfChanged(control,values.map(v => `<option value="${esc(v)}">${esc(label(v))}</option>`).join(''));
-    if (control.value!==value) control.value=value;
-    control.title=label(value);
-  }
-  const options=modelOptions(cfg);
-  if (!usesCLI(cfg.backend) && !catalogFor(cfg.backend)?.models.length) options.push('#fetch');
-  choose($('model'),options,cfg.model || '',id=>id==='#fetch' ? '读取更多模型…' : modelName(id));
-  $('model').title=(provider(cfg.backend)?.label || '')+' · '+modelName(cfg.model);
-  const levels = levelsFor(cfg);
-  const efforts = Array.from(new Set(['',...levels,cfg.reasoning_effort || '']));
-  choose($('effort'),efforts,cfg.reasoning_effort || '',effortName);
-  $('effort').closest('label').hidden=!levels.length;
 }
 function nextStep(p) {
   if (!p || p.busy) return null;
@@ -697,13 +688,17 @@ function nextStep(p) {
 }
 function updateControls() {
   const p = state.project, busy = !!(p?.busy || state.busy), draft = $('composer').value.trim();
-  $('send').disabled = !p || p.demo || state.busy || (p.busy && !draft.startsWith('/')) || !state.connected || !draft;
+  const target = p ? renderRecipients(p) : '';
+  $('send').disabled = !p || p.demo || state.busy || (!draft.startsWith('/') && (state.needRecipient || p.busy && !target || target && [...draft].length>2000)) || !state.connected || !draft;
   $('new-project').disabled = state.busy || !state.connected;
-  for (const id of ['model','effort','settings-open','budget-open','attachment-open','quick-agents']) {
+  for (const id of ['attachment-open','quick-agents']) {
     $(id).disabled = !p || p.demo || busy || !state.connected;
   }
+  $('settings-open').disabled = !p || state.busy;
+  $('new-scroll').disabled = $('new-project').disabled;
   $('records-open').disabled = !p || state.busy || !state.connected;
   if (!p) return;
+  $('composer-area').hidden=false;
   $('composer-form').hidden=!!p.demo;
   $('composer-hints').hidden=!!p.demo;
   $('agent-control').hidden = !canChooseReviews(p);
@@ -711,7 +706,7 @@ function updateControls() {
   $('quick-agents').querySelector('span').textContent=modeLabel;
   $('quick-agents').setAttribute('aria-label','选择课题组模式，当前'+modeLabel);
   $('quick-agents').classList.toggle('groups',modeLabel==='多课题组');
-  $('composer').placeholder = p.busy ? '运行中也可以先写下想法，完成后再发送…' :
+  $('composer').placeholder = target ? '补充线索或纠正判断…' : p.busy ? '运行中也可以先写下想法，完成后再发送…' :
     isNew(p) ? '输入研究方向、具体问题，或一段初步想法…' : '继续追问、纠正，或补充你的想法…';
   const next = nextStep(p);
   let hint = p.busy ? '运行中可先写草稿。' :
@@ -719,6 +714,10 @@ function updateControls() {
     p.status==='completed' ? '可以继续发消息修改研究主张。' :
     p.stage ? '发消息可补充意见，恢复研究后继续。' : '发送先讨论方向，确认后再开始文献调研。';
   if (next && draft && next[0]!=='retry') hint='有未发送的意见，发送或清空后再推进。';
+  if(target) hint=target==='auto'?'主研分派给相关组，下一次发言起生效。':'本阶段的后续讨论会收到这条意见。';
+  if(target && [...draft].length>2000) hint='现场意见限 2000 字，请分次发送。';
+  if(state.needRecipient && !draft.startsWith('/')) hint=p.busy&&!p.classroom?.mailbox?.targets?.length?
+    '草稿已保留，当前环节暂不接收意见。':'草稿已保留，请重新选择发给谁。';
   $('discussion-hint').textContent=hint;
   $('run-status').hidden = !p.busy;
   if (p.busy) {
@@ -730,7 +729,7 @@ function updateControls() {
   }
   let html='';
   if (p.demo) {
-    html='<span>离线演示 · 合成材料，点击教室回看讨论</span><button type="button" class="button primary" data-new-research>新建研究</button>';
+    html='<span>离线演示 · 合成材料，点人物回看讨论</span><button type="button" class="button primary" data-new-research>新建研究</button>';
   } else if (next) {
     const [mode,label,button]=next;
     const blocked=state.busy || !state.connected || (mode!=='retry' && draft);
@@ -748,7 +747,7 @@ async function selectProject(ident) {
   try {
     const p = await api('/api/projects/' + encodeURIComponent(ident)+'?compact=1');
     state.project = p; state.tab = 'discussion'; storage.set('selected', ident);
-    $('composer').value = storage.get('draft:' + ident);
+    restoreDraft(ident);
     resizeComposer();
     setTab('discussion'); showSidebar(false); renderSidebar(); renderModels();
   } finally { state.busy = false; updateControls(); }
@@ -788,7 +787,7 @@ function savedNotice(values, config) {
     return config.multi_agent ? '模型分工已保存，自动复核已开启。' :
       '模型分工已保存。自动复核已关闭，可在设置中开启。';
   }
-  if (values.team_mode && config.multi_agent) return config.team_mode==='groups'?'已切换到多课题组，点教室查看各组进展':'已切换到单课题组';
+  if (values.team_mode && config.multi_agent) return config.team_mode==='groups'?'已切换到多课题组，点击成员查看分工':'已切换到单课题组';
   if ('multi_agent' in values) {
     return config.multi_agent ? '已开启独立构思、选题复核与评分' : '已关闭多 Agent 复核';
   }
@@ -805,15 +804,19 @@ async function configure(values) {
   }
   finally { state.busy = false; updateControls(); }
 }
-async function action(mode, message='') {
+async function action(mode, message='', details={}) {
   if (state.busy || !state.project) return;
   const ident=state.project.id;
   state.busy = true; updateControls();
   let result;
   try {
-    result=await api('/api/projects/'+ident+'/actions',{action:mode,message});
-    if (mode === 'chat' && $('composer').value.trim()===message) { $('composer').value='';resizeComposer(); saveDraft(); }
+    result=await api('/api/projects/'+ident+'/actions',{action:mode,message,...details});
+    if ((mode === 'chat' || mode==='intervene') && $('composer').value.trim()===message) { $('composer').value='';resizeComposer(); saveDraft(); }
     if (result.accepted) state.follow.add(ident);
+    if (mode==='intervene') {
+      if(!$('composer').value) state.mailAddress=null;
+      notify('意见已入队，日志会显示哪些成员实际收到。');
+    }
     if (result.project_id && result.project_id!==ident) await selectProject(result.project_id);
     await refresh(true);
   } finally { state.busy=false; updateControls(); }
@@ -831,18 +834,31 @@ async function action(mode, message='') {
     }
     else if(result.ui==='help')openHelp();
     else if(result.ui==='reasoning' && !levelsFor(state.project.config).length) {
-      notify('当前模型由厂商管理思考强度。可在设置的“Agent 模型”页更换连接。');
+      notify('当前模型由厂商管理思考强度。可在设置的“成员与模型”页更换连接。');
     } else if(['model','reasoning'].includes(result.ui)) {
-      const control=$(result.ui==='model'?'model':'effort');control.focus();
-      notify('在输入框下方选择'+(result.ui==='model'?'模型':'思考强度')+'，选择后自动保存。');
+      openSettings('agents');
+      const field=result.ui==='model'?'model':'reasoning_effort';
+      $('agent-grid').querySelector('[data-role="main"] [data-field="'+field+'"]')?.focus();
     } else if(result.messages?.length) showResult(({'/history':'历史对话','/problems':'当前讨论','/status':'研究状态','/details':'最近一步分析','/config':'当前设置','/account':'登录方式'}[result.command]) || '操作结果', result.messages.map(m=>m.text).join('\n\n'));
   }
 }
 function setTab(tab) {
   if (!['discussion','papers','report','memory'].includes(tab)) return;
   state.tab = tab;
-  for (const b of $('tabs').querySelectorAll('[data-tab]')) { if(b.dataset.tab === tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); }
+  if (tab==='discussion') $('library-dialog').close();
+  else openLibrary(tab);
   updateControls(); renderContent(true); renderClassroom(state.project);
+}
+
+function openLibrary(tab) {
+  state.tab=tab;
+  const modal=$('library-dialog');
+  if(!modal.open) modal.showModal();
+  for (const b of $('tabs').querySelectorAll('[data-page]')) {
+    if (b.dataset.page===tab) b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  }
+  renderContent(true);
 }
 
 function routingDraft(p) {
@@ -893,9 +909,17 @@ function agentRow(role,draft) {
       controls+=`<small class="catalog-error">${esc(data.error)}</small>`;
     }
   }
-  return `<div class="agent-row" data-role="${esc(role.id)}"><b>${esc(role.label)}</b>${connection}${controls}</div>`;
+  const caps=state.roleLimits?.[role.id] || {}, used=state.project.agent_usage?.[role.id] || {};
+  const timeCap=caps.max_seconds?caps.max_seconds/60:'', countCap=caps.max_calls || '';
+  const minutes=Number(((used.seconds || 0)/60).toFixed(1));
+  const use=(used.calls || 0)+(countCap?' / '+countCap:'')+' 次 · '+minutes+(timeCap?' / '+Number(timeCap.toFixed(2)):'')+' 分钟';
+  const limits='<details class="seat-limit" '+(state.openLimits?.has(role.id)?'open':'')+'><summary>'+use+'　个人上限</summary>'+
+    '<label>调用次数 <input type="number" min="0" step="1" max="2147483647" placeholder="不限" data-cap="max_calls" value="'+countCap+'"></label>'+
+    '<label>时间（分钟） <input type="number" min="0" max="35791394" step="any" placeholder="不限" data-cap="max_seconds" value="'+timeCap+'"></label></details>';
+  return '<div class="agent-row" data-role="'+esc(role.id)+'"><b>'+esc(role.label)+'</b>'+connection+controls+limits+'</div>';
 }
 function selectedBackends(draft) {
+  if (state.project?.demo || state.project?.busy) return [];
   return [...new Set([...state.roles,...state.groupRoles].map(r=>draft[r.id]?.backend).filter(Boolean))];
 }
 function renderAgents() {
@@ -909,13 +933,16 @@ function renderAgents() {
   if (restore && !active.isConnected) {
     $('agent-grid').querySelector(`[data-role="${restore}"] [data-field="${active.dataset.field}"]`)?.focus({preventScroll:true});
   }
+  if(state.project.busy || state.project.demo)
+    $('agent-grid').querySelectorAll('input,select').forEach(input=>{input.disabled=true;});
   const providers=selectedBackends(draft);
   $('agent-routing-help').textContent=!$('agent-enabled').checked ?
     '已关闭协作，主研究者照常工作。下方已配置的分工会保留。' :
     canChooseReviews(state.project) ? '各角色可选不同厂商。选择后，相关研究材料会发送给对应服务。' :
     '更改分工只对后续调用生效。已完成的主张可在评分详情里单独重新评分。';
-  $('agent-reset').disabled=Object.keys(draft).length===2;
-  $('agent-refresh').disabled=providers.some(b=>state.loading.has(catalogKey(b)));
+  const locked=state.project.busy || state.project.demo;
+  $('agent-reset').disabled=locked || Object.keys(draft).length===2;
+  $('agent-refresh').disabled=locked || providers.some(b=>state.loading.has(catalogKey(b)));
   $('agent-notices').innerHTML=providers.map(backend=>{
     const data=catalogFor(backend);
     const note=state.loading.has(catalogKey(backend)) ? provider(backend)?.label+' · 正在读取…' :
@@ -954,10 +981,17 @@ function settingsPanel(key='general') {
 }
 function openSettings(panel='general',team=0) {
   const p = state.project;
-  if (!p || p.busy) return;
+  if (!p) return;
   const c=p.config, f=$('settings-form').elements;
+  state.roleLimits=structuredClone(p.config.agent_limits || {});
+  state.openLimits=new Set();
   state.routing=routingDraft(p);
   state.teamTab=team;
+  const locked=p.busy || p.demo;
+  $('refresh-models').disabled=locked;
+  $('settings-form').querySelector('button[type=submit]').disabled=locked;
+  $('settings-form').querySelector('button[type=submit]').textContent=locked?'当前只读':'保存设置';
+  $('settings-body').querySelectorAll('input,select').forEach(c=>{c.disabled=!!locked;});
   f.team_mode.value=c.team_mode || 'single';
   f.group_max_calls.value=c.group_max_calls || '';
   f.group_minutes.value=c.group_max_seconds ? c.group_max_seconds/60 : '';
@@ -972,7 +1006,7 @@ function openSettings(panel='general',team=0) {
   f.multi_agent.checked=!!c.multi_agent;
   $('agent-setting-help').textContent = canChooseReviews(p) ? $('agent-tip').textContent :
     '修改只影响后续调用。已保存的复核意见和评分会保留。';
-  $('model-note').textContent='主研究者 · '+provider(c.backend)?.label+' · '+(c.model || '默认模型');
+  $('model-note').textContent='主研究者 · '+(p.demo?'离线演示':provider(c.backend)?.label || c.backend)+' · '+(c.model || '默认模型');
   dateFields();
   settingsPanel(panel);
   $('project-path').textContent=p.path;
@@ -987,7 +1021,7 @@ function dateFields() {
   for (const name of ['search_since','search_until','strategy_months','novelty_months']) {
     const on = name.startsWith('search_') ? fixed : !fixed;
     f[name].required=on;
-    f[name].disabled=!on;
+    f[name].disabled=!on || state.project?.busy || state.project?.demo;
   }
 }
 function editedSettings(f,c) {
@@ -1100,34 +1134,23 @@ function bindEvents() {
   for (const type of ['wheel','touchmove','keydown','pointerdown']) {
     $('scroll-region').addEventListener(type,()=>state.follow.delete(state.project?.id),{passive:true});
   }
+  $('library-dialog').addEventListener('close',()=>{ state.tab='discussion'; });
+  $('new-scroll').addEventListener('click',()=>createProject().catch(handleError));
   $('new-project').addEventListener('click',()=>createProject().catch(handleError));
   $('next-action').addEventListener('click',e=>{
     if (e.target.closest('[data-new-research]') && !state.busy) createProject().catch(handleError);
   });
   $('composer').addEventListener('input',()=>{resizeComposer();saveDraft();updateControls();});
   $('composer').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){event.preventDefault();if(!$('send').disabled)$('composer-form').requestSubmit();}});
-  $('composer-form').addEventListener('submit',event=>{event.preventDefault();const text=$('composer').value.trim();if(text&&!$('send').disabled)action('chat',text).catch(handleError);});
-  $('model').addEventListener('change',()=>{
-    const model=$('model').value;
-    if (model==='#fetch') {
-      const p=state.project;
-      $('model').value=p.config.model;
-      notify('正在读取模型列表…');
-      fetchCatalog(p.config.backend,true).then(data=>{
-        if (p.id===state.project?.id && p.config.backend===state.project.config.backend) {
-          notify(data.error || `读取到 ${data.models.length} 个模型，请从下拉框选择。`,!!data.error);
-        }
-      });
-      return;
-    }
-    const selection=catalogFor(state.project.config.backend)?.models.find(m=>m.id===model);
-    const effort=state.project.config.reasoning_effort;
-    const levels=selection?.levels;
-    const supported = !model || !levels?.length || levels.includes(effort);
-    configure({model,reasoning_effort:supported ? effort : (selection.default_effort || levels[0])}).catch(handleError);
+  $('composer-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const text=$('composer').value.trim(), box=state.project?.classroom?.mailbox;
+    if (!text || $('send').disabled) return;
+    if(!text.startsWith('/') && state.recipient && box) {
+      action('intervene',text,{recipient:state.recipient,channel:box.channel}).catch(handleError);
+    } else action('chat',text).catch(handleError);
   });
-  $('effort').addEventListener('change',()=>configure({reasoning_effort:$('effort').value}).catch(handleError));
-  $('settings-open').addEventListener('click',()=>openSettings());
+  $('settings-open').addEventListener('click',()=>openSettings('agents'));
   $('budget-open').addEventListener('click',()=>openSettings('budget'));
   $('help-open').addEventListener('click',openHelp);
   $('refresh-models').addEventListener('click',refreshModels);
@@ -1137,6 +1160,23 @@ function bindEvents() {
     $('settings-form').elements.multi_agent.checked=$('agent-enabled').checked;
     renderAgents();
   });
+  $('agent-grid').addEventListener('input',event=>{
+    const key=event.target.dataset.cap;
+    if (!key) return;
+    const role=event.target.closest('.agent-row').dataset.role;
+    const cap=state.roleLimits[role] || {};
+    const n=Number(event.target.value);
+    if(n>0) cap[key]=key==='max_seconds'?Math.round(n*60):n;
+    else delete cap[key];
+    if(Object.keys(cap).length) state.roleLimits[role]=cap;
+    else delete state.roleLimits[role];
+  });
+  $('agent-grid').addEventListener('toggle',event=>{
+    if(!event.target.matches('details.seat-limit'))return;
+    const role=event.target.closest('.agent-row').dataset.role;
+    if(event.target.open)state.openLimits.add(role);
+    else state.openLimits.delete(role);
+  },true);
   $('agent-grid').addEventListener('change',event=>{
     const input=event.target;
     if (input.dataset.field) changeAgent(input.closest('.agent-row').dataset.role,input.dataset.field,input.value);
@@ -1202,11 +1242,12 @@ function bindEvents() {
   $('settings-form').addEventListener('submit',async event=>{
     event.preventDefault();
     const form=event.currentTarget, button=form.querySelector('button[type=submit]');
-    if (state.busy) return;
+    if (state.busy || state.project.busy || state.project.demo) return;
     button.disabled=true;
     $('settings-error').textContent='';
     try {
       const changes=editedSettings(form.elements,state.project.config);
+      if(JSON.stringify(state.roleLimits)!==JSON.stringify(state.project.config.agent_limits || {})) changes.agent_limits=state.roleLimits;
       try { Object.assign(changes,routingChanges(state.routing,state.project)); }
       catch(error) { settingsPanel('agents'); throw error; }
       if (Object.keys(changes).length) await configure(changes);
@@ -1230,8 +1271,9 @@ function bindEvents() {
     const b=event.target.closest('button');
     if(!b || b.disabled) return;
     const d=b.dataset;
-    if(d.project && !state.busy) selectProject(d.project).catch(handleError);
+    if(d.project && !state.busy) { setSidebar(false); selectProject(d.project).catch(handleError); }
     if(d.tab) setTab(d.tab);
+    if(d.library) openLibrary(d.library);
     if(d.close) $(d.close).close();
     if(d.pin) projectOperation(d.pin,'pin').catch(handleError);
     if(d.archive) projectOperation(d.archive,'archive').catch(handleError);

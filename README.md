@@ -61,13 +61,13 @@ Choose **多课题组** before you start to include the opening review. The lead
 
 **How independent brainstorming works.** Both authors receive your original goal, corrections and papers. The second starts with results or limitations underused in the first synthesis, without seeing the first author's proposals. All the sources remain available for checking. The chair combines ideas only when the underlying question and consequence coincide. `/why brainstorm` shows the original proposals, decisions and reasons for setting one aside.
 
-**Who joins the roundtable?** Each team has a lead, an independent author, four reviewers and a scorer. They study one question, check pivotal sources and revise the claim. Then every team lead asks every other lead a question. Five teams generate 20 questions and 20 replies. The central group reads the exchange afterward and explains which idea it would pursue. [Team roles, memory and costs](docs/teams.md).
+**What can the roundtable discover?** Leads ask one question of each peer and defend their own claim. If an exchange suggests a prediction that neither team could make alone, both authors propose a revision and a counterexample independently. The central panel can drop the idea or compare it with the strongest original proposal. The recorded decision explains what the new question adds and how to obtain the key evidence. [Team roles, memory and costs](docs/teams.md).
 
 **What survives a long discussion?** The project saves messages, decisions, sources and debate records in SQLite. Ask about one group to recover its objections, incoming questions and outgoing questions with the replies. Ask about all groups to compare the whole roundtable. Research corrections follow the work through scoring. A request about this reply alone expires after the reply.
 
 **Why did an agent pick this question?** Open **为什么这样判断** in the Web app or enter `/why`. See the evidence behind a judgment, which step depends on an assumption and what would change the conclusion. A question can earn a high score even when its proposed explanation is tentative. The three confidence labels reflect the agent’s own assessment. Reading them costs no calls.
 
-**Choose a model for each role.** In **Settings → Agent 模型** or with `/agent`, change just the reviewers you want. For example, keep Codex for the research and use Claude Code for the final score. A local role follows its team lead, who initially uses the project model. [Model setup and examples](#6-models-and-backends).
+**Choose a model for each role.** In **设置 → 成员与模型** or with `/agent`, change just the reviewers you want. For example, keep Codex for the research and use Claude Code for the final score. A local role follows its team lead, who initially uses the project model. [Model setup and examples](#6-models-and-backends).
 
 **How strong is the idea?** An independent scorer sees the finished claim and its evidence without earlier recommendations or marks. Open **Idea 评分** or enter `/score` for the score out of 10, the reasons, an objection and a possible improvement. A score is advice, never a cutoff for delivery.
 
@@ -177,9 +177,15 @@ research-idea doctor
 
 This is an editable installation from the local repository, so keep the repository directory. An existing working virtual environment or local launch command can still be used without reinstalling. For a development virtual environment, see [advanced usage](docs/advanced-usage.md#virtual-environment-installation).
 
-### Upgrade to v2.0.0
+### Automatic updates at launch
 
-Close the running Research-idea window, then run these commands **inside your existing repository directory**.
+With the editable installation above, `research-idea` and `research-idea web` check [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) before opening. They compare commits, so a fix can arrive even when the version still says `2.0.0`. A clean official checkout on `main` fast-forwards and restarts once with the same arguments. Your current terminal folder does not matter.
+
+For one offline launch use `research-idea --no-update` or `research-idea web --no-update`. Set `RESEARCH_IDEA_AUTO_UPDATE=0` to disable checks. Scripted runs, help, version queries, forks and standalone wheels skip them. If GitHub is unreachable, the checkout has local changes or independent commits, or the new version requires a different installation, the local copy continues to run.
+
+### Upgrade an older installation
+
+An older checkout needs one manual update to get the startup check. Close the running service and use the commands below **in your Research-idea repository**. They also work when installation requirements change.
 
 macOS / Linux:
 
@@ -237,9 +243,9 @@ research-idea web
 
 The browser opens **http://127.0.0.1:8769/** automatically. Keep the terminal open; press **Ctrl+C** to stop. Use `--no-browser` to suppress opening the browser, `--port 8770` to change the port, or `--codex-bin` / `--codex-profile` to select the local Codex installation and profile.
 
-Use `research-idea web --projects ./research-projects --output ./results` to choose the project root and the output directory for new research. Existing CLI projects share their SQLite records and checkpoints. The first Web project starts with Codex and `gpt-6-astra`. New projects inherit the active project's settings, including model assignments. Use **Settings → Agent 模型** to select providers and models. Closing the browser leaves research running. Stop preserves completed checkpoints. The service listens only on loopback and checks origins and session tokens for writes. See the [Web guide](docs/web-workbench.md).
+Use `research-idea web --projects ./research-projects --output ./results` to choose the project root and the output directory for new research. Existing CLI projects share their SQLite records and checkpoints. The first Web project starts with Codex and `gpt-6-astra`. New projects inherit the active project's settings, including model assignments. Use **设置 → 成员与模型** to select providers and models. Closing the browser leaves research running. Stop preserves completed checkpoints. The service listens only on loopback and checks origins and session tokens for writes. See the [Web guide](docs/web-workbench.md).
 
-**The browser needs no slash commands.** Pick a model, effort and group mode below the input. Add papers with **＋**. Open **教室** to see who is working, click a desk to read the group's question and replies, or use **调整模型**. **设置** controls dates, venues, budgets and model assignments. The short card stays in the conversation. Open **查看完整报告** for details. See the [Web guide](docs/web-workbench.md).
+**The browser opens directly in the seminar room.** Choose a mode in the room and click a researcher or the roundtable to read the discussion. The activity log shows decisions and papers. While a stage accepts feedback, choose **主研分派** to let the lead route it, or address one team or everyone. A receipt names the members who used it in a later turn. At a discussion pause, send a regular message to revise the current step and click **继续** to move on.
 
 ### CLI: start a research run directly
 
@@ -252,7 +258,7 @@ research-idea start "How can interactive environments help LLM agents keep learn
   --max-calls 200 --max-seconds 18000 --timeout-s 1200
 ```
 
-Try the classroom without an account. Run these commands from the same folder, then open the demo in the sidebar and click **教室**. The demo uses synthetic materials and makes no model calls. Use **新建研究** to start your own project.
+To explore the seminar room without an account, run both commands in the same directory. Open the demo from the top-left project list and select a member. The demo uses synthetic materials and makes no model calls. Click **新建研究** to start your own project.
 
 ```bash
 research-idea demo --team-mode groups --project ./research-projects/demo-groups
@@ -306,7 +312,7 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/constraints [text]` | View resource constraints, or replace them with new text for later research. | `/constraints One 24GB GPU, two weeks` |
 | `/agents [single\|groups\|on\|off]` | Show or change modes. New projects start in single mode. `off` disables collaboration. `on` restores the saved mode. | `/agents`<br>`/agents single`<br>`/agents groups`<br>`/agents off` |
 | `/agent [role [backend model [effort]]]` | Choose a role and model interactively or set one directly. `inherit` restores the link to the lead. | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
-| `/why [role]` | Read the selection rationale, both drafts (`brainstorm`), a team's defense (`g1` through `g5`), a review (`prior`, `evidence`, `value`, `alternative`) or the score rationale. | `/why`<br>`/why brainstorm`<br>`/why g1`<br>`/why score` |
+| `/why [role]` | Read the selection rationale, both drafts (`brainstorm`), a team's defense (`g1` through `g5`), the joint decision (`joint`), a review (`prior`, `evidence`, `value`, `alternative`) or the score rationale. | `/why`<br>`/why brainstorm`<br>`/why g1`<br>`/why joint`<br>`/why score` |
 | `/score [run]` | Read the saved assessment for free. Use `run` to assess an unscored idea or apply a newly selected scoring model, even with reviews off. | `/score`<br>`/score run` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |
@@ -412,7 +418,7 @@ For **about 30–40 abstract readings, up to 6 representative background reads, 
 | Single group, complete run | Roughly 34–62 calls, 50–160 minutes |
 | Multiple groups, 2–5 directions | Allow about 55–125 calls and 90–360 minutes |
 
-These planning estimates assume a literature search and some reading. Long reasoning, retries and more discussion can take longer. With two directions, the core reasoning steps use 12 calls in single mode and 36 in groups. Five groups use 66 core calls, including ten for the roundtable. Intent, literature work, user turns and retries are extra. [See the calculation](docs/teams.md).
+These estimates include literature searches and some reading. With two directions, core reasoning takes 12 calls in single mode and 36 in groups. Five groups use 66 core calls, including ten for the roundtable. A joint question adds three calls only when an exchange warrants it. Automatic routing adds one per batch of messages. Reading, user turns, repairs and retries are extra. [See the calculation](docs/teams.md).
 
 An ordinary discussion turn usually adds one model call. A turn requiring literature may also need search planning, reading, and updated analysis. Each problem or specific follow-up question selects a small number of additional papers as needed, usually at most two. All calls share the overall budget. Successful checkpoints are reused when resuming.
 
@@ -491,6 +497,7 @@ Every subcommand has a description, argument help, and examples. Use `research-i
 
 | Option | Purpose |
 | --- | --- |
+| `--no-update` | Skip the startup update for this CLI, `chat`, `launch` or `web` session |
 | `--project PATH` | Project directory for configuration, materials, conversation, and checkpoints |
 | `--output PATH` | Output parent directory; the generated folder is always named `idea-TIMESTAMP` |
 | `--backend codex --model MODEL_ID` | Select the backend and model |
@@ -569,7 +576,7 @@ Use `/output` to inspect the result location at any time. Successful tasks can b
 | `alternative` | Which competing explanation could change the selection |
 | `score` | Quality of the finished claim, plus initial proposals in groups mode |
 
-Replace `g1` with `g2` through `g5`. An unused seat costs nothing. In **设置 → Agent 模型** or the `/agent` menu, choose the central group or one team, then a member. Use models available through your own accounts.
+Replace `g1` with `g2` through `g5`. An unused seat costs nothing. In **设置 → 成员与模型** or the `/agent` menu, choose the central group or one team, then a member. Use models available through your own accounts.
 
 ```text
 /agents groups

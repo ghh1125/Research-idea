@@ -12,27 +12,31 @@ The browser opens `http://127.0.0.1:8769/`. Keep the terminal running the servic
 
 ## Getting started
 
-1. Click **New research** in the sidebar. Describe a direction, hypothesis or specific question. The three starter buttons add an editable prompt and preserve what you typed.
-2. Select the model, reasoning effort and mode below the input. **单课题组** is the default. **多课题组** assigns one question to each small team after direction discussion. Send a message to clarify the goal.
+1. Open the project menu or choose **新建研究** at the top left. Enter a direction, observation or question. The example buttons place an editable draft in the input.
+2. Select single or multiple groups in the room. Choose each member's model and effort in **设置 → 成员与模型**. Send a first message to discuss the goal.
 3. Once the goal is clear, click **Start literature research** above the input. The six steps above the discussion show your progress.
 4. At **Direction discussion**, open the background and existing approaches, then expand individual questions. Ask for changes as often as you like. Click **Continue deeper analysis** when ready.
 5. At **Problem discussion**, expand a priority question to see its rationale and closest papers. Open **复核意见** to inspect the decision, then switch among prior work, access to evidence, importance and rival explanations. **带回讨论，编辑后发送** appends an objection to your draft for you to edit. Only sending it starts a new turn.
-6. Read the short idea card in the conversation. **查看完整报告** opens the full text. **研究主张** also provides the score, a breakdown by dimension and report export.
+6. Open the short idea in the log. Choose **主张** for the full argument, score, sources and Markdown download.
 
-**Messages discuss and revise the current step. Click Continue to advance.** Send or clear any draft first. During a run, you can write your next message. Unsent drafts stay in this browser, separately for each project.
+**A normal message revises the current step. Continue advances it.** Send or clear drafts before continuing. The browser stores the draft and destination separately for each project. If a group finishes or the topic changes, choose the destination again.
 
-Open the top-right **? User guide** at any time for these instructions and the location of each feature. No CLI commands are required. Control names below are English translations of the current Chinese interface labels.
+Click **?** beside the input for the guide. The Web app uses Chinese controls. The most important labels appear below alongside the English descriptions.
 
-## Visit the classroom and assign models
+## Follow the seminar and join in
 
-Open **教室**. The active speaker marks a real model call. The central group handles opening reviews and the final choice. Each colored area is a team with its own question and seven members. Click a member to inspect the work. Empty spaces are available for future assignments.
+The main view is the seminar room. A highlighted participant identifies the active task. Click a member for their argument or a colored area for the team's question. **研讨日志** shows research actions, skills, papers and messages. Click a row to inspect it. **全部记录** opens the longer history.
+
+When **发给** appears, you can leave a note of up to 2,000 characters. **主研分派** lets the central lead choose relevant teams. **主研究者** reaches the lead alone, **所有组** includes the central group, and the numbered options address individual teams. While the direction discussion is paused, **直接讨论** is the default. The other options queue feedback for the next stage after you click Continue.
+
+**已排队** means queued. **已带入** records who received the note in a completed turn. The note cannot edit a running call and does not directly influence quote extraction or independent scores. For a lasting correction, send a regular discussion message.
 
 Open **主研圆桌** to see the original recommendations, cross-group analysis and questions with replies. Selecting an individual lead at the table filters both directions of the exchange. With five groups, this shows eight of the twenty pairs. The central reviewers read the debate afterward. The discussion can still change the recommendation. [Team guide](teams.md).
 
-1. Choose **调整模型** on a desk, or open **设置 → Agent 模型**. The shared team includes the lead, the independent author, four reviewers and the scorer.
+1. Click **调整模型** in a member’s details or go to **设置 → 成员与模型**. You can set the lead, independent author, four reviewers and scorer separately.
 2. In group mode choose **第 1 组** through **第 5 组**, then select the member. Unassigned members follow the local lead. An unassigned lead uses the project model. Only teams with a topic run.
 3. Choose a connection, model and supported effort. Click **保存设置** to apply changes or **取消** to discard. A new connection clears that row's former model and effort.
-4. Changes affect future calls. Use the classroom to inspect saved work. A different scoring model can reassess an existing brief without redoing the research.
+4. Expand **个人上限** to cap this member's calls or model time in minutes. Leave it blank for the project budget alone. Changes affect future calls. Existing statements retain the model originally used.
 
 The browser requests model lists for selected connections. Codex reads the local catalog and Claude Code offers common aliases. API choices need the corresponding environment variable in the process that launched the Web service. After changing it, restart the service and use **刷新所选模型列表**. Only choose providers you want to receive that role’s research material. [See the connection options](advanced-usage.md#backend-configuration).
 
@@ -40,23 +44,23 @@ The browser requests model lists for selected connections. Codex reads the local
 
 | What you want to do | Web control | How it works |
 | --- | --- | --- |
-| Change the lead model or effort | Dropdowns below the input | Saves automatically for subsequent calls. The effort control appears on supported connections. |
+| Change the lead model or effort | Settings → Members and models → Lead | Select from the provider's list, then save. |
 | Refresh models or check sign-in method | Settings → General → Refresh models / Sign-in method | Reads the current connection’s catalog or checks local setup without revealing keys. |
 | Change call and time limits | Settings → Budget and storage, or Adjust in the sidebar | Enter time in minutes. Raising limits preserves usage already recorded. |
 | Change paper dates and venues | Settings → Literature scope and reading | Use rolling months or fixed dates; venues can independently use their latest public edition. |
 | Adjust paper and problem counts | Settings → Literature scope and reading | The first pass covers up to 40 abstracts. Full texts are read as needed, within the same budget. |
 | Specify hardware, data or time constraints | Settings → General → Resources and research constraints | Leave unknown conditions blank. |
-| Switch research mode | **单课题组** or **多课题组** below the input | Select before starting for the full workflow. Switching at the first pause keeps the earlier work and skips the opening review. |
-| See who is speaking | **教室** → any desk | Read saved contributions and check the role assignment. No model call is needed to view them. |
+| Switch research mode | **单课题组** or **多课题组** in the room | Switching at the first pause keeps existing directions. Choose groups before research for a full opening review. |
+| See who is speaking | Click a member or the activity log | Reading recorded statements costs no calls. |
 | Understand a decision | Expand **为什么这样判断** in a question, review, claim or score | Check the evidence and the assumption behind it. **追问这条判断 · 放入草稿** puts a follow-up in the composer for you to edit and send. |
 | Assess a completed idea | **给 Idea 打分**, then **Idea 评分** | Usually 1 call for a new assessment. Viewing a saved score is free. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |
-| Inspect search, skills and analysis | Process records in the discussion → Details | Search a group of records by keyword or category. Open any step to see the full entry. |
+| Inspect search, skills and analysis | Activity log → All records → Process | Search entries by keyword or category and open their details. |
 | Check papers and sources | Literature → Search or filter → Details | Search by title, author, venue, abstract or notes. Filter for notes, full text or evidence. Click a paper title to open its source when a link is available. |
 | Revisit the current discussion or latest analysis | Top-right Records → Current discussion / Latest analysis | Reads saved content only. |
-| Find earlier conversations | Records → Enter keywords → View conversation history | Leave keywords blank for recent messages, or search the entire project. |
-| Inspect ongoing requirements and revision reasons | Research notes at the top | To correct them, send a message in the discussion. |
+| Find earlier conversations | All records → Find | Search the project by keyword or leave the search blank for recent messages. |
+| Inspect ongoing requirements and revision reasons | All records → Research notes | Send changes during the discussion. |
 | Download results | Research proposition → Export Markdown | Saves to the browser's download directory. Settings also shows the automatic export location. |
 | Create or switch research | New research / Search research / Project name in the sidebar | A new project inherits settings and starts with a fresh topic, library, conversation and budget. |
 | Pin, delete, or restore research | Buttons beside the research title / Trash in the sidebar | Deleted research can be restored. Stop running research before deleting it. |

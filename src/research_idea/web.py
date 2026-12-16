@@ -33,7 +33,7 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
             self.send_response(status)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Cache-Control', 'private, max-age=3600' if content_type == 'image/png' else 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -66,6 +66,8 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
             if url.path in {'/', '/index.html'}:
                 self.reply(200, files('research_idea').joinpath('web_assets/index.html').read_bytes(),
                            'text/html; charset=utf-8')
+            elif url.path in {'/seminar.png', '/researchers.png'}:
+                self.reply(200, files('research_idea').joinpath('web_assets', url.path[1:]).read_bytes(), 'image/png')
             elif url.path in {'/app.js', '/style.css', '/classroom.js', '/classroom.css'}:
                 self.reply(200, files('research_idea').joinpath('web_assets', url.path[1:]).read_bytes(),
                            'text/javascript; charset=utf-8' if url.path.endswith('.js') else 'text/css; charset=utf-8')
@@ -153,6 +155,8 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
                         raise ValueError('请选择连接方式。')
                     cfg = load_config(workspace.project(ident))
                     self.reply(200, provider_catalog(cfg, data.get('backend'), refresh=data.get('refresh', False)))
+                elif data.get('action') == 'intervene':
+                    self.reply(202, workspace.intervene(ident, data.get('message'), data.get('recipient'), data.get('channel')))
                 elif data.get('action') == 'stop':
                     self.reply(200, workspace.stop(ident))
                 elif data.get('action') == 'pin':

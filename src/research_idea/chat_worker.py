@@ -125,9 +125,9 @@ def activity(stage, result, cached, phase='ideation', citations=None):
         event(tag, label + (' · 已复用' if cached else ' · 已完成'))
         event('detail', label + '\n\n' + activity_summary(stage, result, citations))
         return
-    if stage in {'explore_problems', 'brainstorm_ideas', 'merge_directions', 'panel_brainstorm'} or stage.startswith('group_'):
+    if stage in {'explore_problems', 'brainstorm_ideas', 'merge_directions', 'panel_brainstorm', 'panel_synthesis'} or stage.startswith('group_'):
         line = (result.get('final_claim') or result.get('reply') or result.get('claim')
-                or result.get('consequence') or '')
+                or result.get('consequence') or result.get('contribution') or result.get('reason') or '')
         if stage == 'merge_directions':
             line = f"保留 {len(result['directions'])} 个方向"
         event(tag, label + (' · 已复用' if cached else ' · 已完成') +
@@ -240,21 +240,25 @@ def chat_turn(project, message):
                     raise BudgetExhausted('对话与研究共用调用/时间预算；使用 /budget 增加预算。')
                 return remaining
 
+            from .agent_budget import begin_attempt, finish_attempt, available
+
             def invoke():
                 nonlocal invoked
                 remaining = budget()
-                store.set('calls_used', store.get('calls_used', 0) + 1)
+                timeout = begin_attempt(store, cfg, 'main', remaining)
                 invoked = True
                 event('thinking', f"正在生成讨论答复 · {cfg['model'] or '继承模型'} · {cfg['reasoning_effort'] or '继承强度'} · 模型调用 {store.get('calls_used')}/{limit_text(cfg, 'max_calls')}")
                 try:
                     response = backend.generate(TaskSpec(task_id=task_id, stage='chat', prompt=prompt,
                         output_schema=CHAT_SCHEMA, workspace=project,
-                        timeout_s=min(cfg['timeout_s'], remaining), model=cfg['model'] or None))
+                        timeout_s=timeout, model=cfg['model'] or None))
                 except BackendError as error:
                     attempts = getattr(error, 'transport_attempts', None)
                     if isinstance(attempts, int):
                         store.set('known_http_attempts', store.get('known_http_attempts', 0) + attempts)
                     raise
+                finally:
+                    finish_attempt(store)
                 attempts = response.usage.get('transport_attempts')
                 if isinstance(attempts, int):
                     store.set('known_http_attempts', store.get('known_http_attempts', 0) + attempts)
@@ -266,6 +270,7 @@ def chat_turn(project, message):
                 store.set('elapsed_s', elapsed + time.monotonic() - started)
 
             def before_wait(delay):
+                available(store, cfg, 'main')
                 if budget() <= delay:
                     raise BudgetExhausted('剩余时间不足以等待 30 秒重试；使用 /budget 增加 max_seconds 后继续。')
 

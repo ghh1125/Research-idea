@@ -14,7 +14,7 @@ from .problem_reviews import REVIEW_STAGES
 COMPACT_TASK_STAGES = frozenset({
     'brainstorm_ideas', 'merge_directions', 'group_argument', 'group_brainstorm',
     'opening_prior', 'opening_evidence', 'opening_value', 'opening_alternative', 'opening_score',
-    'group_revision', 'group_exchange', 'group_defense', 'panel_brainstorm',
+    'group_revision', 'group_exchange', 'group_defense', 'panel_brainstorm', 'group_contribution', 'panel_synthesis',
     'explore_problems', 'plan_problem_reading', 'deepen_problem', 'reconsider_problems',
     *REVIEW_STAGES, 'score_idea',
     'map', 'discuss_direction', 'discuss_question', 'frame_question',
@@ -53,7 +53,7 @@ def compact_task_payload(stage, payload):
     protected = {'evidence', 'excerpt', 'topic', 'user_notes', 'constraints', 'research_intent',
                  'current_user_message', 'conversation', 'recent_messages', 'memory',
                  'conversation_memory', 'reasoning_notes', 'previous_discussion_focus',
-                 'active_memory', 'memory_sources', 'recent_history', 'retrieved_history',
+                 'classroom_messages', 'active_memory', 'memory_sources', 'recent_history', 'retrieved_history',
                  'unreviewed_user_messages'}
     seen = {}
 

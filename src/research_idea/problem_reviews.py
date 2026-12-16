@@ -130,6 +130,13 @@ def review_pool(controller, pool, context, analyses, *, session=None):
                'comparison_cards': cards}
     if session:
         panel_brainstorm(controller, session, payload)
+        from .roundtable import joint_context, joint_review, panel_context
+        if candidate := joint_review(controller, session, payload, context):
+            # Compare it just like any other problem. Never allocate a sixth team.
+            cases[candidate['id']] = candidate
+            cards = comparison_cards(cases.values(), controller.store.get('problem_contrasts'))
+            controller.store.set('problem_review_cards', cards)
+            payload.update(comparison_cards=cards, joint_idea=joint_context(session))
     model_choices = {}
 
     def save(reviews, stage, cached):
@@ -138,7 +145,7 @@ def review_pool(controller, pool, context, analyses, *, session=None):
         controller.activity(stage, reviews[stage], cached)
 
     return conduct_reviews(controller, payload, save, '总课题组' if session else '选题复核',
-                           (session or {}).get('panel_insight'))
+                           panel_context(session) if session else None)
 
 
 def conduct_reviews(controller, payload, save, prefix, panel_insight=None):

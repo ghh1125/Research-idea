@@ -18,6 +18,9 @@ def affected_arguments(before, after):
     for form in before.get('formulation', []):
         if changed.intersection(form['member_ids']):
             changed.add(form['opportunity']['id'])
+    joint = before.get('joint_idea') or {}
+    if changed.intersection(joint.get('member_ids', [])):
+        changed.add(joint['id'])
     return changed, scope_changed
 
 
@@ -33,6 +36,9 @@ def refresh_arguments(before, working, updates):
     frame = working['research_frame']
     old_scope = before['research_frame'].get('scope_connection')
     dependencies = {f['opportunity']['id']: f['member_ids'] for f in before.get('formulation', [])}
+    joint = before.get('joint_idea')
+    if joint:
+        dependencies[joint['id']] = joint['member_ids']
     for choice in choices:
         pid = choice['opportunity_id']
         # Model may change the selected argument without changing the selection.
@@ -65,8 +71,11 @@ def refresh_arguments(before, working, updates):
     working['problem_comparisons'] = []
     for form in working.get('formulation', []):
         form.pop('scope_assessment', None)
+    working.pop('joint_comparison', None)
     if not changed:
         return
+    if (working.get('joint_idea') or {}).get('id') in changed:
+        working.pop('joint_idea')
     for pid in changed:
         working.get('defenses', {}).pop(pid, None)
         working.get('explanation_comparisons', {}).pop(pid, None)

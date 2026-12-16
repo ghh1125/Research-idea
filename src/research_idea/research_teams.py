@@ -413,9 +413,12 @@ def develop_groups(controller, pool, context, work):
     session['phase'] = 'panel'
     store.set('group_session', session)
     review_pool(controller, pool, context, analyses, session=session)
-    session['phase'] = 'complete'
+    session['phase'] = 'selection'
     store.set('group_session', session)
-    return pool, [a['opportunity'] for a in analyses]
+    cases = [a['opportunity'] for a in analyses]
+    if candidate := session.get('joint', {}).get('candidate'):
+        cases.append(candidate['opportunity'])
+    return pool, cases
 
 
 def _statement(pid, team):
@@ -482,6 +485,8 @@ def panel_brainstorm(controller, session, payload):
 
     def check(value):
         _references(value, payload)
+        from .roundtable import check_seed
+        check_seed(value, payload['defenses'])
         _require_coverage(value['perspectives'], 'opportunity_id', ids, ('strongest_case', 'blind_spot'))
         if not all(value[k].strip() for k in ('connecting_insight', 'deciding_condition')):
             raise ValueError('Explain the most consequential distinction across these claims')

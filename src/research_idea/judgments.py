@@ -82,6 +82,9 @@ def why_text(store, role='main'):
     from .presentation import activity_summary
 
     citations = Citations.from_store(store)
+    if role == 'joint':
+        from .team_view import joint_notes
+        return joint_notes(store.get('group_session') or {}, citations) or '本轮还没有共同构思记录。'
     if role in {f'g{i}' for i in range(1, MAX_GROUPS + 1)}:
         from .team_view import team_notes
         teams = (store.get('group_session') or {}).get('teams', {})
@@ -91,7 +94,7 @@ def why_text(store, role='main'):
         return '\n\n'.join([f"### 第 {team['number']} 组 · {team['question']}"] + [
             '**' + step['title'] + '**  ' + step['text'] for step in team_notes(team, teams, citations)])
     if role not in ROLE_LABELS:
-        raise ValueError('用 /why 查看选择理由，或指定角色 ' + '、'.join(ROLE_LABELS) + '，或 g1 至 g5。')
+        raise ValueError('用 /why 查看选择理由，或指定角色 ' + '、'.join(ROLE_LABELS) + '、joint 或 g1 至 g5。')
     checkpoint = store.get('problem_checkpoint') or {}
     current = checkpoint.get('current') or {}
     lines = []

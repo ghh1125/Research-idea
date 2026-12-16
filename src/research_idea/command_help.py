@@ -126,8 +126,8 @@ COMMAND_HELP = (
         ('/status',)),
     CommandHelp('记录与结果', '/why [角色]', '查看为什么这样选、把握有多大、什么会改变判断。',
         '直接输入查看当前选择。prior、evidence、value、alternative 查看选题时各角色的意见。'
-        'brainstorm 对照两份构思和取舍。g1 到 g5 查看各组如何回应质询。score 查看本版评分理由。只读已有记录，不调用模型。',
-        ('/why', '/why brainstorm', '/why g1', '/why evidence', '/why score')),
+        'brainstorm 对照两份构思和取舍。g1 到 g5 查看各组如何回应质询。joint 查看共同构思、反例和最后取舍。score 查看本版评分理由。只读已有记录，不调用模型。',
+        ('/why', '/why brainstorm', '/why g1', '/why joint', '/why evidence', '/why score')),
     CommandHelp('记录与结果', '/score [run]', '查看 Idea 评分，或给已完成的主张单独补评。',
         '/score 只读本版评分。没有评分或更换评分模型后，/score run 可单独评分，通常调用 1 次。\n'
         '同一主张和评分配置可复用评分，不重新检索或改题。评分供讨论参考。',

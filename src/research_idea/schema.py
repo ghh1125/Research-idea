@@ -236,6 +236,14 @@ SCHEMAS['group_defense'] = obj(opportunity_id=STR,
 SCHEMAS['panel_brainstorm'] = obj(
     perspectives=array(obj(opportunity_id=STR, strongest_case=STR, blind_spot=STR)),
     connecting_insight=STR, deciding_condition=STR, evidence_ids=STRINGS)
+SCHEMAS['route_feedback'] = obj(routes=array(obj(message_id=STR, recipients=STRINGS, reason=STR)))
+JOINT_SEED = obj(from_id=STR, target_id=STR, question=STR, interaction=STR,
+                 prediction=STR, evidence_ids=STRINGS)
+SCHEMAS['group_contribution'] = obj(opportunity_id=STR, contribution=STR, revision=STR,
+    counterexample=STR, signal=STR, evidence_ids=STRINGS)
+SCHEMAS['panel_synthesis'] = obj(reason=STR, candidates=array(obj(
+    opportunity=OPPORTUNITY, contrast=PROBLEM_CONTRAST, gain=STR, prediction=STR)))
+JOINT_COMPARISON = obj(strongest_original_id=STR, added_value=STR, limitation=STR, reason=STR)
 REVIEW_FINDING = obj(opportunity_id=STR, upside=STR, challenge=STR,
     implication=STR, reading_question=STR,
     assessment=obj(**JUDGMENT, impact=string(IMPACT)),
@@ -262,7 +270,11 @@ SCHEMAS['reconsider_problems'] = obj(pool=PROBLEM_POOL,
 
 
 def task_schema(stage, payload):
+    if stage == 'panel_brainstorm' and len(payload.get('defenses', [])) >= 2:
+        return obj(**SCHEMAS[stage]['properties'], joint_seed=array(JOINT_SEED))
     if stage == 'map' and payload.get('independent_reviews'):
+        if payload.get('joint_idea'):
+            return obj(**REVIEWED_MAP['properties'], joint_comparison=JOINT_COMPARISON)
         return REVIEWED_MAP
     return SCHEMAS[stage]
 

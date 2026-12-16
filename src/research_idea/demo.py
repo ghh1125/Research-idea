@@ -208,6 +208,38 @@ class DemoBackend:
                 for item in payload['defenses']],
                 connecting_insight='回答不受顺序影响，依然可能稳定地用错依据。',
                 deciding_condition='如果材料完整，判断应随适用条件变化。', evidence_ids=refs)
+            if len(payload['defenses']) > 1:
+                ids = {x['opportunity_id'] for x in payload['defenses']}
+                output['joint_seed'] = [dict(from_id='order', target_id='conflict',
+                    question='什么时候模型会拿排列顺序代替适用条件？',
+                    interaction='模型也许只在分不清哪条规则适用时，才依赖它在材料中的位置。',
+                    prediction='如果写清适用对象，调换顺序的影响应当变小。', evidence_ids=refs)
+                    ] if {'conflict', 'order'} <= ids else []
+        elif task.stage == 'route_feedback':
+            output = {'routes': [dict(message_id=m['id'], recipients=[g['id'] for g in payload['teams']],
+                                      reason='合成演示，提醒各组复核共同前提。') for m in payload['messages']]}
+        elif task.stage == 'group_contribution':
+            order = payload['opportunity_id'] == 'order'
+            output = dict(opportunity_id=payload['opportunity_id'],
+                contribution='可以保持材料内容不变，只调换位置。' if order else '同一个答案在不同适用对象上可能对错相反。',
+                revision='看换序是否改变被采用的原句。' if order else '先分清适用对象容易混淆和清楚的情况。',
+                counterexample='如果位置代表时间，调换顺序本身会改变语义。' if order else '如果题目没有指定对象，可能两种回答都合理。',
+                signal='保留发给模型的完整原句及实际顺序。' if order else '核对题目和原文各自写明的对象。', evidence_ids=refs)
+        elif task.stage == 'panel_synthesis':
+            case = dict(id=payload['candidate_id'], question='模型分不清规则适用对象时，会改用排列顺序选答案吗？',
+                basis='research_hypothesis', problem_origin='emerging_problem', research_route_ids=[],
+                derivation='两份资料都在时，模型仍得判断哪条适合眼前的人。条件难分时，模型可能转而选择排在前面的说法。',
+                bottleneck_hypothesis='模型也许会拿先后顺序代替对适用对象的判断。',
+                why_it_matters='这决定了回答不稳定时，该调整资料排序，还是先把规则适用对象讲清楚。',
+                prior_art_delta='把资料找全能保证两条规则都出现，却没告诉我们模型在哪些情况下才会依赖位置。',
+                research_need='弄清模型什么时候会拿顺序代替对适用条件的判断。', evidence_ids=refs, closest_work_ids=papers)
+            prediction='若两条规则的适用对象写得更清楚，换序带来的答案变化就会减少。'
+            entry = dict(signal='答案采用了哪条规则。', access='对照原文适用对象、实际输入顺序和回答引用的原句。',
+                why_informative='能分清先看到和实际选用。', fragile_assumption='顺序可能自带时间含义。', evidence_ids=refs)
+            contrast = dict(closest_responses=[], alternative='模型总爱选第一条。', distinction=prediction,
+                            what_changes=case['why_it_matters'], entry=entry)
+            output = dict(reason='一组提醒我们看适用对象，另一组建议追踪回答实际用了哪句。能把两点放在同一次判断里。',
+                candidates=[dict(opportunity=case, contrast=contrast, gain='能解释为什么有时换序会改口，有时却不受影响。', prediction=prediction)])
         elif task.stage in {'explore_problems', 'deepen_problem'}:
             base = DemoBackend.generate(self, replace(task, stage='map')).output
             if task.stage == 'explore_problems':
@@ -312,6 +344,15 @@ class DemoBackend:
                     scope_reason='合成演示选择第一个问题，不表示科学判断。', concern_disposition=[
                         dict(concern_id=c['id'], treatment='central', reason='合成演示关联。')
                         for c in payload['research_intent']['concerns']])]
+            if joint := payload.get('joint_idea'):
+                case = next(c for c in output['opportunities'] if c['id'] == joint['id'])
+                reason = '共同问题预期只有适用条件难分时，换序才容易使回答改变。单看回答稳定性会忽略稳定地用错依据。'
+                output['joint_comparison'] = dict(strongest_original_id='conflict',
+                    added_value=joint['gain'], limitation='顺序必须与时间含义分开。', reason=reason)
+                output['selected_problems'] = [dict(opportunity_id=case['id'], selection_reason=reason)]
+                if output['formulation']:
+                    output['formulation'][0].update(member_ids=[case['id']], opportunity=case, scope_reason=reason,
+                        entry=payload['problem_contrasts'][case['id']]['entry'])
         elif task.stage == "propose":
             candidates = []
             opportunities = {item['id']: item for item in payload['problem_model']['opportunities']}

@@ -260,20 +260,23 @@ class Controller:
         self.store.event('model_context', {'task_id': task_id, 'stage': stage,
             'model_choice': model_info(cfg), 'group': self.active_group,
             'characters': len(prompt), 'utf8_bytes': len(prompt.encode('utf-8'))})
-        if stage.startswith(('opening_', 'group_')) or stage in {'panel_brainstorm',
+        if stage.startswith(('opening_', 'group_')) or stage in {'panel_brainstorm', 'panel_synthesis',
                      'explore_problems', 'deepen_problem', *REVIEW_STAGES,
                      'map', 'propose', 'develop', 'refine', 'review'}:
             self.progress(f'[context] 本步输入 {len(prompt):,} 字符 · 包含研究要求、论文分析与原文依据')
+        from .agent_budget import begin_attempt, finish_attempt, available
+        role = stage_role(stage, self.active_group) or 'main'
+
         def invoke():
             remaining = self.check_budget()
+            timeout = begin_attempt(self.store, self.config, role, remaining)
             self.checkpoint_time()
             self.store.begin_task(task_id, stage)
-            self.store.set('calls_used', self.store.get('calls_used', 0) + 1)
             self.progress(f"{stage} (call {self.store.get('calls_used')}/{limit_text(self.config, 'max_calls')})" + label +
                           (' · 修正输出格式或引用' if repair else ''))
             spec = TaskSpec(task_id=task_id, stage=stage, prompt=prompt,
                             output_schema=output_schema or SCHEMAS[stage], workspace=self.store.project,
-                            timeout_s=min(float(self.config['timeout_s']), remaining),
+                            timeout_s=timeout,
                             model=cfg.get('model') or None)
             try:
                 return backend.generate(spec)
@@ -282,6 +285,8 @@ class Controller:
                 if isinstance(attempts, int):
                     self.store.set('known_http_attempts', self.store.get('known_http_attempts', 0) + attempts)
                 raise
+            finally:
+                finish_attempt(self.store)
 
         def failure(error, retry):
             self.store.fail_task(task_id, str(error))
@@ -290,6 +295,7 @@ class Controller:
             self.checkpoint_time()
 
         def before_wait(delay):
+            available(self.store, self.config, role)
             if self.check_budget() <= delay:
                 raise BudgetExhausted('Remaining time is insufficient for the 30s retry wait. Increase max_seconds, then resume.')
 
@@ -297,6 +303,8 @@ class Controller:
 
     def task(self, stage, payload, checker=None, *, publish=True):
         from .local_skills import task_guidance
+        from .classroom_mail import with_messages
+        payload = with_messages(self, stage, payload)
         guidance = task_guidance(self.skills, stage, payload)
         schema = task_schema(stage, payload)
         manifest = [{k: s[k] for k in ("path", "sha256", "stages")} for s in guidance]
@@ -343,8 +351,12 @@ class Controller:
                     checker(result.output)
                 self.store.finish_task(task_id, result.output, result.usage)
                 self.checkpoint_time()
+                from .classroom_log import summary
                 self.store.event("task_completed", {"task_id": task_id, "stage": stage, "backend": cfg['backend'],
-                                                    "model_choice": model_info(cfg), "group": self.active_group, "usage": result.usage})
+                                                    "model_choice": model_info(cfg), "group": self.active_group,
+                                                    "summary": summary(stage, result.output),
+                                                    "message_ids": [m['id'] for m in payload.get('classroom_messages', [])],
+                                                    "usage": result.usage})
                 if publish:
                     self.activity(stage, result.output, False)
                 return result.output
@@ -1261,7 +1273,7 @@ class Controller:
             route_ids = {route['id'] for route in context.get('discovery_plan', {}).get('research_routes', [])}
             if set(value['opportunity_types']) != {o['problem_origin'] for o in opportunities}:
                 raise ValueError('Problem origins must match the unresolved needs or emerging problems in the research directions')
-            if len(opportunities) > MAX_GROUPS:
+            if len(opportunities) > MAX_GROUPS + bool(joint):
                 raise ValueError('Keep at most five substantive research directions')
             ids = set()
             for opportunity in opportunities:
@@ -1285,6 +1297,7 @@ class Controller:
                 raise ValueError('Explain the research value of the problem choice before constructing a method')
             from .research_intent import validate_formulation
             validate_formulation(value.get('formulation', []), cases, self.store.get('research_intent'))
+            check_decision(value, joint, session.get('teams', {}))
             for form in value.get('formulation', []):
                 if not set(form['opportunity']['research_route_ids']) <= route_ids:
                     raise ValueError('Use actual research route IDs in the formulation')
@@ -1295,11 +1308,14 @@ class Controller:
         focus = selection_focus(pool, cases, contrasts, self.store.get('research_intent'), user_goal)
         from .research_teams import defenses, selection_revisions
         session = self.store.get('group_session') or {}
+        from .roundtable import check_decision, joint_context, panel_context, record_decision
         replies = defenses(session)
+        joint = joint_context(session)
         revisions = selection_revisions(session, self.store.get('problem_argument_revisions', {}))
         arguments = {"problem_cases": cases, "selection_focus": focus,
             **({'defenses': replies} if replies else {}),
-            **({'panel_insight': session['panel_insight']} if session.get('panel_insight') else {}),
+            **({'joint_idea': joint} if joint else {}),
+            **({'panel_insight': panel_context(session)} if session.get('panel_insight') else {}),
             **review_handoff(reviews, cases, changes),
             **({'reading_changes': changes} if reviews else {}),
             "cross_paper_synthesis": pool.get('cross_paper_synthesis', []),
@@ -1320,7 +1336,9 @@ class Controller:
         problem = apply_formulation(problem, self.store.get('research_intent'))
         if replies:
             problem['defenses'] = {row['opportunity_id']: row for row in replies}
-        self.store.set("problem_model", problem)
+            record_decision(self, session, problem)
+        else:
+            self.store.set("problem_model", problem)
         self.activity("map", problem, self.store.get("calls_used", 0) == calls_before_map)
         return problem
 

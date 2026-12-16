@@ -2,12 +2,19 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](CHANGELOG.zh-CN.md)
 
-## v2.0.0 · Independent ideas and joint defenses · 2026-12-15
+## v2.0.0 · Seminar room and startup updates · 2026-12-16
+
+- The local Web app opens directly in an academic seminar room. Inspect participants, the activity log, research sources and roundtable decisions. Address a team or let the lead route feedback. Track which later turns received it.
+- Two leads can develop a joint question from an actual exchange. The panel tests its prediction against counterexamples and explains the choice against the best original question.
+- Set an optional call and model-time allowance for each member. A group project still has no overall limit by default.
+- Interactive CLI and Web launches can fast-forward the official editable checkout from GitHub. Use `--no-update` to skip a check.
+
+### Independent ideas and joint defenses · 2026-12-15
 
 - Start in one group by default. A second author works independently from the literature before the first discussion. Compare both drafts, retained directions and reasons for setting ideas aside with `/why brainstorm`.
 - Choose `/agents groups` before starting. The lead draws on an independent idea, four reviews and a score to assign up to five distinct directions. Each team has seven roles. All leads question each other before the central panel deliberates. Both modes keep the two discussion checkpoints.
 - Preserve active corrections and the full debate in the project. Recall the relevant exchanges when you ask about a team. Edited directions lose stale arguments. A prior round can be recalled separately as history.
-- Assign a provider, model and available effort to each role through **设置 → Agent 模型**, `/agent` or repeated `--agent-model` options. The classroom displays the running task and the saved discussion at each desk. A score can be redone separately.
+- Assign a provider, model and available effort to each role through **设置 → 成员与模型**, `/agent` or repeated `--agent-model` options. The classroom displays the running task and the saved discussion at each desk. A score can be redone separately.
 - Use separate total limits for the two modes. Single mode defaults to 200 calls and 300 minutes. Groups default to no total limits. Switching preserves cumulative use. Existing explicit settings remain in effect.
 - Add CVF main conference searches for CVPR and ICCV and publisher and organizer indexes for ACM MM. Keep venue provenance and coverage gaps. A similar title is a lead for further reading.
 - Lead with a short idea card and open the detailed report on request. Report schema 22 saves proposals, model assignments, reviews, defenses, reasons for each decision and what might change it. Older briefs still open without another model request.

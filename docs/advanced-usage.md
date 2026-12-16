@@ -226,7 +226,15 @@ Each project has its own `research.toml`. Keys are read only from environment va
 
 ### Model assignments
 
-Select `/agents single` (default) or `/agents groups` and then `/agent`. In the browser open **设置 → Agent 模型**. Each of the five team slots has a `lead`, `brainstorm`, `reader`, `evidence`, `value`, `critic` and `score`. Prefix the member with `g1-` through `g5-`. A member inherits its own lead, and a lead inherits the project model. Central roles use the project model unless overridden. See [team roles and examples](teams.md).
+Select `/agents single` (default) or `/agents groups` and then `/agent`. In the browser open **设置 → 成员与模型**. Each of the five team slots has a `lead`, `brainstorm`, `reader`, `evidence`, `value`, `critic` and `score`. Prefix the member with `g1-` through `g5-`. A member inherits its own lead, and a lead inherits the project model. Central roles use the project model unless overridden. See [team roles and examples](teams.md).
+
+Use **个人上限** on the member row or edit the corresponding section of `research.toml` while idle. Each dispatched model attempt, including retries and output repair, counts once. Time covers the member's model calls. Cache hits cost nothing. A missing or zero value leaves that dimension to the project budget.
+
+```toml
+[agent_limits.g1-lead]
+max_calls = 13
+max_seconds = 1290
+```
 
 To prepare a project without sending a prompt, repeat `--agent-model` for each override. Replace example models with ones you can use.
 

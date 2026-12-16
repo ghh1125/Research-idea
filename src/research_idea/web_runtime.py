@@ -28,7 +28,7 @@ from .store import Store
 from .landscape import research_mode, source_records
 
 
-SETTINGS = {*MODEL_FIELDS, 'team_mode', 'group_max_calls', 'group_max_seconds', 'agent_models', 'max_calls', 'max_seconds', 'timeout_s',
+SETTINGS = {*MODEL_FIELDS, 'team_mode', 'group_max_calls', 'group_max_seconds', 'agent_models', 'agent_limits', 'max_calls', 'max_seconds', 'timeout_s',
             'max_papers', 'max_candidates', 'constraints', 'auto_search', 'multi_agent',
             'search_results_per_query', 'search_date_mode', 'strategy_months', 'novelty_months',
             'search_since', 'search_until', 'conference_policy', 'search_venues', 'search_source',
@@ -355,7 +355,14 @@ class WebWorkspace:
                 if message.get('role') == 'assistant' and 'ev_' in message.get('content', ''):
                     message['display_text'] = citations.text(message['content'], compact=True)
             from .team_view import classroom
-            result['classroom'] = classroom(store, checkpoint, citations, result['busy'])
+            from .agent_budget import usage
+            result['agent_usage'] = usage(store)
+            result['classroom'] = classroom(store, checkpoint, citations, result['busy'], cfg)
+            from .classroom_mail import mailbox
+            if (not (external or stopping or result['demo']) and
+                    ((busy and mode in ('run', 'continue')) or
+                     (not busy and result['can_continue'] and index == 2))):
+                result['classroom']['mailbox'] = mailbox(store, cfg)
             result.update(reading_views(store, checkpoint, citations, status == 'completed', cfg))
             result.update(config={k: cfg[k] for k in PUBLIC_SETTINGS}, path=str(project),
                           server_codex=(cfg['codex_bin'] == self.codex_bin and
@@ -462,6 +469,26 @@ class WebWorkspace:
             store.event('web_output', {'tag': tag, 'text': str(text)})
         finally:
             store.close()
+
+    def intervene(self, ident, message, recipient, channel):
+        from .classroom_mail import post_note
+        from contextlib import nullcontext
+        project = self.project(ident)
+        with self.lock:
+            job = self.jobs.get(ident)
+            running = job and not job['done'].is_set()
+            if self.closed or (running and (job['stop'].is_set() or job['mode'] not in ('run', 'continue'))):
+                raise RuntimeError('请稍候，当前步骤暂时无法接收现场意见。')
+            with nullcontext() if running else project_lock(project):
+                store = Store(project)
+                try:
+                    checkpoint = store.get('problem_checkpoint') or {}
+                    if store.get('demo') or (not running and (checkpoint.get('state') != 'discussing'
+                            or checkpoint.get('kind') != 'direction' or store.get('pending_chat_message'))):
+                        raise RuntimeError('已退出现场讨论。可以在对话中继续修改。')
+                    return post_note(store, load_config(project), message, recipient, channel)
+                finally:
+                    store.close()
 
     def start(self, ident, mode, message=''):
         if mode not in JOB_LABELS:

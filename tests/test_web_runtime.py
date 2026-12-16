@@ -132,6 +132,47 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.get(p['id'])['config']['reasoning_effort'], 'high')
         self.assertTrue(self.get(p['id'])['config']['multi_agent'])
 
+    def test_seminar_sender_and_per_role_limits_survive_reload_without_running_a_worker(self):
+        from research_idea.store import now
+        p = self.create(title='跨领域问题讨论')
+        api = '/api/projects/' + p['id']
+        cfg = {'team_mode': 'groups', 'agent_limits': {'g1-lead': {'max_calls': 13, 'max_seconds': 1290}}}
+        status, changed = self.request('POST', api+'/settings', cfg)
+        self.assertEqual(status, 200, changed)
+        self.assertEqual(changed['config']['agent_limits'], cfg['agent_limits'])
+        self.assertEqual(self.request('POST', api+'/settings', {'agent_limits': {'g6-lead': {'max_calls': -1}}})[0], 400)
+        self.assertEqual(self.action(p['id'], 'intervene', message='还没分组', recipient='g1')[0], 409)
+        pool = {'background_logic': '领域背景', 'approach_landscape': [],
+                'problem_seeds': [{'id': 'one', 'question': '哪条规则更可信？', 'entry_reason': '来源不同'}]}
+        checkpoint = {'kind': 'direction', 'state': 'discussing', 'current': pool}
+        store = Store(Path(p['path']))
+        try:
+            store.set_many({'problem_checkpoint': checkpoint, 'question_cycle': {'stage': 'direction', 'created_at': now()},
+                            'status': 'awaiting_direction_discussion'})
+        finally:
+            store.close()
+        before = self.get(p['id'])
+        box = before['classroom']['mailbox']
+        self.assertIn('g1', box['targets'])
+        args = dict(recipient='g1', channel=box['channel'], message='请重点看来源是否独立。')
+        self.assertEqual(self.request('POST', api+'/actions', dict(args, action='intervene'),
+                                      {'X-Research-Token': 'wrong'})[0], 403)
+        for change, code in (({'channel': 'past'}, 409), ({'recipient': 'g5'}, 409), ({'message': 'a'*2001}, 400)):
+            self.assertEqual(self.action(p['id'], 'intervene', **{**args, **change})[0], code)
+        status, answer = self.action(p['id'], 'intervene', **args)
+        self.assertEqual(status, 202, answer)
+        after = self.get(p['id'])
+        self.assertFalse(after['busy'])
+        self.assertTrue(after['can_continue'])
+        self.assertEqual(after['messages'], before['messages'])
+        self.assertEqual(after['config']['agent_limits'], cfg['agent_limits'])
+        notes = after['classroom']['log']
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0]['id'], answer['note_id'])
+        self.assertEqual(notes[0]['text'], args['message'])
+        self.assertTrue(notes[0]['pending'])
+        self.assertEqual(notes[0]['delivered'], [])
+
     def test_model_picker_and_agent_commands_project_bound_no_research(self):
         p = self.create(title='模型分工')
         project = '/api/projects/'+p['id']

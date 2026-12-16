@@ -33,7 +33,9 @@ The roles are separate model tasks that can use the same model or different prov
 
 **Team leads run the exchange.** Each sees the revised claims and supporting material. Each asks one question of every other lead. All questions are collected before anyone answers. A lead gets the local scorer's strongest objection and its incoming questions. It explains what changed or held up and which assumption remains. Leads cannot see the other replies while preparing their own. With one active team, the lead addresses the local objection directly.
 
-**The central group reviews the completed exchange.** The independent author looks for a connection or shared blind spot. The four reviewers and the chair check all questions and replies against the sources. The chair has to account for the alternatives. The local marks remain separate. The central scorer evaluates the finished claim without seeing earlier marks or the selection pitch.
+**The central group listens first.** Its independent author can flag one exchange that implies a new prediction. Each of the two leads sees the same exchange, evidence and original claims, then suggests a correction, a counterexample and an observable signal without seeing the other's edits. A weak link ends there. A surviving question goes to the four central reviewers alongside all the original questions. The chair states what the new idea adds, where it is weaker than the best original and why one deserves priority. This creates no extra team or approval step.
+
+**Outside input.** In the Web app, use **主研分派** when the lead should decide who needs a message. **主研究者** addresses the central lead, **第 1 组** addresses one team, and **所有组** includes the central group and remaining team discussions. These notes affect future eligible turns within this stage. A receipt means the model received the note, not that it agreed. An ongoing call, a source extraction or an independent score is left alone. Use regular discussion at a pause for a correction that should persist.
 
 ## What stays in memory?
 
@@ -44,7 +46,7 @@ The roles are separate model tasks that can use the same model or different prov
 
 ## How to inspect or change the team
 
-In the Web app choose **多课题组** below the input and open **教室**. Click any of the seven members in a colored area to read the contribution or select **调整模型**. Click the central roundtable for the recommendation and all exchanges. Click one lead at the table for the questions that person asked and received.
+In the Web app select **多课题组** inside the seminar room. Click an avatar or a team to inspect the discussion. The roundtable shows questions, answers and the decision on any joint idea. Open **设置 → 成员与模型** for each member’s model, effort and optional individual limits. The activity log records who did what and where user input was delivered.
 
 In the terminal run `research-idea`. Type these commands inside the conversation as needed.
 
@@ -57,6 +59,7 @@ In the terminal run `research-idea`. Type these commands inside the conversation
 /why brainstorm
 /why prior
 /why g1
+/why joint
 /why
 ```
 
@@ -74,7 +77,9 @@ Replace `g1` with any slot through `g5`. A local member follows its team lead by
 
 These are core reasoning calls with both modes enabled from the start, no cache hits and one final assessment. Single mode uses ten shared calls and one per direction. Multiple groups use eight opening calls and eight closing calls. Each team uses eight calls to develop and assess its claim, then one to ask all peers and one to answer all peers. One team skips the peer questions. Intent, literature work, discussion turns, repairs and retries are extra.
 
-Single mode defaults to **200 calls and 300 minutes**. Multiple groups have **no default total call or time limit**. Set caps in **设置 → 预算与存储** or use the commands below while in groups mode.
+If a joint question is proposed, add three calls for the two leads and synthesis, even if the question is later withdrawn. Automatic routing costs one call per batch. Direct addressing costs no routing call.
+
+Single mode defaults to **200 calls and 300 minutes**. Multi-group mode defaults to unlimited total calls and time. Expand **个人上限** for a member's own call and model-time limits. Zero means no separate limit. The project budget still applies to the whole study.
 
 ```text
 /budget max_calls 100

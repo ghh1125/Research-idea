@@ -48,7 +48,7 @@
     <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 5H4v15h15v-6M13 4h7v7M20 4 9 15"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   </svg>
-  <a class="skip-link" href="#content">跳到研究内容</a>
+  <a class="skip-link" href="#composer">跳到研究输入框</a>
   <div class="app-shell" id="app">
     <aside class="sidebar" id="sidebar" aria-label="研究导航">
       <div class="brand-row">
@@ -70,104 +70,87 @@
     <div id="scrim" hidden></div>
     <main class="workspace" id="workspace">
       <header class="topbar">
-        <button id="menu" class="icon-button" aria-label="切换侧栏" aria-controls="sidebar" aria-expanded="false" title="切换侧栏"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
-        <span id="project-title">新的研究</span>
+        <div class="crest">
+          <button id="menu" class="icon-button" aria-label="研究存档与新建研究" aria-controls="sidebar" aria-expanded="false" title="研究存档与新建研究"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
+          <div class="lab-brand"><svg class="logo" aria-hidden="true"><use href="#logo"/></svg><b>Research Idea</b></div>
+          <button id="new-scroll" aria-label="新建研究" title="新建研究"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
+        </div>
+        <nav id="progress" aria-label="研究进程"><ol id="steps"></ol></nav>
         <div class="top-actions">
-          <button id="classroom-open" aria-label="课题组教室" title="课题组教室" hidden><svg class="icon" aria-hidden="true"><use href="#i-group"/></svg><span>教室</span></button>
-          <button id="records-open" aria-label="记录" title="历史对话与当前讨论"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg><span>记录</span></button>
-          <button id="help-open" aria-label="使用指南" title="使用指南"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>使用指南</span></button>
           <button id="settings-open" aria-label="研究设置" title="研究设置"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span></button>
         </div>
       </header>
       <div id="offline" role="alert" hidden></div>
-      <nav class="tabs" id="tabs" aria-label="研究内容" hidden>
-        <button data-tab="discussion" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>讨论</button>
-        <button data-tab="papers"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>文献 <span id="paper-count">0</span></button>
-        <button data-tab="report"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>研究主张</button>
-        <button data-tab="memory"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>研究要点</button>
-        <span id="stage-badge"></span>
-      </nav>
       <div class="desk">
-        <nav id="progress" aria-label="研究进程" hidden><ol id="steps"></ol></nav>
-        <div id="classroom-strip" hidden></div>
-        <div id="scroll-region" tabindex="-1">
-          <section id="welcome" class="welcome" hidden>
-            <div id="welcome-room" hidden></div>
-          <svg class="illustration" viewBox="0 0 440 146" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#efac4c"/><stop offset="1" stop-color="#ffe3a2"/></linearGradient>
-              <linearGradient id="paper" x2="0" y2="1"><stop stop-color="#fffffa"/><stop offset="1" stop-color="#faf0d9"/></linearGradient>
-              <pattern id="etch" width="4" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(33)">
-                <path d="M0 0v5" stroke="#225a51" stroke-width="1.2"/>
-              </pattern>
-              <g id="pine">
-                <path d="m0 0-4 10 2.4-.8L-6 16l3.4-.7-5.4 8.4 5-1.7-7 10q10-3 20 0l-7-10 5 1.7-5.4-8.4L6 16 1.6 9.2 4 10Z" fill="currentColor"/>
-                <path d="M0 8v28" stroke="currentColor" stroke-width="1.6"/>
-              </g>
-            </defs>
-            <circle cx="233" cy="52" r="33" fill="url(#dawn)"/>
-            <g stroke="#eab05a" stroke-linecap="round" stroke-width="1.4" opacity=".7">
-              <path d="M233 1v10m-18-6 3 8m-19 1 7 8m-19 5 10 6m-16 10 11 2m60-40-3 8m19 1-7 8m20 5-11 6"/>
-              <path d="M305 29h20m-15 5h31m-209-7h28m-39 5h30"/>
-            </g>
-            <g stroke="#548d81" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M33 94q16-11 55-10 24-22 36-17l45-18 29 17 15-5 10 6 54-28 43 26 19-3 39 26 32 5" fill="#d4e8df" stroke="none"/>
-              <path d="m127 76 38-24 7 2 11-8 17 13 6-1 15 11 11-7 6 2 42-26 8 6 5-1 43 31" fill="#b8d9cf"/>
-              <path d="m155 58 28-12 17 13 6-1 15 11-26-5-12-11-4 7-5-1-23 9zm94-1 31-19 8 6 5-1 19 15-21-7-3 4-8-9-5 9-4-3-20 10" fill="#fffdf6" stroke="none"/>
-              <path d="M65 91q22-6 35-17l36-21 15 10 6-2 12 10 7-1 24 15 31 3 35-19 21-3 17-14 18 9 8-2 24 14 25 17" fill="#89bdae"/>
-              <path d="m103 74 33-21 15 10 6-2 12 10-16-4-9 8-3-9-5-6-11 13-2-5-18 9M285 68l19-16 18 9 8-2 24 14-21-7-8 3-12-6-7 4-2-8z" stroke="none" fill="#e5f0e5"/>
-              <path d="m82 90 54-31-14 17 3-3 8 2-15 13zm188-8 34-25-12 20 18-11 23 10-24 15" stroke="none" fill="url(#etch)" opacity=".38"/>
-              <path d="M69 92q49-26 110-13 40-10 76 1 44-13 65-6l54 19" fill="#5c9c89"/>
-              <path d="M152 87q18-4 35-11 13-4 38 2 36 8 54 2l37 8-32 19-76 7-56-14z" fill="#d7e7ce" stroke="none"/>
-              <path d="M213 77q-38 4 7 7 38 4 5 8-32 4-25 17l20 11q-7-15 17-21 42-11-13-17-39-3-11-5Z" stroke="none" fill="#fffdf4"/>
-            </g>
-            <g fill="none" stroke="#28594e" stroke-width="1.7" stroke-linecap="round">
-              <path d="M159 30q6-2 10 4 2-7 10-8m-3-9q5 0 7 3 2-5 7-5m91 14q4-1 7 3 1-4 6-5"/>
-            </g>
-            <g color="#367b6b"><use href="#pine" transform="translate(90 57) scale(1.05)"/><use href="#pine" transform="translate(72 72) scale(.65)"/><use href="#pine" transform="translate(161 68) scale(.65)"/><use href="#pine" transform="translate(339 53) scale(1.18)"/><use href="#pine" transform="translate(357 68) scale(.7)"/></g>
-            <g color="#185b4d"><use href="#pine" transform="translate(106 49) scale(1.29)"/><use href="#pine" transform="translate(120 67) scale(.76)"/><use href="#pine" transform="translate(324 58)"/><use href="#pine" transform="translate(307 70) scale(.74)"/><use href="#pine" transform="translate(368 75) scale(.6)"/></g>
-            <g stroke-linejoin="round" stroke-linecap="round" stroke="#266857">
-              <path d="M39 98h39m-24 5h24m282-6h49m-50 6h28" opacity=".45"/>
-              <path d="M73 92q81-8 147 24 63-29 147-24l-24 25q-65-3-114 19-9 8-18 0-50-22-114-19z" fill="#256b59" stroke-width="2"/>
-              <path d="M81 90q93-6 139 24 44-27 139-24l-18 22q-75 1-121 22-46-21-121-22z" fill="#ffdeb0" stroke-width="1.7"/>
-              <path d="M99 107q55-2 103 17m139-17q-55-2-103 17M95 102q50-2 94 12m156-12q-50-2-94 12" stroke="#c69153"/>
-              <path d="M95 95q66-20 125 15 59-35 125-15l-12 5q-65-2-113 31-48-33-113-31z" fill="url(#paper)" stroke-width="1.8"/>
-              <path d="M110 88q64-13 110 20 46-33 110-20-15 2-29 9-42-2-81 34-39-36-81-34-14-7-29-9Z" stroke-width="1.8" fill="url(#paper)"/>
-              <path d="M220 108v22m-74-41q38 2 66 24m82-24q-38 2-66 24" opacity=".72"/>
-            </g>
-          </svg>
-            <h1>今天想研究什么？</h1>
-            <p>从一个方向或疑问出发，一起读文献，找到值得研究的问题。</p>
-          </section>
-          <section id="content" aria-label="研究内容" tabindex="-1"></section>
-        </div>
-        <section id="composer-area" aria-label="研究对话输入" hidden>
-          <button id="jump-latest" type="button" hidden>回到最新消息<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-          <div id="run-status" role="status" hidden></div>
-          <div id="next-action"></div>
-          <form id="composer-form">
-            <textarea id="composer" rows="1" aria-label="研究方向或讨论意见" aria-describedby="discussion-hint" maxlength="32000" placeholder="说说你想研究的主题、猜想或困惑…"></textarea>
-            <div class="toolbar">
-              <button class="tool-button" type="button" id="attachment-open" aria-label="添加附件" title="导入论文或研究说明"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></button>
-              <label class="choice" title="主研究者模型"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg><select id="model" aria-label="主研究者模型"><option value="">沿用配置</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></label>
-              <label class="choice" title="选择思考强度"><svg class="icon" aria-hidden="true"><use href="#i-level"/></svg><select id="effort" aria-label="思考强度"><option value="">沿用配置</option></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></label>
-              <span class="agent-control" id="agent-control">
+        <div id="room-layout">
+          <section id="game-world" aria-label="课题组研讨室">
+            <div class="study-heading">
+              <span id="project-title">新的研究</span>
+              <span id="agent-control" class="agent-control">
                 <button id="quick-agents" class="tool-button" aria-label="选择课题组模式" title="选择课题组模式" type="button" aria-haspopup="dialog" aria-describedby="agent-tip"><svg class="icon" aria-hidden="true"><use href="#i-group"/></svg><span>单课题组</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
                 <span id="agent-tip" role="tooltip">单组 7 人共同研究。多组由总组开题，最多分 5 组，各组主研究者圆桌答辩后由总组复核。</span>
               </span>
-              <button id="send" class="icon-button" type="submit" disabled aria-label="发送消息" title="发送消息 (Enter)"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
             </div>
-          </form>
-          <div class="composer-footer" id="composer-hints"><span id="discussion-hint"></span><span id="keys">Enter 发送 · Shift + Enter 换行</span></div>
-          <div id="suggestions" aria-label="试用讨论模板" hidden>
-            <button data-example="explore"><svg class="icon" aria-hidden="true"><use href="#i-compass"/></svg>探索研究方向</button>
-            <button data-example="refine"><svg class="icon" aria-hidden="true"><use href="#i-lamp"/></svg>打磨初步想法</button>
-            <button data-example="question"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>对照已有工作</button>
+            <div id="room-scene"></div>
+            <button id="log-toggle" type="button" aria-controls="field-log" aria-expanded="true">研讨日志</button>
+          </section>
+          <section id="field-log" aria-label="研讨日志">
+            <div class="log-top"><h2>研讨日志</h2><span id="stage-badge"></span>
+              <button id="log-close" aria-label="收起研讨日志" title="收起研讨日志"><svg class="icon"><use href="#i-close"/></svg></button>
+            </div>
+            <div id="room-feed" tabindex="0" role="log" aria-label="课题组动态" aria-live="polite"></div>
+            <button id="recent-feed" type="button" hidden>新动态 ↓</button>
+            <div id="field-actions">
+              <button data-library="discussion" title="过程、对话与研究详情"><svg class="icon"><use href="#i-history"/></svg>全部记录</button>
+              <button data-library="papers"><svg class="icon"><use href="#i-book"/></svg>文献 <span id="paper-count">0</span></button>
+              <button data-library="report"><svg class="icon"><use href="#i-doc"/></svg>主张</button>
+            </div>
+          </section>
+        </div>
+        <section id="composer-area" aria-label="研究对话输入" hidden>
+          <div class="dialogue-art" id="dialogue-art"></div>
+          <div class="dialogue-main">
+            <div class="dialogue-line">
+              <button type="button" id="speaker-open" aria-label="查看当前发言人"></button>
+              <span id="session-usage"></span>
+              <div id="run-status" role="status" hidden></div>
+              <div id="next-action"></div>
+              <button type="button" id="help-open" aria-label="使用指南" title="使用指南"><svg class="icon"><use href="#i-help"/></svg></button>
+            </div>
+            <button id="dialogue-text" type="button"></button>
+            <form id="composer-form">
+              <div class="toolbar">
+                <button class="tool-button" type="button" id="attachment-open" aria-label="添加附件" title="导入论文或研究说明"><svg class="icon" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
+                <label id="send-target" hidden>发给
+                  <select id="recipient" aria-label="现场意见收件人"></select>
+                </label>
+              </div>
+              <textarea id="composer" rows="1" aria-label="研究方向或讨论意见" aria-describedby="discussion-hint" maxlength="32000" placeholder="输入一个想法…"></textarea>
+              <button id="send" class="icon-button" type="submit" disabled aria-label="发送消息" title="发送消息 (Enter)">发送<svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+            </form>
+            <div class="composer-footer" id="composer-hints"><span id="discussion-hint"></span><span id="keys">Enter 发送 · Shift + Enter 换行</span></div>
           </div>
         </section>
       </div>
     </main>
   </div>
+  <dialog id="library-dialog" class="modal" aria-labelledby="library-title">
+    <div class="modal-heading">
+      <h2 id="library-title">研究记录</h2>
+      <button id="records-open" title="搜索历史记录" aria-label="搜索历史记录"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>查找</button>
+      <button class="icon-button" data-close="library-dialog" aria-label="返回研讨室"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="研究内容">
+      <button data-library="discussion" data-page="discussion">研讨记录</button>
+      <button data-library="papers" data-page="papers">文献</button>
+      <button data-library="report" data-page="report">研究主张</button>
+      <button data-library="memory" data-page="memory">研究要点</button>
+    </nav>
+    <div id="scroll-region" tabindex="-1">
+      <section id="content" aria-label="研究内容" tabindex="-1"></section>
+    </div>
+    <button id="jump-latest" type="button" hidden>回到最新消息<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+  </dialog>
   <dialog id="settings-dialog" class="modal settings-modal" aria-labelledby="settings-title">
     <form id="settings-form">
       <div class="modal-heading">
@@ -176,7 +159,7 @@
       </div>
       <nav class="settings-nav" aria-label="设置分类">
         <button type="button" data-settings="general" aria-current="page">常用</button>
-        <button type="button" data-settings="agents">Agent 模型</button>
+        <button type="button" data-settings="agents">成员与模型</button>
         <button type="button" data-settings="search">文献范围与阅读</button>
         <button type="button" data-settings="budget">预算与存储</button>
       </nav>
@@ -196,6 +179,7 @@
           <label class="option"><span><b>启用多 Agent 协作</b><small id="agent-routing-help"></small></span><input id="agent-enabled" type="checkbox"></label>
           <div id="agent-teams" aria-label="选择配置的课题组" hidden></div>
           <p id="agent-topic" class="muted small" hidden></p>
+          <p class="muted small">点成员下方的用量可设个人上限。留空或填 0 只受项目总预算约束。个人用时统计模型调用时长。</p>
           <div id="agent-grid"></div>
           <div class="agent-actions">
             <button type="button" id="agent-refresh">刷新所选模型列表</button>
@@ -245,23 +229,33 @@
     <div class="modal-footer"><small>不重跑已完成的步骤。费用由所选模型服务决定。</small><button class="text-button" id="mode-budget">设置预算</button></div>
   </dialog>
   <dialog id="classroom-dialog" class="modal classroom" aria-labelledby="classroom-title">
-    <div class="modal-heading"><h2 id="classroom-title">课题组教室</h2><button class="icon-button" data-close="classroom-dialog" aria-label="关闭教室"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="modal-heading"><h2 id="classroom-title">研讨详情</h2><button class="icon-button" data-close="classroom-dialog" aria-label="关闭研讨详情"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="modal-body">
-      <div id="room-scene"></div>
       <div id="room-transcript"></div>
+      <button type="button" id="send-seat" class="button primary" hidden></button>
     </div>
   </dialog>
   <dialog id="help-dialog" class="modal" aria-labelledby="guide-title">
     <div class="modal-heading"><h2 id="guide-title">使用指南</h2><button class="icon-button" data-close="help-dialog" aria-label="关闭使用指南"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="modal-body">
       <div class="guide-step"><b>1</b><div><h3>先讨论你想研究什么</h3><p>输入方向或具体问题，发送后可以反复追问。想好后点“开始文献调研”。</p></div></div>
-      <div class="guide-step"><b>2</b><div><h3>讨论方向，再讨论问题</h3><p>调研会暂停两次。发消息可以纠正、补充当前这一步。点“继续”才进入下一步。</p><p>点输入框下方的课题组按钮切换模式。两种模式都先由两位研究者独立构思。默认单组，由主研究者逐题深入。多组在第一次继续后分题研究，互相提问，再向同一组评审答辩。多组的调用次数和累计时间默认不限，可在预算中设置。</p><p>点击教室里的课桌看讨论。每组主笔负责提出和修改主张，质询者追问最接近的工作和可行性，查证员按需核对原文。在“设置 → Agent 模型”里可以单独给他们和总组评审选模型。</p></div></div>
-      <div class="guide-step"><b>3</b><div><h3>先看 Idea，按需展开报告</h3><p>对话里会直接讲清背景、现有方法、问题、动机和核心想法。点“查看完整报告”读原文依据，或在“研究主张”中导出 Markdown。两种模式都由四位评审参与，最后单独评分。查看已保存的分数和报告不消耗调用。</p></div></div>
-      <details class="settings-section"><summary>如何找论文、查记录和改设置？</summary>
-        <p>输入框旁的“＋”可添加论文或研究说明。下方可选模型、思考强度。右上角设置里可以刷新模型，调整预算、文献日期和会议。</p>
-        <p>点击讨论中的过程记录可看检索词、使用的 skill 和分析详情。“文献”可以按标题、作者或笔记搜索，点开查看依据和原文链接。</p>
-        <p>在“记录”中查找旧对话，“研究要点”可查看持续要求。直接发消息纠正即可。</p>
-        <p>左侧选择或搜索研究，悬停可置顶、移至回收站。新建研究沿用设置，从零计算用量。</p>
+      <div class="guide-step"><b>2</b><div><h3>选择成员，跟进讨论</h3>
+        <p>在课题名称旁切换单组或多组。点人物了解他的工作，点小组查看课题，点圆桌回看各组的提问、回应和取舍。</p>
+        <p>单组有 7 位成员。多组先由总组开题，最多分 5 组。各组独立研究后互相质询。若有新线索，两位主研究者会共同打磨一个新问题，再和原题一起评议。</p>
+      </div></div>
+      <div class="guide-step"><b>3</b><div><h3>追问、插话或推进</h3>
+        <p>研究会在方向和问题处暂停。直接讨论可以反复修改，点“继续”才推进。</p>
+        <p>运行中，输入框出现“发给”时可以插话。选“主研分派”由主研究者判断哪些组需要知道，也可指定某组、所有组或主研究者。研讨日志会显示哪些成员在后续发言中收到意见。</p>
+      </div></div>
+      <div class="guide-step"><b>4</b><div><h3>先看 Idea，按需展开报告</h3>
+        <p>研究主张会讲清背景、现有方法、问题、动机和核心想法。在研讨日志下方点“主张”可以阅读、导出完整报告。查看已有评分和报告不消耗调用。</p>
+      </div></div>
+      <details class="settings-section"><summary>怎么设置模型和预算？</summary>
+        <p>右上角“设置 → 成员与模型”可以为每位成员选择模型、思考强度和单独的调用或时间上限。“预算与存储”可以调整项目总预算。多组总预算默认不限。</p>
+      </details>
+      <details class="settings-section"><summary>怎么找论文和记录？</summary>
+        <p>输入框旁的“＋”可以添加论文或研究说明。研讨日志下方的“文献”可以按标题、作者或笔记搜索，点开查看依据和原文链接。</p>
+        <p>“全部记录”里有历次对话、检索词、使用的 skill 和分析详情。左上角可以新建研究或打开存档。新建研究沿用设置，用量从零计算。</p>
       </details>
       <details class="settings-section"><summary>如何停止和恢复？</summary><p>关闭网页后，本地服务会继续运行。需要暂停时点“停止运行”。关闭本地服务会停止任务并保留已完成的步骤。</p></details>
       <details class="settings-section"><summary>可选的快捷命令</summary><div id="command-guide" class="prose">正在读取命令说明…</div></details>

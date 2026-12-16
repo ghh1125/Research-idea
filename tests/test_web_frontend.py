@@ -47,8 +47,36 @@ vm.runInNewContext(code+'\n'+process.argv[3],{assert,structuredClone});
 '''
         subprocess.run(['node', '-e', script, str(ASSETS / 'classroom.js'), str(ASSETS / 'app.js'), checks], check=True)
 
+    def test_seminar_log_and_drafts_never_redirect_to_a_different_group(self):
+        self.run_ui(r'''
+const p={id:'project', busy:true, messages:[], events:[{tag:'skill',text:'阅读',time:'01'}],
+  classroom:{mailbox:{channel:'one',targets:['auto','main','all','g1','g2']}, log:[
+    {time:'02',role:'user',label:'发给第 1 组',text:'<img src=x>',id:'4',delivered:['g1-lead']},
+    {time:'03',role:'main',label:'分派给第 1 组',text:'相关主题',note_id:'4'}]}};
+const address={target:'g1',channel:'one',project:'project'};
+assert.equal(recipientState(p,'',null).target,'auto');
+assert.equal(recipientState(p,'文字',address).target,'g1');
+assert.equal(recipientState(p,'文字',{...address,target:''}).needsChoice,true);
+assert.equal(recipientState(p,'文字',{...address,channel:'other'}).needsChoice,true);
+assert.equal(recipientState(p,'文字',{...address,project:'other'}).needsChoice,true);
+p.classroom.mailbox.targets.pop(); p.classroom.mailbox.targets.pop();
+assert.equal(recipientState(p,'文字',address).needsChoice,true);
+p.busy=false;
+assert.equal(recipientState(p,'文字',address).needsChoice,true);
+assert.equal(recipientState(p,'文字',{...address,target:''}).needsChoice,false);
+const log=fieldEntries(p);
+assert.equal(log.length,3);
+const html=entryView(log[1],1);
+assert.ok(html.includes('&lt;img src=x&gt;') && !html.includes('<img src=x>'));
+assert.ok(html.includes('已带入'));
+assert.ok(groupsFor(p).find(row=>row.role==='user' && row.text.includes('发给第 1 组')));
+''')
+
     def test_classroom_uses_real_groups_speakers_evidence_and_historical_models(self):
         self.run_ui(r'''
+const solo=schoolScene({config:{multi_agent:false,team_mode:'groups'}});
+assert.ok(solo.includes('data-seat="main"'));
+assert.ok(!solo.includes('data-seat="brainstorm"') && !solo.includes('data-seat="roundtable"'));
 const p={config:{multi_agent:true,team_mode:'groups',backend:'codex',model:'new'},
     classroom:{teams:[],drafts:{brainstorm:'Independent <script> text'},brainstorm:'Why this question?',
       brainstorm_models:{brainstorm:'original author'}},busy:false,can_continue:true,stage:2};

@@ -163,7 +163,7 @@ class TeamTests(unittest.TestCase):
         self.assertEqual(stages[9:], [*one_group, *one_group,
             'group_revision', 'score_idea', 'group_revision', 'score_idea',
             'group_exchange', 'group_exchange', 'group_defense', 'group_defense',
-            'panel_brainstorm', *REVIEW_STAGES, 'map'])
+            'panel_brainstorm', 'group_contribution', 'group_contribution', 'panel_synthesis', *REVIEW_STAGES, 'map'])
         self.assertEqual(self.store.get('calls_used'), len(stages))
         session = self.store.get('group_session')
         self.assertEqual(session['phase'], 'complete')
@@ -224,7 +224,9 @@ class TeamTests(unittest.TestCase):
         handoff = writer['argument_handoff']
         self.assertEqual(len(handoff), 1)
         chosen = handoff[0]['opportunity_id']
-        self.assertEqual([x['opportunity_id'] for x in handoff[0]['defended_claims']], [chosen])
+        self.assertEqual(chosen, 'joint')
+        self.assertEqual([x['opportunity_id'] for x in handoff[0]['defended_claims']], ['order', 'conflict'])
+        self.assertEqual(handoff[0]['joint_idea']['prediction'], session['joint']['candidate']['prediction'])
         grader = self.backend.inputs('score_idea')[-1]
         self.assertNotIn('defenses', grader)
         self.assertEqual(grader['idea']['idea_card'], idea_card(self.store.get('research_brief')))
@@ -249,6 +251,213 @@ class TeamTests(unittest.TestCase):
         self.assertIn('小课题组与联合答辩', md.read_text(encoding='utf-8'))
         self.assertIn('第 1 组提问', md.read_text(encoding='utf-8'))
         self.assertEqual(self.store.get('calls_used'), len(self.backend.tasks))
+
+    def test_joint_review_uses_an_actual_exchange_and_independent_parent_edits(self):
+        from research_idea.roundtable import exchange_for
+        self.cfg.update(team_mode='groups')
+        self.run_stage()
+        self.run_stage(True)
+        session = self.store.get('group_session')
+        joint = session['joint']
+        self.assertEqual(joint['state'], 'adopted')
+        a, b = self.backend.inputs('group_contribution')
+        self.assertEqual({a['opportunity_id'], b['opportunity_id']}, {'order', 'conflict'})
+        for part in (a, b):
+            self.assertNotIn('contributions', part)
+            self.assertNotIn('overall', json.dumps(part))
+            self.assertEqual(part['exchange'], joint['exchange'])
+            self.assertEqual(len(part['parent_cards']), 2)
+        sync = self.backend.inputs('panel_synthesis')[0]
+        self.assertEqual(len(sync['contributions']), 2)
+        self.assertTrue(all(v['counterexample'] and v['signal'] for v in sync['contributions']))
+        for stage in REVIEW_STAGES:
+            panel = self.backend.inputs(stage)[-1]
+            self.assertEqual({c['id'] for c in panel['comparison_cards']}, {'order', 'conflict', 'joint'})
+            self.assertEqual(panel['joint_idea']['prediction'], joint['candidate']['prediction'])
+        with self.assertRaisesRegex(ValueError, 'real roundtable'):
+            exchange_for(panel['defenses'], dict(joint['seed'], target_id='order'))
+        with self.assertRaisesRegex(ValueError, 'real roundtable'):
+            exchange_for(panel['defenses'], dict(joint['seed'], from_id='imaginary'))
+        view = classroom(self.store, self.store.get('problem_checkpoint'), Citations.from_store(self.store), False)
+        for value in (joint['seed']['interaction'], joint['candidate']['prediction'], joint['comparison']['limitation']):
+            self.assertIn(value, view['joint'])
+
+    def test_no_shared_insight_costs_no_extra_calls(self):
+        self.cfg.update(team_mode='groups')
+        def skip_joint(task, result):
+            if task.stage == 'panel_brainstorm':
+                result.update(joint_seed=[], connecting_insight='Different research questions.')
+        self.backend.hook = skip_joint
+        self.run_stage()
+        self.run_stage(True)
+        self.assertEqual(self.store.get('group_session')['joint']['state'], 'separate')
+        self.assertFalse(self.backend.inputs('group_contribution'))
+        self.assertFalse(self.backend.inputs('panel_synthesis'))
+        self.assertNotIn('joint_idea', self.backend.inputs('map')[-1])
+        self.assertEqual(len(self.backend.inputs('map')[-1]['problem_cases']), 2)
+
+    def test_disconfirming_edits_can_withdraw_the_joint_question(self):
+        self.cfg.update(team_mode='groups')
+        def withdraw(task, result):
+            if task.stage == 'panel_synthesis':
+                result.update(candidates=[], reason='Each question has the same prediction on its own.')
+        self.backend.hook = withdraw
+        self.run_stage()
+        self.run_stage(True)
+        self.assertEqual(self.store.get('group_session')['joint']['state'], 'withdrawn')
+        forwarded = self.backend.inputs('map')[-1]['panel_insight']
+        self.assertNotIn('joint_seed', forwarded)
+        self.assertIn('same prediction', forwarded['withdrawal_reason'])
+        self.assertTrue(self.store.get('group_session')['panel_insight']['joint_seed'])
+        self.assertEqual(len(self.backend.inputs('group_contribution')), 2)
+        self.assertNotIn('joint_idea', self.backend.inputs('map')[-1])
+        self.assertEqual(len(self.backend.inputs('map')[-1]['problem_cases']), 2)
+        self.assertNotIn('joint', self.store.get('problem_contrasts'))
+        self.run_stage(True)
+        self.assertNotIn('joint_idea', self.backend.inputs('frame_question')[0]['argument_handoff'][0])
+
+    def test_chair_can_prefer_an_original_and_declined_ideas_do_not_pitch_again(self):
+        self.cfg.update(team_mode='groups')
+        def original(task, result):
+            if task.stage == 'map':
+                case = next(c for c in result['opportunities'] if c['id'] == 'conflict')
+                reason = 'The original explains this and needs fewer assumptions.'
+                result['joint_comparison']['reason'] = reason
+                result['selected_problems'] = [dict(opportunity_id=case['id'], selection_reason=reason)]
+                result['formulation'][0].update(member_ids=[case['id']], opportunity=case, scope_reason=reason)
+        self.backend.hook = original
+        self.run_stage()
+        self.run_stage(True)
+        self.assertEqual(self.store.get('group_session')['joint']['state'], 'retained')
+        self.run_stage(True)
+        writer = self.backend.inputs('frame_question')[0]
+        self.assertNotIn('joint_idea', writer['problem_model'])
+        selected = writer['argument_handoff'][0]
+        self.assertEqual(selected['opportunity_id'], 'conflict')
+        self.assertNotIn('joint_idea', selected)
+        self.assertEqual([row['opportunity_id'] for row in selected['defended_claims']], ['conflict'])
+
+    def test_agency_messages_target_only_the_requested_team_and_do_not_change_a_score_prompt(self):
+        from research_idea.classroom_mail import mailbox, post_note
+        self.cfg.update(team_mode='groups')
+        write_config(self.project, self.cfg)
+        self.run_stage()
+        box = mailbox(self.store, self.cfg)
+        self.assertEqual(box['targets'], ['auto', 'main', 'all', 'g1', 'g2'])
+        texts = {'auto': 'Check the latest term', 'all': 'Do not assume external access',
+                 'g1': 'Note 1 for group 1 only', 'main': 'Just for the chair'}
+        for target, message in texts.items():
+            post_note(self.store, self.cfg, message, target, box['channel'])
+        def assign(task, result):
+            if task.stage == 'route_feedback':
+                result['routes'][0]['recipients'] = ['g2']
+        self.backend.hook = assign
+        self.run_stage(True)
+        self.assertEqual(len(self.backend.inputs('route_feedback')), 1)
+        self.assertEqual(len(self.backend.inputs('route_feedback')[0]['messages']), 1)
+        first, second = self.backend.inputs('group_argument')
+        received = lambda record: {x['content'] for x in record.get('classroom_messages', [])}
+        self.assertEqual(received(first), {texts['g1'], texts['all']})
+        self.assertEqual(received(second), {texts['auto'], texts['all']})
+        self.assertEqual(received(self.backend.inputs('map')[0]), {texts['main'], texts['all'], texts['auto']})
+        self.assertFalse(mailbox(self.store, self.cfg))
+        self.run_stage(True)
+        self.assertFalse(received(self.backend.inputs('frame_question')[0]))
+        self.assertFalse(any(map(received, self.backend.inputs('score_idea'))))
+        view = classroom(self.store, self.store.get('problem_checkpoint'), Citations.from_store(self.store), False)
+        notes = {row['recipient']: row for row in view['log'] if row['role'] == 'user'}
+        self.assertTrue(all(r.startswith('g1-') for r in notes['g1']['delivered']))
+        self.assertIn('g1-lead', notes['g1']['delivered'])
+        self.assertIn('g2-lead', notes['auto']['delivered'])
+        self.assertNotIn('g1-lead', notes['auto']['delivered'])
+        self.assertEqual(notes['main']['delivered'], ['main'])
+        self.assertTrue(any(e['label']=='分派给主研究者、第 2 组' for e in view['log']))
+        self.assertNotIn(texts['g1'], str(memory_context(self.store, 'Follow up')))
+
+    def test_message_arriving_after_turn_start_survives_interrupt_without_changing_earlier_inputs(self):
+        from research_idea.classroom_mail import mailbox, post_note
+        self.cfg.update(team_mode='groups')
+        self.run_stage()
+        box = mailbox(self.store, self.cfg)
+        marker = 'Follow the two sources independently.'
+        first = True
+        def pause(task, result):
+            nonlocal first
+            if task.stage == 'group_argument' and first:
+                first = False
+                post_note(self.store, self.cfg, marker, 'g1', box['channel'])
+            if task.stage == 'group_brainstorm':
+                raise KeyboardInterrupt
+        self.backend.hook = pause
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_stage(True)
+        self.backend.hook = None
+        self.run_stage()
+        self.assertEqual(len(self.backend.inputs('group_argument')), 2)
+        self.assertNotIn(marker, str(self.backend.inputs('group_argument')))
+        attempts = self.backend.inputs('group_brainstorm')
+        self.assertEqual(attempts[0], attempts[1])
+        self.assertIn(marker, str(attempts[1]))
+        self.assertNotIn(marker, str(attempts[2]))
+        with self.assertRaises(RuntimeError):
+            post_note(self.store, self.cfg, marker, 'g1', box['channel'])
+
+    def test_reassignment_or_late_message_does_not_silently_redirect(self):
+        from research_idea.classroom_mail import mailbox, post_note
+        self.cfg.update(team_mode='groups')
+        self.run_stage()
+        box = mailbox(self.store, self.cfg)
+        marker = 'Private correction to the original group.'
+        post_note(self.store, self.cfg, marker, 'g1', box['channel'])
+        saved = self.store.get('problem_checkpoint')
+        saved['current']['problem_seeds'][0]['question'] = 'Revised direction?'
+        self.store.set('problem_checkpoint', saved)
+        with self.assertRaises(RuntimeError):
+            post_note(self.store, self.cfg, 'Too late', 'g1', box['channel'])
+        def late(task, result):
+            if task.stage == 'group_defense' and result['opportunity_id']=='conflict':
+                active = mailbox(self.store, self.cfg)
+                self.assertNotIn('g1', active['targets'])
+                self.assertIn('g2', active['targets'])
+                with self.assertRaises(RuntimeError):
+                    post_note(self.store, self.cfg, 'Expired', 'g1', active['channel'])
+        self.backend.hook = late
+        self.run_stage(True)
+        self.assertNotIn(marker, str(self.backend.inputs('group_argument')))
+        self.assertFalse(self.backend.inputs('route_feedback'))
+
+    def test_limits_apply_per_seat_and_resume_reuses_successes_without_cost(self):
+        self.cfg.update(team_mode='groups', agent_limits={'g1-lead': {'max_calls': 1, 'max_seconds': 27}})
+        write_config(self.project, self.cfg)
+        self.assertEqual(load_config(self.project)['agent_limits'], self.cfg['agent_limits'])
+        self.run_stage()
+        with self.assertRaisesRegex(BudgetExhausted, '第 1 组'):
+            self.run_stage(True)
+        usage = self.store.get('agent_usage')
+        self.assertEqual(usage['g1-lead']['calls'], 1)
+        self.assertEqual(usage['g2-lead']['calls'], 1)
+        self.assertEqual(next(t.timeout_s for t in self.backend.tasks if t.stage=='group_argument'), 27)
+        self.assertIsNone(self.store.get('agent_running'))
+        self.cfg.update(agent_limits={})
+        self.run_stage()
+        self.assertEqual(len(self.backend.inputs('group_argument')), 2)
+        self.assertEqual(sum(v['calls'] for v in self.store.get('agent_usage').values()), self.store.get('calls_used'))
+
+    def test_limit_validation_and_interrupted_time_do_not_charge_idle_days(self):
+        from research_idea.agent_budget import available, begin_attempt, validated_limits
+        for value in ({'g9-lead':{}}, {'score':{'max_calls':1.2}}, {'main':{'other':20}},
+                      {'main':{'max_calls':True}}, {'main':{'max_seconds':-1}}, None):
+            with self.assertRaises(ValueError):
+                validated_limits(value)
+        self.assertEqual(validated_limits({'main':{'max_seconds':0}}), {})
+        self.cfg.update(agent_limits={'score':{'max_seconds':10}})
+        with patch('research_idea.agent_budget.time.time',return_value=10):
+            self.assertEqual(begin_attempt(self.store, self.cfg, 'score', 30), 10)
+        self.store.interrupt_running_tasks()
+        self.assertEqual(self.store.get('agent_usage')['score']['seconds'],10)
+        self.assertIsNone(self.store.get('agent_running'))
+        with self.assertRaises(BudgetExhausted):
+            available(self.store, self.cfg, 'score')
 
     def test_only_one_question_never_needs_a_fictitious_peer(self):
         self.cfg.update(team_mode='groups')
@@ -474,7 +683,7 @@ class TeamTests(unittest.TestCase):
         self.assertEqual(self.store.get('status'), 'awaiting_problem_discussion')
         self.assertEqual(self.backend.stages()[len(completed):],
                          ['group_defense', 'group_defense', 'group_defense', 'panel_brainstorm',
-                          *REVIEW_STAGES, 'map'])
+                          'group_contribution', 'group_contribution', 'panel_synthesis', *REVIEW_STAGES, 'map'])
         self.assertEqual(len({t.task_id for t in self.backend.tasks}),len(self.backend.tasks)-1)
         self.assertEqual(len(self.backend.inputs('group_defense')), 3)
 
@@ -526,6 +735,8 @@ class TeamTests(unittest.TestCase):
                          ['one','two','advisory'])
         self.assertEqual([m['model'] for stage,m,_ in calls if stage=='group_brainstorm'],['one','two'])
         self.assertEqual([m['model'] for stage,m,_ in calls if stage=='group_exchange'],['one','two'])
+        self.assertEqual([m['model'] for stage,m,_ in calls if stage=='group_contribution'],['two','one'])
+        self.assertEqual([m['model'] for stage,m,_ in calls if stage=='panel_synthesis'],['author-b'])
         repairs = [k for _,m,k in calls if m['model']=='skeptic']
         self.assertEqual(repairs[0], repairs[1])
         self.assertTrue(all(t.model == 'host' for t in self.backend.tasks))

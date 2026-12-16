@@ -20,9 +20,9 @@ MAX_DEPTH = 3
 ALL_STAGES = ("interpret_research", "read_problem_source", "reconsider_problems", "frame_question", "discuss_direction", "discuss_question", "plan_problem_reading", "plan_search", "screen_papers", "extract", "read_section", "paper_card", "audit_claims", "explore_problems", "deepen_problem", "discuss_problem", "map", "propose", "develop", "review", "refine", "inspect_source", "design_transfer")
 TEAM_STAGES = ('brainstorm_ideas', 'merge_directions', 'group_argument',
                'group_brainstorm', 'group_revision', 'group_exchange', 'group_defense',
-               'panel_brainstorm', 'opening_prior', 'opening_evidence', 'opening_value',
+               'panel_brainstorm', 'group_contribution', 'panel_synthesis', 'opening_prior', 'opening_evidence', 'opening_value',
                'opening_alternative', 'opening_score')
-ALL_STAGES += ('skim_papers', 'synthesize_landscape', *REVIEW_STAGES, 'score_idea', *TEAM_STAGES)
+ALL_STAGES += ('route_feedback', 'skim_papers', 'synthesize_landscape', *REVIEW_STAGES, 'score_idea', *TEAM_STAGES)
 BUILTIN_ROOT = Path(__file__).parent / "builtin_skills"
 BUILTIN_NAMES = (
     "research-idea-read-evidence", "research-idea-motivation", "research-idea-compare-methods",
@@ -276,6 +276,7 @@ MOTIVATION_REFERENCES = {
     'group_argument': 'explanations.md', 'group_brainstorm': 'brainstorm.md',
     **{stage: 'opening.md' for stage in TEAM_STAGES if stage.startswith('opening_')},
     'group_exchange': 'defense.md', 'panel_brainstorm': 'defense.md',
+    'group_contribution': 'defense.md', 'panel_synthesis': 'defense.md',
     'group_revision': 'defense.md', 'group_defense': 'defense.md',
     'skim_papers': 'landscape.md', 'synthesize_landscape': 'landscape.md',
     'interpret_research': 'intent.md', 'plan_search': 'intent.md',

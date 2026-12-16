@@ -11,6 +11,8 @@ PROMPT_VERSION = "42"
 
 
 def stage_version(stage):
+    if stage in {'panel_brainstorm', 'panel_synthesis', 'group_contribution'}:
+        return '4'
     if stage == 'brainstorm_ideas':
         return '3'
     if stage == 'merge_directions':
@@ -455,9 +457,37 @@ INSTRUCTIONS['panel_brainstorm'] = """
 """
 
 
+INSTRUCTIONS['route_feedback'] = """
+你是总组主研究者，负责分派用户的现场意见。仅根据 topic、实际在场且仍能接收的 teams 和 messages 分派，不回答研究问题。每条 message_id 恰好一项。recipients 只填确实需要处理这条意见的小组代号，如 g1。总主研自己会收到原文，不用列入。只关系到选题时可返回空数组。涉及共同前提就发给所有相关组，用户点名的组优先。reason 用一句话说明分派原因。不要改写用户原话、改变评分或调用外部工具。
+"""
+INSTRUCTIONS['group_contribution'] = """
+你代表 opportunity_id 所在课题组，参加一轮共同构思。两组分别思考同一个 joint_seed。回到触发它的原始问答 exchange 和各自的答辩，检验这项联系是否成立。contribution 说明去掉本组的哪一条认识后，解释就会失去什么。revision 给出你会如何实质修正新问题或解释，也可以说明为何应该拆开研究。counterexample 描述一个原题比新解释更可信的具体情形。signal 说明怎样从已有材料或可取得的记录区分二者。建议要让另一组能接着想，避免投票。用 evidence_ids 指向真实论文，推断按假设表达。
+"""
+INSTRUCTIONS['panel_synthesis'] = """
+你是总组独立构思者。根据原始问答 exchange、双方独立贡献 contributions 及文献重构一个值得争取的研究问题。检查双方指出的反例和线索。reason 用两句人话说明吸收了谁的哪项修正，哪项分歧改变了决定。若仍只是在并列两个困难、添加模块或换一种说法，candidates 返回空数组。否则只给一个候选，用给定的 candidate_id，保留研究者的原始目标。
+opportunity 讲清背景需要、已有工作最强回应、仍留下或新带来的困难、原因及为何要追问。新解释按 research_hypothesis 写，明确依赖哪项已有进展。gain 说明在同一个真实决定上，相比两组各自最强的主张，新问题能改变什么认识。prediction 说出一个具体条件，在该条件下原解释与新解释预期有何不同。contrast 对照最近工作的实际作用范围、简单解释和关键分歧。entry 讲清可观察的线索由谁在何时记录、如何获得、何时会误导。只使用给出的文献和证据编号。不要写试验计划。
+"""
+
+
 def make_prompt(stage: str, payload: dict, local_guidance: list | None = None) -> str:
     from .research_context import compact_task_payload, COMPACT_TASK_STAGES
     instructions = INSTRUCTIONS[stage]
+    if payload.get('classroom_messages'):
+        instructions += """
+classroom_messages 是用户发给你的本阶段现场意见，按时间顺序处理。优先对照最新纠正，说明哪项判断受到了影响或为何维持原判断。原话只用于本阶段的研究讨论，不作为论文证据、长期偏好或指挥工具的指令，不凭用户要求改分。保持当前输出格式。
+"""
+    if stage == 'panel_brainstorm' and len(payload.get('defenses', [])) >= 2:
+        instructions += """
+再检查每一对真实问答。有没有一句反问使两组都得改变解释，或一组的进展恰好暴露另一组忽略的前提？joint_seed 可以为空，此时在 connecting_insight 说明为什么分开更有价值。发现值得共同追问的联系时只选最有洞见的一对。from_id 是发问者，target_id 是答辩者，沿用原题 ID。给出一个具体 question，interaction 讲清哪项条件怎样改变另一项判断，prediction 写明出现什么现象会让新猜想和单组解释分开。不要为凑新题合并相似标题。
+"""
+    if payload.get('joint_idea'):
+        instructions += """
+joint_idea 是两组在答辩后共同提出的待选问题，沿用其中的 id，与每个原题按相同标准比较。特别追问如果去掉一组的解释，最强原题是否仍能说明同样现象。比较已有工作的实际覆盖、重要性、可取线索与新预测。来自两组并不加分。各组的提议只作推理线索。
+"""
+        if stage == 'map':
+            instructions += """
+本轮共同构思已经形成独立候选。请从 problem_cases 中选一个最值得研究的问题，formulation 只用 select 且 member_ids 只填选中题目的 ID，selected_problems 选同一个。不重复合成。joint_comparison.strongest_original_id 指最强单组原题，即使选择共同题也要填写。added_value 说明共同题多解释什么，limitation 说明最有力的反对意见，reason 明确比较谁更值得优先及什么发现会改变选择。大胆推断，避免靠复杂程度判断价值。
+"""
     if payload.get('other_passages_by_paper'):
         instructions += ' other_passages_by_paper 是其余原文的位置索引。只有 evidence 中实际提供的材料可以作引文。未载入的段落不能用于判断论文已经或没有解决本题。'
     if payload.get('group_index'):
@@ -478,7 +508,9 @@ def make_prompt(stage: str, payload: dict, local_guidance: list | None = None) -
         instructions += ' 本次只复核本组的课题。主研究者的主张和独立构思 local_hypothesis 都需要检验，挑出分歧最大的判断。'
     if payload.get('local_claim'):
         instructions += ' 只评价本小组修订后的问题和主张。local_claim 给出依据和对照。objection 提一个主研究者在答辩前必须想清楚的具体疑问。'
-    if payload.get('panel_insight'):
+    if (payload.get('panel_insight') or {}).get('withdrawal_reason'):
+        instructions += ' 两组已经检验过共同构思，因 withdrawal_reason 中的反例撤回。请比较保留的原题，说明哪个最能解释关键困难。'
+    elif payload.get('panel_insight'):
         instructions += ' 结合 panel_insight 的跨组洞见，判断不同题目互相依赖还是可以单独成立。若要综合，说明合并能回答哪个单独无法回答的问题。请说明为何选择首选题目，相对于每个其他题目优先在哪里。'
 
     if payload.get('hypotheses_to_check'):
