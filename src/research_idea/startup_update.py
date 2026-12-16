@@ -1,12 +1,15 @@
 """Fast-forward the official editable checkout before opening an interactive session."""
 from __future__ import annotations
 
+from http.client import HTTPException
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tomllib
+from urllib.request import Request, urlopen
 
 from .locking import project_lock
 
@@ -16,6 +19,7 @@ OFFICIAL = re.compile(
     r'ghh1125/Research-idea(?:\.git)?/?', re.IGNORECASE)
 MAIN = 'refs/heads/main'
 TRACKING = 'refs/remotes/origin/main'
+PUBLIC_REF = 'https://api.github.com/repos/ghh1125/Research-idea/git/ref/heads/main'
 CHECK_TIMEOUT = 5
 
 
@@ -44,15 +48,33 @@ def _requirements(text):
     return tuple(project.get(k) for k in ('name', 'requires-python', 'dependencies', 'scripts'))
 
 
+def _remote_commit(root):
+    # Git and the public REST endpoint can have quite different reachability.
+    # Split the normal check budget between them. Only Git can supply code.
+    try:
+        line = _git(root, 'ls-remote', '--exit-code', 'origin', MAIN, timeout=2)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        request = Request(PUBLIC_REF, headers={'Accept': 'application/vnd.github+json',
+                                              'User-Agent': 'Research-idea'})
+        with urlopen(request, timeout=CHECK_TIMEOUT - 2) as response:
+            data = json.loads(response.read(8192))
+        obj = data.get('object') if isinstance(data, dict) else None
+        if not isinstance(obj, dict) or obj.get('type') != 'commit':
+            raise ValueError('Expected a branch pointing to a commit')
+        commit, ref = obj.get('sha'), data.get('ref')
+    else:
+        commit, _, ref = line.partition('\t')
+    if ref != MAIN or not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError('Unexpected remote response')
+    return commit
+
+
 def _advance(root, git_dir, notify):
     if not OFFICIAL.fullmatch(_git(root, 'remote', 'get-url', 'origin')):
         return False
     head = _git(root, 'rev-parse', 'HEAD')
     # Cheap check on every launch, even when two commits have the same version number.
-    line = _git(root, 'ls-remote', '--exit-code', 'origin', MAIN)
-    commit, _, ref = line.partition('\t')
-    if ref != MAIN or not re.fullmatch('[0-9a-f]{40}', commit):
-        raise ValueError('Unexpected remote response')
+    commit = _remote_commit(root)
     if commit == head:
         return False
     if not _clean(root, git_dir):
@@ -89,11 +111,11 @@ def check_checkout(root, notify):
         git_dir = Path(_git(root, 'rev-parse', '--absolute-git-dir'))
         with project_lock(git_dir / 'research-idea-update'):
             return _advance(root, git_dir, notify)
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, TimeoutError):
         notify('GitHub 同步超时，继续使用本地版本。')
     except RuntimeError:
         notify('另一个窗口正在检查更新，跳过本次检查。')
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+    except (OSError, HTTPException, subprocess.CalledProcessError, ValueError, KeyError):
         notify('暂时无法同步 GitHub main，继续使用本地版本。')
     return False
 

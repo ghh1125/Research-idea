@@ -180,6 +180,8 @@ research-idea doctor
 
 按上面的方式安装后，在任意目录输入 `research-idea` 或 `research-idea web`，程序都会先核对 [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) 的最新提交。即使版本都叫 `2.0.0`，也能收到新的修复。官方仓库的 `main` 分支干净、能直接向前更新时，程序会自动同步，带着原参数启动新版。
 
+Git 查询超时时，程序会通过 [GitHub 官方分支查询接口](https://docs.github.com/en/rest/git/refs#get-a-reference) 再查一次，无需配置 API 密钥。代码仍由 Git 从官方仓库下载，提交号一致才会更新。
+
 临时跳过检查用 `research-idea --no-update` 或 `research-idea web --no-update`。长期关闭可设环境变量 `RESEARCH_IDEA_AUTO_UPDATE=0`。脚本任务、帮助、版本查询、个人分支仓库和单独安装的 wheel 不检查。断网、有本地改动、分支分叉或新版需要更换安装依赖时，程序会保留本地版本继续启动。
 
 ### 从旧版升级

@@ -1,6 +1,8 @@
 """Exercise launch updates against a real local Git remote, without using the network."""
 from __future__ import annotations
 
+from io import BytesIO
+import json
 import os
 from pathlib import Path
 import re
@@ -57,6 +59,15 @@ class EntrypointTests(unittest.TestCase):
                     'https://github.com.example/ghh1125/Research-idea.git', 'file:///tmp/repository'):
             self.assertFalse(update.OFFICIAL.fullmatch(url))
 
+    def test_remote_ref_rejects_wrong_branch_wrong_type_and_invalid_sha(self):
+        for ref, kind, sha in (('refs/heads/dev', 'commit', 'a'*40), (update.MAIN, 'tag', 'a'*40),
+                               (update.MAIN, 'commit', '--force'), (update.MAIN, 'commit', None)):
+            raw = json.dumps({'ref': ref, 'object': {'type': kind, 'sha': sha}}).encode()
+            with self.subTest(ref=ref, kind=kind, sha=sha), \
+                    patch.object(update, '_git', side_effect=subprocess.TimeoutExpired('git', 2)), \
+                    patch.object(update, 'urlopen', return_value=BytesIO(raw)), self.assertRaises(ValueError):
+                update._remote_commit(Path.cwd())
+
 
 @unittest.skipUnless(shutil.which('git'), 'Git is optional for a packaged install')
 class CheckoutTests(unittest.TestCase):
@@ -101,6 +112,36 @@ class CheckoutTests(unittest.TestCase):
         self.assertEqual(data.read_text(), 'saved')
         self.assertFalse(self.check())
         self.assertFalse(self.git(self.clone, 'status', '--porcelain'))
+
+    def test_slow_git_probe_uses_api_but_code_still_must_match_origin(self):
+        git = update._git
+
+        def slow_probe(root, *args, **kw):
+            if args[0] == 'ls-remote':
+                raise subprocess.TimeoutExpired('git', 2)
+            return git(root, *args, **kw)
+
+        def response(sha):
+            return BytesIO(json.dumps({'ref': update.MAIN, 'object': {'type': 'commit', 'sha': sha}}).encode())
+
+        with patch.object(update, '_git', side_effect=slow_probe), \
+                patch.object(update, 'urlopen', side_effect=[TimeoutError(), response('b'*40),
+                                                              response(self.new), response(self.new)]) as api:
+            self.assertFalse(self.check())
+            self.assertFalse(self.check())
+            self.assertEqual((self.clone / 'code.txt').read_text(), 'first')
+            self.assertTrue(self.check())
+            self.assertFalse(self.check())
+            self.assertEqual(self.git(self.clone, 'rev-parse', 'HEAD'), self.new)
+            request = api.call_args.args[0]
+            self.assertEqual(request.full_url, update.PUBLIC_REF)
+            self.assertNotIn('Authorization', request.headers)
+
+    def test_successful_git_check_does_not_need_an_api_call(self):
+        with patch.object(update, 'urlopen') as api:
+            self.assertTrue(self.check())
+            self.assertFalse(self.check())
+            api.assert_not_called()
 
     def test_fork_dirty_diverged_and_offline_are_never_overwritten(self):
         self.assertFalse(update.check_checkout(self.clone, self.log.append))

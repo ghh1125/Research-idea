@@ -179,7 +179,9 @@ This is an editable installation from the local repository, so keep the reposito
 
 ### Automatic updates at launch
 
-With the editable installation above, `research-idea` and `research-idea web` check [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) before opening. They compare commits, so a fix can arrive even when the version still says `2.0.0`. A clean official checkout on `main` fast-forwards and restarts once with the same arguments. Your current terminal folder does not matter.
+With the editable installation above, `research-idea` and `research-idea web` check [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) before opening. They compare commits, so a fix can arrive even when the version still says `2.0.0`. A clean official checkout on `main` fast-forwards and restarts once with the same arguments. You can start from any directory.
+
+If the Git query stalls, the launcher checks the [public GitHub branch reference](https://docs.github.com/en/rest/git/refs#get-a-reference) without an API token. Only a matching commit fetched by Git from the official repository can be applied.
 
 For one offline launch use `research-idea --no-update` or `research-idea web --no-update`. Set `RESEARCH_IDEA_AUTO_UPDATE=0` to disable checks. Scripted runs, help, version queries, forks and standalone wheels skip them. If GitHub is unreachable, the checkout has local changes or independent commits, or the new version requires a different installation, the local copy continues to run.
 
