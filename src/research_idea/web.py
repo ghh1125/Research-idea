@@ -11,7 +11,7 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
-from .agent_models import PROVIDERS, ROLE_LABELS, GROUP_ROLES, effort_levels
+from .agent_models import PROVIDERS, ROLE_LABELS, effort_levels
 from .config import load_config
 from .model_discovery import discover_models, provider_catalog
 from .web_runtime import WebWorkspace
@@ -75,7 +75,6 @@ def make_server(port=8769, *, codex_bin='codex', profile=None, projects=None, ou
                 self.reply(200, {'token': token, 'projects_root': str(workspace.root),
                                  'providers': [{'id': key, 'label': label, 'levels': effort_levels(key)}
                                                for key, label in PROVIDERS.items()],
-                                 'group_roles': [{'id': key, 'label': label} for key, label in GROUP_ROLES.items()],
                                  'roles': [{'id': key, 'label': label} for key, label in ROLE_LABELS.items()]})
             elif url.path == '/api/help':
                 from .web_commands import help_text

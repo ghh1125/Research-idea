@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import tomllib
 from .search_scope import recent_defaults, config_scope
-from .agent_models import PROVIDERS, REASONING_EFFORTS, TEAM_LABELS, effort_levels, grouped, validated_assignments
+from .agent_models import GROUP_ROLES, PROVIDERS, REASONING_EFFORTS, TEAM_LABELS, effort_levels, grouped, validated_assignments
 
 RESEARCH_TIMEOUT_S = 1200
 
@@ -154,7 +154,26 @@ def load_config(project: Path) -> dict:
     if path.exists():
         with path.open("rb") as f:
             supplied = tomllib.load(f)
-    return _validated_settings(supplied)
+    settings = _validated_settings(supplied)
+    # Multi-group launches are paused. Old projects stay readable, including
+    # their role assignments. Never resume with unlimited or increased budgets.
+    if grouped(settings):
+        for key in ('max_calls', 'max_seconds'):
+            cap = settings['group_' + key]
+            if cap:
+                settings[key] = min(settings[key], cap)
+    settings['team_mode'] = 'single'
+    return settings
+
+
+def single_team_settings(config: dict) -> dict:
+    """Only expose or inherit roles that can participate in a new study."""
+    settings = dict(config)
+    for key in ('agent_models', 'agent_limits'):
+        settings[key] = {k: v for k, v in config[key].items() if k not in GROUP_ROLES}
+    for key in ('group_max_calls', 'group_max_seconds', 'group_parallelism'):
+        settings[key] = DEFAULTS[key]
+    return settings
 
 
 def write_config(project: Path, overrides: dict | None = None) -> None:
@@ -163,6 +182,8 @@ def write_config(project: Path, overrides: dict | None = None) -> None:
              "# api_provider, base_url and api_key_env apply to the custom 'api' connection."]
     for key, value in settings.items():
         if key in ('agent_models', 'agent_limits'):
+            continue
+        if key.startswith('group_') and value == DEFAULTS[key]:
             continue
         literal = str(value).lower() if isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
         lines.append(f"{key} = {literal}")

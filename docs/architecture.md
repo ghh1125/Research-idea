@@ -86,6 +86,8 @@ Citation validation checks IDs, source locations, paper ownership, and actual qu
 
 ## Budgets and recovery
 
+Multi-group orchestration remains in the code for compatibility and offline tests. CLI and Web entry points only run one team. `load_config` applies finite limits to legacy projects. The following scheduling details describe the retained engine.
+
 `model_jobs.py` schedules independent model calls in multi-group mode. The project owner advances each job, reserves attempts, fixes the input and feedback cutoff, validates replies and writes SQLite. Pool threads execute only provider requests and retry waits. Each subteam owns one slot throughout its local review. Batch results retain input order. A separate phase collects every question before starting defenses.
 
 The project counts elapsed wall time. `agent_running` tracks each in-flight attempt by task ID, allowing individual member budgets and interrupted older projects to settle correctly. Reading batches for a member with a personal time cap run sequentially. Changing `group_parallelism` does not change task fingerprints or discussion choices.

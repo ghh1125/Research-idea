@@ -4,10 +4,10 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from .agent_models import GROUP_ROLES
+from .agent_models import GROUP_ROLES, GROUPS_PAUSED
 from .chat import Chat
 from .command_help import COMMAND_HELP, COMMAND_LOOKUP, BUDGET_LABELS
-from .config import load_config
+from .config import load_config, single_team_settings
 
 
 # Web instructions describe controls, not terminal keystrokes or terminal menus.
@@ -17,9 +17,9 @@ WEB_USAGE = {
     '/topic': '查看主题；调研前可以用 /topic 新主题 修改。调研后直接发消息纠正，换题用左侧“新建研究”。',
     '/input': '点击输入框旁“＋” → 研究说明，选择文本文件；内容会放入输入框，确认后发送。网页不接受本机文件路径。',
     '/constraints': '右上角“研究设置”中的“资源与研究约束”可以填写设备、周期和数据条件。',
-    '/agents': '点课题名称旁的课题组按钮切换模式。两种模式都先独立构思，多组再按方向分别查证和答辩。设置里可单独分配模型和预算。',
+    '/agents': '在设置的“成员与模型”页开启或关闭协作。默认由一个课题组独立构思、复核和评分，关闭后仅用主研究者。',
     '/agent': '在设置的“成员与模型”页给每位成员选择连接方式、模型与思考强度。展开“个人上限”可调整调用次数和累计模型用时。',
-    '/score': '研究主张页可打开 Idea 评分。完成多组研究后可点「比较各组原案」，查看先追哪个问题、为何值得冒险。单独评分和对照通常各调用 1 次，查看已有记录免费。',
+    '/score': '研究主张页可打开 Idea 评分。历史答辩项目还可查看各组原案对照。单独评分和对照通常各调用 1 次，查看已有记录免费。',
     '/why': '在问题、复核意见、研究主张或评分中展开“为什么这样判断”。追问会放入输入框，由你编辑后发送。点击研讨室中的人物或圆桌可查看发言和共同构思的取舍。查看已有理由不调用模型。',
     '/run': '等讨论回复完成后，点击输入框上方“开始文献调研”；中断后这里显示“恢复研究”。也可 /run 研究方向。',
     '/continue': '点击输入框上方“继续深入分析”或“继续整理主张”。请先发送并讨论尚未提交的修改意见。',
@@ -75,6 +75,7 @@ class WebChat(Chat):
         self.workspace, self.ident = workspace, ident
         self.reply = {'command': '', 'messages': [], 'project_id': ident}
         super().__init__(workspace.project(ident), output=self.capture)
+        self.cfg = single_team_settings(self.cfg)
         self.details_full = True
 
     def capture(self, tag, text):
@@ -88,7 +89,7 @@ class WebChat(Chat):
 
     def settings(self, **updates):
         self.workspace.configure(self.ident, updates)
-        self.cfg = load_config(self.project)
+        self.cfg = single_team_settings(load_config(self.project))
         if 'multi_agent' in updates or 'agent_models' in updates or 'backend' in updates:
             self.show('system', '设置已保存。' + self.agents_status())
             return
@@ -138,9 +139,9 @@ class WebChat(Chat):
                     raise ValueError(WEB_USAGE['/open'])
                 self.reply['project_id'] = ident
         elif command == '/agent' and len(value.split()) < 3 and not value.endswith(' inherit'):
+            if value and value.split()[0] in GROUP_ROLES:
+                raise ValueError(GROUPS_PAUSED)
             self.reply.update(ui='settings', panel='agents')
-            if value in GROUP_ROLES:
-                self.reply['team'] = int(value[1])
         elif command in {'/model', '/reasoning'} and not value:
             self.reply['ui'] = command[1:]
         elif command == '/details' and value in {'on', 'off'}:

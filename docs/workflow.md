@@ -36,7 +36,7 @@ For each question, ask which information could distinguish the competing explana
 
 The lead works forward from the goal. A second author starts from the literature without seeing the lead’s draft. The first discussion shows the combined directions. Use `/why brainstorm` to see alternatives and reasons. Both modes share these steps.
 
-Single mode uses four reviews to compare all questions. Select `/agents groups` before starting to have the central panel review the proposals before the chair assigns up to five teams. At the first pause you can edit the topics. If you switch modes here, the opening stays unchanged. Each team works through a full question independently. All leads then meet at the [roundtable](teams.md). Central reviewers read the completed exchange and the chair explains the choice. `/agents off` keeps the lead alone.
+The lead and independent author propose directions before the first discussion. Edit them at that pause. The [single team](teams.md) uses four reviews to compare questions. `/agents off` retains only the lead.
 
 The reading planner sees only the findings for its question. A concrete disagreement can guide the existing reading slots. Direct comparisons use the novelty window. Work on a shared obstacle elsewhere or on acquiring the critical signal uses the strategy window. The shortlist interleaves queries before screening. The model can choose either source, both or neither.
 
@@ -44,7 +44,7 @@ After reading, the main researcher explains the disagreement, the judgment and w
 
 For each question, identify what the closest work achieved and what still needs explaining. Ask when a simpler explanation would lead to a different conclusion, or which meaningful boundary of an existing result is at stake. Then suppose the question has an answer. A second question might remain important in its own right, become a consequence of the first, or turn out to describe the same difficulty. The comparison informs the choice to select, reframe, or combine directions. It adds no separate approval step.
 
-Single mode starts with `deepen_problem` for each question. Group mode starts with `group_argument` and an independent `group_brainstorm`. Four local roles consider prior work, feasibility, value and other explanations. They can call for further evidence. The planner can issue up to two requests and choose up to two sources. A team can inspect supplied full text with search off. A local assessment of the revised claim supplies an objection for the lead to address.
+The lead runs `deepen_problem` for each direction. When collaboration is on, four reviewers compare prior work, feasibility, research value and competing explanations. Their objections guide targeted reading.
 
 Targeted reading extracts evidence and, in the same call, creates a transferable understanding of the paper: its problem, core causal explanation, sources of inputs and key feedback, actual processing, and judgments its outputs support. It explains how the paper changes, supports, or redefines the current difficulty, feeding later analysis and synthesis. Author claims, accounts of prior work, our inferences, and conjectures stay distinct. Papers need not each have a defect. When helpful, source examples explain the process; illustrations are not treated as real results, nor does a small example automatically define the research scope.
 
@@ -109,7 +109,7 @@ The scorer asks what would change if the claim held and what a credible refutati
 
 A 5 indicates limited payoff from resolving the uncertainty. A 6 indicates a specific payoff but weak ways to distinguish explanations. A 7 requires a credible clue and a concrete contribution. An 8 challenges an important assumption with consequences for real decisions. A 9 or 10 requires strong support for a potentially field-changing insight. The scorer explains the boundary with a neighboring score. Ties are allowed. The score is advisory and does not estimate the probability of publication.
 
-After a completed study with at least two teams, `/score compare` lets the central scorer read the pre-defense revisions side by side. It sees the literature available at revision time without team numbers, grades, debate or selection. The recommendation distinguishes immediate priority from potential impact and names a fact that would change it. This optional assessment usually costs one call. It preserves the original marks and final decision.
+For a completed legacy study with at least two teams, `/score compare` lets the central scorer read the pre-defense revisions side by side. It sees the literature available at revision time without team numbers, grades, debate or selection. The recommendation distinguishes immediate priority from potential impact and names a fact that would change it. This optional assessment usually costs one call. It preserves the original marks and final decision.
 
 ### Why an agent chose a question
 
@@ -117,7 +117,7 @@ Use `/why` to read the rationale recorded when the decision was made. Each judgm
 
 For each question, reviewers mark assumptions that would change the choice. The alternative reviewer and the reader prioritize these uncertainties. Even a confident claim gets flagged for attention when the reviewer only had an abstract, notes or a search lead. The flag never drops a candidate or forces another call. A merged question gets its own rationale. A correction retires outdated decisions from the current discussion. `/why evidence` still shows what the evidence reviewer originally thought, and `/why score` explains the assessment for the current brief.
 
-Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a new rubric or scoring model to the finished claim. A provider change alone never starts research. Single mode uses four reviews and a final assessment. See [team costs](teams.md) for groups mode. A failed or interrupted assessment leaves the brief and previous mark in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
+Use `/score` to read the saved result. `/score run` assesses an unscored idea or applies a new rubric or scoring model to the finished claim. A provider change alone never starts research. Single mode uses four reviews and a final assessment. A failed or interrupted assessment leaves the brief and previous mark in place. When you reopen the discussion, the old assessment is available to answer your first follow-up and disappears from the current summary. A new claim can receive a fresh assessment.
 
 ## Original dialogue, active requirements, and research versions
 
@@ -131,7 +131,7 @@ SQLite stores:
 | `problem_checkpoint` / `discussion_checkpoints` | Current direction/problem version, revisions, and historical stages |
 | `question_cycle` / `question_brief_provenance` | Current execution stage, confirmed version, and provenance for final framing |
 
-Discussion turns use active requirements, relevant original messages and recent dialogue. `/history [keyword]` searches the original transcript. `/memory` shows current requirements. Recalling an old message does not reinstate a retired instruction. In groups mode, a question about a team brings back its draft, local disagreements, reading impact and both sides of its exchanges. The final writer receives the defenses supporting the selected problem, including the components of a synthesis.
+Discussion turns use active requirements, relevant original messages and recent dialogue. `/history [keyword]` searches the original transcript. `/memory` shows current requirements. Recalling a message does not reinstate a retired instruction. When resuming an interrupted multi-group discussion as a single team, the prior discussion is archived before a new analysis replaces it.
 
 Automatic recall reserves priority for the top three matches to this turn's keywords, then alternates relevant user messages located through the current problem, latest assistant reply, and other direct matches, for at most six messages overall. Clues are separately attributed and each limited to 1,200 characters. Long-message excerpts also use those clues so retrieval does not cut off the correction itself. Assistant replies are clues, not provenance for user memory. Manual `/history keyword` searches only the supplied keywords.
 

@@ -224,12 +224,12 @@ skill_max_chars = 48000
 
 ### 按角色分配模型
 
-输入 `/agents single`（默认）或 `/agents groups`，再用 `/agent` 设置模型。网页打开「设置 → 成员与模型」。每个小组有 `lead`、`brainstorm`、`reader`、`evidence`、`value`、`critic` 和 `score` 七个角色，前缀从 `g1-` 到 `g5-`。组员默认跟随本组主研究者，小组主研究者和总组成员默认使用项目模型。详见[小组分工与答辩](teams.zh-CN.md)。
+用 `/agents on` 启用协作（默认），或用 `/agents off` 仅保留主研究者。输入 `/agent` 或在网页「设置 → 成员与模型」里设置模型。[七个角色](teams.zh-CN.md)默认使用项目模型，也能分别指定。
 
 点成员行的「个人上限」，或停止任务后在 `research.toml` 中修改对应段落。每次发起模型调用计 1 次，含重试和输出修正。个人时间只累计模型用时。命中缓存不计费。省略或填 0 时，该项沿用项目预算。
 
 ```toml
-[agent_limits.g1-lead]
+[agent_limits.prior]
 max_calls = 13
 max_seconds = 1290
 ```
@@ -238,9 +238,7 @@ max_seconds = 1290
 
 ```sh
 research-idea start "How do agents adapt to changing environments?" \
-  --project ./research-projects/adaptation --team-mode groups \
-  --agent-model g2-critic=claude:sonnet \
-  --agent-model g5-score=claude:sonnet \
+  --project ./research-projects/adaptation --multi-agent \
   --agent-model prior=codex:gpt-6.1-sol@high \
   --agent-model score=claude:sonnet --setup-only
 ```
@@ -252,9 +250,6 @@ backend = "codex"
 model = "gpt-6.1-sol"
 reasoning_effort = "high"
 multi_agent = true
-team_mode = "groups"
-group_max_calls = 0
-group_max_seconds = 0
 
 [agent_models.prior]
 backend = "codex"
@@ -353,7 +348,7 @@ auto_search = true
 constraints = "单张24GB GPU；两周；允许小规模微调；禁止调用推理时真实答案"
 ```
 
-- `single` 默认 200 次、300 分钟，上限须为正数。`groups` 默认累计次数和时间不限。将 `group_max_calls` 或 `group_max_seconds` 设为正整数可限制多组，填 0 恢复不限。两种模式共用已消耗的额度。`max_followup_reads = 0` 关闭额外补读。
+- `max_calls` 和 `max_seconds` 都需要填正数。默认 200 次调用、300 分钟。旧多组项目恢复时使用单组，每项预算沿用两个模式中较低的正数上限。
 - `max_calls` 是持久化的后端 `generate` 调用次数，结构化输出修复也计入。API 每次最多三次 HTTP 尝试，并记录已知尝试数；CLI 内部请求次数未知。
 - `max_seconds` 是项目累计控制器运行时间，在任务边界检查并保存。强制杀死进程可能丢失最后一个检查点之后的时间；它不是操作系统级全局计费限额。
 - 使用 `start` 或 `init` 新建 Codex 项目时，单次调用与对话模式一样默认最多 1,200 秒。其他批处理后端默认为 180 秒。手动指定的 `--timeout-s` 和项目已有时限优先，单次调用也受项目剩余时间限制。

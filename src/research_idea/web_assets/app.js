@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const state = {
   token: '', projects: [], project: null, tab: 'discussion',
-  providers: [], roles: [], groupRoles: [], teamTab:0, roomSeat:'', routing: null, catalogs: new Map(), loading: new Map(),
+  providers: [], roles: [], roomSeat:'', routing: null, catalogs: new Map(), loading: new Map(),
   busy: false, fetching: false, epoch: 0, fingerprint: '', toastTimer: null,
   connected: true, details: false, viewStates: new Map(), paperFilters: new Map(),
   groups: [], follow: new Set()
@@ -711,9 +711,7 @@ function updateControls() {
   const target = p ? renderRecipients(p) : '';
   $('send').disabled = !p || p.demo || state.busy || (!draft.startsWith('/') && (state.needRecipient || p.busy && !target || target && [...draft].length>2000)) || !state.connected || !draft;
   $('new-project').disabled = state.busy || !state.connected;
-  for (const id of ['attachment-open','quick-agents']) {
-    $(id).disabled = !p || p.demo || busy || !state.connected;
-  }
+  $('attachment-open').disabled = !p || p.demo || busy || !state.connected;
   $('settings-open').disabled = !p || state.busy;
   $('new-scroll').disabled = $('new-project').disabled;
   $('records-open').disabled = !p || state.busy || !state.connected;
@@ -721,11 +719,6 @@ function updateControls() {
   $('composer-area').hidden=false;
   $('composer-form').hidden=!!p.demo;
   $('composer-hints').hidden=!!p.demo;
-  $('agent-control').hidden = !canChooseReviews(p);
-  const modeLabel=!p.config.multi_agent?'协作已关':p.config.team_mode==='groups'?'多课题组':'单课题组';
-  $('quick-agents').querySelector('span').textContent=modeLabel;
-  $('quick-agents').setAttribute('aria-label','选择课题组模式，当前'+modeLabel);
-  $('quick-agents').classList.toggle('groups',modeLabel==='多课题组');
   $('composer').placeholder = target ? '补充线索或纠正判断…' : p.busy ? '运行中也可以先写下想法，完成后再发送…' :
     isNew(p) ? '输入研究方向、具体问题，或一段初步想法…' : '继续追问、纠正，或补充你的想法…';
   const next = nextStep(p);
@@ -807,7 +800,6 @@ function savedNotice(values, config) {
     return config.multi_agent ? '模型分工已保存，自动复核已开启。' :
       '模型分工已保存。自动复核已关闭，可在设置中开启。';
   }
-  if (values.team_mode && config.multi_agent) return config.team_mode==='groups'?'已切换到多课题组，点击成员查看分工':'已切换到单课题组';
   if ('multi_agent' in values) {
     return config.multi_agent ? '已开启独立构思、选题复核与评分' : '已关闭多 Agent 复核';
   }
@@ -847,11 +839,7 @@ async function action(mode, message='', details={}) {
     }
     if (result.ui==='report' && (state.project.report_path || state.project.report)) await viewReport();
     else if (['papers','report','memory'].includes(result.ui)) setTab(result.ui);
-    else if (result.ui==='settings') {
-      openSettings(result.panel, result.team || 0);
-      if (result.team && state.project.config.team_mode!=='groups')
-        notify('切换到多课题组后，就能给第 '+result.team+' 组分配模型。');
-    }
+    else if (result.ui==='settings') openSettings(result.panel);
     else if(result.ui==='help')openHelp();
     else if(result.ui==='reasoning' && !levelsFor(state.project.config).length) {
       notify('当前模型由厂商管理思考强度。可在设置的“成员与模型”页更换连接。');
@@ -888,7 +876,7 @@ function routingDraft(p) {
 function routingChanges(draft,p) {
   if (draft.id!==p.id) throw new Error('当前研究已切换，请重新打开设置。');
   const {id,main,...agents}=draft, changes={};
-  for (const role of [...state.roles,...state.groupRoles]) {
+  for (const role of state.roles) {
     const choice=draft[role.id];
     if (choice && !usesCLI(choice.backend) && !choice.model) {
       throw new Error('请给“'+role.label+'”选择模型，或恢复跟随主研究者。');
@@ -903,10 +891,9 @@ function menu(role,field,name,options,current,disabled=false) {
     ${options.map(([key,label])=>`<option value="${esc(key)}" ${key===current?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
 }
 function agentRow(role,draft) {
-  const local=/^g[1-5]-/.test(role.id) && !role.id.endsWith('-lead');
-  const choice=draft[role.id], main=local && draft[role.id.slice(0,2)+'-lead'] || draft.main;
+  const choice=draft[role.id], main=draft.main;
   const backends=state.providers.map(p=>[p.id,p.label]);
-  if (role.id!=='main') backends.unshift(['',local?'跟随本组主研究者':role.id.endsWith('-lead')?'跟随总主研究者':'跟随主研究者']);
+  if (role.id!=='main') backends.unshift(['','跟随主研究者']);
   const connection=menu(role,'backend','连接方式',backends,choice?.backend || '');
   let controls;
   if (!choice) {
@@ -940,7 +927,7 @@ function agentRow(role,draft) {
 }
 function selectedBackends(draft) {
   if (state.project?.demo || state.project?.busy) return [];
-  return [...new Set([...state.roles,...state.groupRoles].map(r=>draft[r.id]?.backend).filter(Boolean))];
+  return [...new Set(state.roles.map(r=>draft[r.id]?.backend).filter(Boolean))];
 }
 function renderAgents() {
   const draft=state.routing;
@@ -948,8 +935,7 @@ function renderAgents() {
   const active=document.activeElement;
   const restore=active?.dataset.field && active.closest('.agent-row')?.dataset.role;
   const header='<div class="agent-columns" aria-hidden="true"><span>角色</span><span>连接方式</span><span>模型</span><span>思考强度</span></div>';
-  const roles=teamTabs();
-  replaceIfChanged($('agent-grid'),header+roles.map(r=>agentRow(r,draft)).join(''));
+  replaceIfChanged($('agent-grid'),header+state.roles.map(r=>agentRow(r,draft)).join(''));
   if (restore && !active.isConnected) {
     $('agent-grid').querySelector(`[data-role="${restore}"] [data-field="${active.dataset.field}"]`)?.focus({preventScroll:true});
   }
@@ -999,23 +985,18 @@ function settingsPanel(key='general') {
     renderAgents();
   }
 }
-function openSettings(panel='general',team=0) {
+function openSettings(panel='general') {
   const p = state.project;
   if (!p) return;
   const c=p.config, f=$('settings-form').elements;
   state.roleLimits=structuredClone(p.config.agent_limits || {});
   state.openLimits=new Set();
   state.routing=routingDraft(p);
-  state.teamTab=team;
   const locked=p.busy || p.demo;
   $('refresh-models').disabled=locked;
   $('settings-form').querySelector('button[type=submit]').disabled=locked;
   $('settings-form').querySelector('button[type=submit]').textContent=locked?'当前只读':'保存设置';
   $('settings-body').querySelectorAll('input,select').forEach(c=>{c.disabled=!!locked;});
-  f.team_mode.value=c.team_mode || 'single';
-  f.group_max_calls.value=c.group_max_calls || '';
-  f.group_minutes.value=c.group_max_seconds ? c.group_max_seconds/60 : '';
-  f.group_parallelism.value=c.group_parallelism ?? 3;
   for (const k of ['max_calls','max_papers','timeout_s','constraints','search_date_mode','strategy_months','novelty_months',
                    'search_since','search_until','conference_policy','search_results_per_query','max_candidates']) {
     f[k].value=c[k] ?? '';
@@ -1025,7 +1006,7 @@ function openSettings(panel='general',team=0) {
   f.minutes.value=c.max_seconds/60;
   f.auto_search.checked=c.auto_search;
   f.multi_agent.checked=!!c.multi_agent;
-  $('agent-setting-help').textContent = canChooseReviews(p) ? $('agent-tip').textContent :
+  $('agent-setting-help').textContent = canChooseReviews(p) ? '开启后由 7 位成员协作。关闭后仅用主研究者，保留已保存的分工。' :
     '修改只影响后续调用。已保存的复核意见和评分会保留。';
   $('model-note').textContent='主研究者 · '+(p.demo?'离线演示':provider(c.backend)?.label || c.backend)+' · '+(c.model || '默认模型');
   dateFields();
@@ -1055,13 +1036,6 @@ function editedSettings(f,c) {
   };
   for (const key of ['max_calls','max_papers','timeout_s','search_results_per_query','max_candidates']) {
     values[key]=Number(f[key].value);
-  }
-  if (f.team_mode) {
-    values.team_mode=f.team_mode.value;
-    values.group_max_calls=Number(f.group_max_calls.value);
-    values.group_parallelism=Number(f.group_parallelism.value);
-    values.group_max_seconds=Math.round(Number(f.group_minutes.value)*60);
-    if (Number(f.group_minutes.value)>0 && !values.group_max_seconds) throw new Error('时间上限最短为 1 秒，留空表示不限。');
   }
   if (values.search_date_mode==='fixed') {
     values.search_since=f.search_since.value;
@@ -1243,10 +1217,6 @@ function bindEvents() {
   });
   $('trash-open').addEventListener('click',()=>{loadTrash().then(()=>$('trash-dialog').showModal()).catch(handleError);});
 
-  $('quick-agents').addEventListener('click',()=>{
-    if (!canChooseReviews(state.project) || state.busy) return;
-    chooseTeamMode(state.project);
-  });
   $('menu').addEventListener('click',()=>setSidebar($('sidebar').inert));
   $('sidebar-close').addEventListener('click',()=>{ setSidebar(false); $('menu').focus(); });
   $('scrim').addEventListener('click',()=>{ setSidebar(false); $('menu').focus(); });
@@ -1327,7 +1297,7 @@ async function boot() {
   if(state.booting)return;state.booting=true;
   try {
     const session=await api('/api/session');state.token=session.token;
-    state.providers=session.providers;state.roles=session.roles;state.groupRoles=session.group_roles || [];
+    state.providers=session.providers;state.roles=session.roles;
     state.projects=(await api('/api/projects')).projects;
     const selected=storage.get('selected'); const target=state.projects.find(p=>p.id===selected)||state.projects.find(p=>p.id==='main')||state.projects[0];
     if(target)await selectProject(target.id);else await createProject();

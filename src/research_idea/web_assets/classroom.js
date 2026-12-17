@@ -5,7 +5,6 @@ function classmate(number, speaking=false) {
   return `<span class="npc ${speaking?'speaking ':''}portrait-${i}" aria-hidden="true"></span>`;
 }
 
-const isGroupMode = cfg => !!cfg?.multi_agent && cfg.team_mode==='groups';
 const memberNames={main:'主研究者',brainstorm:'独立构思',prior:'已有工作',evidence:'可行性',
   value:'研究价值',alternative:'其他解释',score:'独立评分',lead:'主研究者',critic:'其他解释',reader:'已有工作与查证'};
 const stageFor={prior:'review_prior_work',evidence:'review_tractability',value:'review_significance',alternative:'review_alternatives'};
@@ -24,8 +23,8 @@ const localRoles=['lead','brainstorm','reader','evidence','value','critic','scor
 const shortRole=['主研','构思','文献','可行','价值','解释','评分'];
 const roleFace=Object.fromEntries(seats.map((r,i)=>[r,i]));
 const faceFor=(n,r)=>(n+localRoles.indexOf(r))%7;
-const zones=()=>Math.max(...(state.groupRoles || []).map(r=>Number(r.id[1])),0)||5;
-const schoolGroups=p=>isGroupMode(p.config)||!!p.classroom?.phase;
+// A saved hearing stays readable. A configuration value alone never creates a room.
+const schoolGroups=p=>!!(p.classroom?.phase && p.classroom.teams?.length);
 const onTable=active=>!!active?.group && ['group_exchange','group_defense','group_contribution'].includes(active.stage);
 const speakersFor=p=>!p.busy?[]:(p.classroom?.speakers || (p.classroom?.active?[p.classroom.active]:[]));
 const findTeam=(teams,n)=>teams.find(t=>t.number===Number(n));
@@ -73,10 +72,6 @@ function teamZone(t,active,selected) {
        <b>${title}</b><small>${esc(t.status || '待讨论')}</small><span>${esc(t.question)}</span></button>
     <div class="study-friends">${members}</div></section>`;
 }
-function waitingZone(n) {
-  return `<button type="button" data-seat="g${n}" class="empty-desk tone-${n}" aria-label="查看第 ${n} 组预设">
-    <b>第 ${n} 组</b><span>待分题</span></button>`;
-}
 function tableScene(teams,active,selected) {
   const size=teams.length;
   const positions={
@@ -96,12 +91,12 @@ function tableScene(teams,active,selected) {
 function schoolScene(p,selected='',cover=false) {
   const room=p.classroom||{}, active=speakersFor(p), teams=room.teams||[], groups=schoolGroups(p);
   const solo=!groups && p.config?.multi_agent===false;
-  const title=groups?'联合研讨室':'课题组研讨室';
+  const title=groups?'历史研讨记录':'课题组研讨室';
   const phase={drafts:'各组独立研究',reading:'按需查证原文',revision:'各组修订与评分',
     exchange:'主研究者圆桌提问',defense:'逐组答辩',joint:'共同构思',selection:'比较新题与原题',panel:'总课题组复核',complete:'总课题组综合选题'};
-  const caption=groups?(teams.length?teams.length+' 组 · '+(phase[room.phase]||'已分题，等待讨论'):'总组开题后分题 · 最多 '+zones()+' 组'):'两人构思 · 四方评审 · 独立评分';
-  const desks=groups?(teams.length?teams.map(t=>teamZone(t,active,selected)).join(''):
-    Array.from({length:zones()},(_,i)=>waitingZone(i+1)).join('')):'';
+  const caption=groups?teams.length+' 组 · '+(phase[room.phase]||'已保存'):
+    solo?'仅主研究者':'两人构思 · 四方评审 · 独立评分';
+  const desks=groups?teams.map(t=>teamZone(t,active,selected)).join(''):'';
   return `<div class="school ${groups?'large-class':'single-class'} ${cover?'school-cover':''}">
     <div class="room-ribbon"><b>${esc(title)}</b><span>${esc(caption)}</span></div>
     <div class="room-floor">
@@ -110,40 +105,11 @@ function schoolScene(p,selected='',cover=false) {
           ${councilSeats(active,selected,groups,solo)}</div>
         ${groups?tableScene(teams,active,selected):''}
       </div>
-      ${groups?`<div class="team-areas ${teams.length?'occupied areas-'+teams.length:'unassigned'}">${desks}</div>`:''}
+      ${groups?`<div class="team-areas occupied areas-${teams.length}">${desks}</div>`:''}
     </div></div>`;
 }
-function chooseTeamMode(p) {
-  const c=p.config;
-  const budget=(calls,seconds)=>`${calls?calls+' 次调用':'调用不限'} · ${seconds?+(seconds/60).toFixed(2)+' 分钟':'时间不限'}`;
-  $('mode-options').innerHTML=[
-    ['single','单课题组','两位研究者独立构思，合并方向后由四位评审复核。适合快速比较。',budget(c.max_calls,c.max_seconds),[0,1]],
-    ['groups','多课题组','总组最多分 5 组，各有 7 位成员。各组主研相互质询，有新发现时共同构思，总组比较后选题。',budget(c.group_max_calls,c.group_max_seconds),[2,4,3]]
-  ].map(([mode,label,desc,cost,faces])=>`<button type="button" class="team-choice" data-pick-mode="${mode}" aria-pressed="${!!c.multi_agent && mode===c.team_mode}">
-    <span class="portraits">${faces.map(i=>classmate(i)).join('')}</span>
-    <span><b>${label} <small>${mode==='single'?'默认':'深入'}</small></b><span>${desc}</span><em>${cost}</em></span>
-    <i aria-hidden="true">✓</i></button>`).join('');
-  $('mode-dialog').showModal();
-}
-
-function teamTabs() {
-  const form=$('settings-form').elements;
-  const show=form.team_mode.value==='groups', container=$('agent-teams');
-  container.hidden=!show;
-  if (!show) state.teamTab=0;
-  const tab=state.teamTab, teams=state.project.classroom?.teams || [];
-  const active=teams.find(t=>t.number===tab);
-  const count=zones();
-  replaceIfChanged(container, Array.from({length:count+1},(_,i)=>
-    `<button type="button" data-team-tab="${i}" aria-pressed="${tab===i}">${i?'第 '+i+' 组':'总课题组'}</button>`).join(''));
-  $('agent-topic').hidden=!show;
-  $('agent-topic').textContent=tab?active?.question || '每组 7 席。组内默认跟随本组主研究者，仅在分配到课题时调用。':
-    '总组开题并决定分题，最多 5 组。总组和各小组的 7 个角色都能单独选模型。';
-  return tab ? state.groupRoles.filter(r=>r.id.startsWith('g'+tab+'-')).map(r=>({...r,label:memberNames[r.id.split('-')[1]]})):state.roles;
-}
-
 function seatToolbar(label, p, role, tab=0, model='') {
-  const change=!p.busy && !p.demo?`<button type="button" class="text-button" data-seat-model="${tab}" data-open-role="${esc(role)}">调整模型</button>`:'';
+  const change=!tab && !p.busy && !p.demo?`<button type="button" class="text-button" data-seat-model="${tab}" data-open-role="${esc(role)}">调整模型</button>`:'';
   return `<div class="seat-head"><b>${esc(label)}</b>${change}</div>`+
     (model?'<div class="seat-models"><span>'+esc(model)+'</span></div>':'');
 }
@@ -155,9 +121,7 @@ function nameOfModel(p,role) {
 }
 function roundNotes(p,n) {
   const teams=p.classroom?.teams || [], team=findTeam(teams,n);
-  if (!teams.length) return `<div class="seat-head"><b>主研究者圆桌</b></div>
-    <p>总课题组先从你的目标出发，比较候选、决定分几组。每个小组完成自己的论证后，主研究者会在这里逐组提问并答辩。</p>
-    <p>如果一次问答引出新解释，两位相关主研会独立提出修改和反例。总组比较新题与原题，说明哪一个更值得优先研究。</p>`;
+  if (!teams.length) return '<p>当前项目没有圆桌记录。</p>';
   const rows=teams.flatMap(t=>t.exchanges || []).filter(pair=>!n||[pair.from,pair.to].includes(+n));
   const label=team?'第 '+n+' 组 · 主研究者圆桌':'主研究者圆桌';
   let text=team?seatToolbar(label,p,'g'+n+'-lead',+n,team.models?.lead || nameOfModel(p,'g'+n+'-lead')):
@@ -194,8 +158,7 @@ function groupNotes(p,n,r) {
   const team=findTeam(p.classroom?.teams || [],n), prefix='g'+n+'-', key=prefix+(r||'lead');
   const label='第 '+n+' 组'+(r?' · '+memberNames[r]:'');
   let body=seatToolbar(label,p,key,+n,r?(team?.models?.[r] || nameOfModel(p,key)):'');
-  if(!team) return body+'<p>这里是预留席位。总课题组开题后，主研究者按有意义的不同问题分组，最多 '+zones()+' 组。未分配课题的席位不会调用模型。</p>'+
-    '<p>可以先给本组选择主研究者。其余六个角色默认跟随本组，也可以单独设置。</p>';
+  if(!team) return body+'<p>没有这组的历史记录。</p>';
   body+='<h3>'+esc(team.question)+'</h3>';
   if(team.archived) body+='<p class="round-guide">讨论中已修改这个问题。这里保留当时的发言，当前问题请看研讨记录。</p>';
   if(!r) {
@@ -207,7 +170,7 @@ function groupNotes(p,n,r) {
   const entries=(team.steps||[]).filter(m=>!r||m.role===r||r==='lead'&&m.role==='roundtable');
   if(entries.length) body+=entries.map(m=>noteBubble(m.title,m.text)).join('');
   else body+='<p class="muted">'+(r?esc(workOf[r]||workOf[seats[localRoles.indexOf(r)]]) :
-       p.can_continue?'这是当前分题。你可以先在对话里调整方向，点“继续”后各组分别研究。':'这里会显示本组的讨论、查证和答辩。')+'</p>';
+       '这组没有留下讨论记录。')+'</p>';
   if(team.exchanges?.length) body+='<button type="button" class="text-button" data-seat="round-'+n+'">查看本组圆桌问答 ›</button>';
   return body;
 }
@@ -439,24 +402,6 @@ function bindClassroom() {
   $('send-seat').addEventListener('click',e=>{
     $('classroom-dialog').close(); addressDraft(e.currentTarget.dataset.recipient);
   });
-  $('mode-budget').addEventListener('click',()=>{$('mode-dialog').close();openSettings('budget');});
-  $('mode-options').addEventListener('click',e=>{
-    const value=e.target.closest('[data-pick-mode]')?.dataset.pickMode;
-    if (!value) return;
-    $('mode-dialog').close();
-    configure({multi_agent:true,team_mode:value}).catch(handleError);
-  });
-  $('team-mode').addEventListener('change',()=>{
-    $('settings-form').elements.multi_agent.checked=true;
-    state.teamTab=0;
-  });
-  $('agent-teams').addEventListener('click',e=>{
-    const team=e.target.closest('[data-team-tab]');
-    if (!team) return;
-    state.teamTab=Number(team.dataset.teamTab);
-    renderAgents();
-    $('agent-teams').querySelector('[data-team-tab="'+state.teamTab+'"]')?.focus({preventScroll:true});
-  });
   $('room-scene').addEventListener('click',e=>{
     const seat=e.target.closest('[data-seat]')?.dataset.seat;
     if (!seat) return;
@@ -468,7 +413,7 @@ function bindClassroom() {
     const team=e.target.closest('[data-seat-model]');
     if (!team || state.project.busy) return;
     $('classroom-dialog').close();
-    openSettings('agents',Number(team.dataset.seatModel));
+    openSettings('agents');
     const row=$('agent-grid').querySelector('[data-role="'+team.dataset.openRole+'"]');
     row?.scrollIntoView({block:'nearest'});
     row?.querySelector('select')?.focus({preventScroll:true});

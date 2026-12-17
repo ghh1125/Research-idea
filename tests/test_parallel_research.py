@@ -15,7 +15,7 @@ from research_idea.agent_budget import begin_attempt, finish_attempt, usage
 from research_idea.backend_errors import ProviderError
 from research_idea.backend_types import BackendError, BackendResult
 from research_idea.backends.common import run_cli
-from research_idea.cli import build_parser, execution_config
+from research_idea.cli import build_parser
 from research_idea.config import DEFAULTS, load_config, write_config
 from research_idea.controller import BudgetExhausted, Controller
 from research_idea.demo import DemoBackend
@@ -214,12 +214,10 @@ class ParallelTests(unittest.TestCase):
         self.assertEqual(self.store.get('calls_used'), 1)
 
     def test_cli_budget_setting_and_invalid_values(self):
-        args = build_parser().parse_args(['resume', '--project', str(self.store.project),
-                                          '--team-mode', 'groups', '--group-parallelism', '2'])
-        updated, changed = execution_config(args, self.store.project)
-        self.assertTrue(changed)
-        write_config(self.store.project, updated)
-        self.assertEqual(load_config(self.store.project)['group_parallelism'], 2)
+        with patch('sys.stderr'), self.assertRaises(SystemExit):
+            build_parser().parse_args(['resume', '--project', str(self.store.project), '--group-parallelism', '2'])
+        write_config(self.store.project, dict(self.config, group_parallelism=2))
+        self.assertEqual(load_config(self.store.project)['team_mode'], 'single')
         for bad in (0, 6, 2.5, True, '3'):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'group_parallelism'):
                 write_config(self.store.project, {'group_parallelism': bad})

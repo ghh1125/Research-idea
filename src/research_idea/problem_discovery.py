@@ -272,6 +272,10 @@ def develop_problem_pool(controller, context, check_refs, pool=None):
     pool = pool or explore_problem_pool(controller, context, check_refs)
     work = _development_work(controller, pool, context) if supplied_pool else None
     context = work['context'] if work else context
+    if not grouped(controller.config) and controller.store.get('group_session'):
+        # A legacy project may have stopped halfway through a group discussion.
+        from .team_memory import archive_discussion
+        archive_discussion(controller.store, controller.store.get('question_cycle') or {})
     controller.store.set_many({'problem_reviews': {}, 'problem_review_models': {},
                                'problem_review_cards': [], 'current_problem_changes': [], 'group_session': {}})
     if grouped(controller.config):

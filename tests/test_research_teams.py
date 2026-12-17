@@ -76,6 +76,22 @@ class TeamTests(unittest.TestCase):
     def run_stage(self, advance=False):
         self.controller().run_questions(interactive=True, continue_problem=advance)
 
+    def test_resume_archives_interrupted_group_work_and_uses_one_team(self):
+        self.run_stage()
+        checkpoint = self.store.get('problem_checkpoint')
+        self.assertTrue(checkpoint['current']['problem_seeds'])
+        self.assertEqual(classroom(self.store, checkpoint, Citations.from_store(self.store),
+                                   False, self.cfg)['teams'], [])
+        session = {'phase': 'drafts', 'teams': {'first': {'number': 1, 'question': 'Earlier question'}}}
+        self.store.set('group_session', session)
+        write_config(self.project, dict(self.cfg, team_mode='groups'))
+        self.cfg = load_config(self.project)
+        self.run_stage(True)
+        self.assertFalse(self.store.get('group_session'))
+        self.assertNotIn('group_draft', self.backend.stages())
+        history = discussion_lookup(self.store, self.store.get('problem_checkpoint'), '上一轮第 1 组的课题是什么？')
+        self.assertEqual(history['archived_roundtable']['groups'][0]['question'], 'Earlier question')
+
     def test_single_default_independent_author_has_no_draft_and_no_extra_checkpoint(self):
         self.assertTrue(self.cfg['multi_agent'])
         self.assertEqual(self.cfg['team_mode'], 'single')
@@ -916,16 +932,21 @@ class TeamTests(unittest.TestCase):
         self.assertEqual(limit(DEFAULTS, 'max_calls'), 200)
         self.assertEqual(limit(DEFAULTS, 'max_seconds'), 18000)
 
-    def test_batch_options_respect_mode_and_inheritance(self):
-        args = build_parser().parse_args(['run', '--project', str(self.project), '--team-mode', 'groups',
-            '--agent-model', 'g3-reader=codex:check@xhigh', '--agent-model', 'brainstorm=claude:sonnet',
-            '--max-calls', '55', '--max-seconds', '0'])
+    def test_batch_options_do_not_reactivate_hidden_assignments(self):
+        write_config(self.project, dict(self.cfg, team_mode='groups', agent_models={
+            'g3-reader': dict(backend='codex', model='check', reasoning_effort='xhigh')}))
+        args = build_parser().parse_args(['run', '--project', str(self.project), '--team-mode', 'single',
+            '--agent-model', 'brainstorm=claude:sonnet', '--max-calls', '55'])
         updated, changed = execution_config(args, self.project)
         self.assertTrue(changed)
         write_config(self.project, updated)
         cfg = load_config(self.project)
-        self.assertEqual((cfg['group_max_calls'], cfg['group_max_seconds']), (55, 0))
-        self.assertEqual(cfg['max_calls'], 200)
+        self.assertEqual((cfg['team_mode'], cfg['max_calls'], cfg['max_seconds']), ('single', 55, 18000))
+        self.assertEqual(cfg['agent_models']['brainstorm']['model'], 'sonnet')
+        with self.assertRaisesRegex(ValueError, '多课题组模式已暂停'):
+            parse_assignment(cfg, 'g3-reader=codex:check@xhigh')
+        # Keep the dormant engine and historical routing independently testable.
+        cfg['team_mode'] = 'groups'
         cfg['backend'] = 'codex'
         for stage in ('screen_papers', 'plan_problem_reading', 'read_problem_source'):
             self.assertEqual(stage_role(stage, 3), 'g3-reader')
@@ -938,13 +959,15 @@ class TeamTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write_config(self.project, dict(cfg, group_max_calls=bad))
 
-    def test_web_switch_and_compact_delivery_keep_history_and_avoid_infinite_json(self):
+    def test_archived_groups_stay_readable_without_reopening_group_launches(self):
         web = WebWorkspace(self.project.parent)
         self.addCleanup(web.close)
-        snap = web.configure(self.project.name, {'team_mode': 'groups', 'agent_models': {
-            'g1-reader': dict(backend='claude', model='alternate')}})
-        self.assertEqual((snap['max_calls'], snap['max_seconds']), (0, 0))
-        self.cfg.update(team_mode='groups')
+        with self.assertRaisesRegex(ValueError, '多课题组模式已暂停'):
+            web.configure(self.project.name, {'team_mode': 'groups'})
+        self.cfg.update(team_mode='groups', agent_models={'g1-reader': dict(backend='claude', model='alternate')})
+        write_config(self.project, self.cfg)
+        snap = web.snapshot(self.project.name)
+        self.assertEqual((snap['max_calls'], snap['max_seconds']), (200, 18000))
         self.controller().run_questions()
         export_report(self.store)
         compact = web.snapshot(self.project.name, compact=True)
@@ -958,7 +981,9 @@ class TeamTests(unittest.TestCase):
         after = web.configure(self.project.name, {'team_mode': 'single'})
         self.assertEqual(after['max_calls'], 200)
         self.assertEqual(after['calls'], compact['calls'])
-        self.assertIn('g1-reader', after['config']['agent_models'])
+        self.assertNotIn('g1-reader', after['config']['agent_models'])
+        self.assertIn('g1-reader', load_config(self.project)['agent_models'])
+        self.assertEqual(after['classroom']['teams'], compact['classroom']['teams'])
 
     def test_web_new_research_from_offline_classroom_uses_a_real_connection(self):
         self.store.set('demo', True)

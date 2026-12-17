@@ -226,12 +226,12 @@ Each project has its own `research.toml`. Keys are read only from environment va
 
 ### Model assignments
 
-Select `/agents single` (default) or `/agents groups` and then `/agent`. In the browser open **设置 → 成员与模型**. Each of the five team slots has a `lead`, `brainstorm`, `reader`, `evidence`, `value`, `critic` and `score`. Prefix the member with `g1-` through `g5-`. A member inherits its own lead, and a lead inherits the project model. Central roles use the project model unless overridden. See [team roles and examples](teams.md).
+Use `/agents on` (default) to collaborate or `/agents off` for the lead alone. Set models with `/agent` or **设置 → 成员与模型**. The [seven roles](teams.md) share the project model unless you override them.
 
 Use **个人上限** on the member row or edit the corresponding section of `research.toml` while idle. Each dispatched model attempt, including retries and output repair, counts once. Time covers the member's model calls. Cache hits cost nothing. A missing or zero value leaves that dimension to the project budget.
 
 ```toml
-[agent_limits.g1-lead]
+[agent_limits.prior]
 max_calls = 13
 max_seconds = 1290
 ```
@@ -240,9 +240,7 @@ To prepare a project without sending a prompt, repeat `--agent-model` for each o
 
 ```sh
 research-idea start "How do agents adapt to changing environments?" \
-  --project ./research-projects/adaptation --team-mode groups \
-  --agent-model g2-critic=claude:sonnet \
-  --agent-model g5-score=claude:sonnet \
+  --project ./research-projects/adaptation --multi-agent \
   --agent-model prior=codex:gpt-6.1-sol@high \
   --agent-model score=claude:sonnet --setup-only
 ```
@@ -254,9 +252,6 @@ backend = "codex"
 model = "gpt-6.1-sol"
 reasoning_effort = "high"
 multi_agent = true
-team_mode = "groups"
-group_max_calls = 0
-group_max_seconds = 0
 
 [agent_models.prior]
 backend = "codex"
@@ -357,7 +352,7 @@ auto_search = true
 constraints = "One 24 GB GPU; two weeks; small-scale fine-tuning allowed; no ground-truth answers at inference"
 ```
 
-- `single` defaults to 200 calls and 300 minutes, with positive limits. `groups` defaults to uncapped totals. Set `group_max_calls` or `group_max_seconds` to a positive integer to cap it. Zero restores unlimited in either group field. The two modes share consumed usage. `max_followup_reads = 0` disables additional follow-ups.
+- `max_calls` and `max_seconds` must be positive. The defaults are 200 calls and 300 minutes. Previous multi-group configurations resume with one team, using the lower of the positive limits for each budget.
 - `max_calls` persistently counts backend `generate` calls, including structured-output repairs. API requests use at most three HTTP attempts and record known attempts; request counts internal to CLI backends are unknown.
 - `max_seconds` counts cumulative controller runtime, checked and saved at task boundaries. Force-killing a process may lose time since the last checkpoint. It is not an operating-system-wide billing limit.
 - New Codex projects created with `start` or `init` allow 1,200 seconds per call, as in chat. Other batch backends default to 180 seconds. An explicit `--timeout-s` or a saved timeout takes precedence. Each call is also limited by the time left in the project.

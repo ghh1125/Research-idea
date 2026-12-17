@@ -5,8 +5,7 @@ from datetime import datetime
 from pathlib import Path
 import sys
 
-from .agent_models import grouped
-from .config import DEFAULTS, RESEARCH_TIMEOUT_S, budget_key, load_config
+from .config import DEFAULTS, RESEARCH_TIMEOUT_S, load_config
 from .store import Store
 from .search_scope import recent_defaults
 
@@ -147,15 +146,9 @@ def configure_launch(args):
             if conference_policy == 'latest' else '按所设日期窗口筛选。') + '可在对话中用 /date 修改。')
     if args.constraints is None:
         args.constraints = ask('资源限制（如单卡24GB、两周；未知可回车）', cfg['constraints'])
-    mode = dict(cfg)
-    if getattr(args, 'team_mode', None):
-        mode.update(team_mode=args.team_mode, multi_agent=True)
-    if getattr(args, 'multi_agent', None) is not None:
-        mode.update(multi_agent=args.multi_agent)
     budget = {'max_papers': 6, 'max_candidates': 1, 'timeout_s': RESEARCH_TIMEOUT_S,
-              **{k: DEFAULTS[budget_key(mode, k)] for k in ('max_calls', 'max_seconds')}}
-    summary = ('多课题组，调用和累计时长不限' if grouped(mode) else
-               f'{budget["max_calls"]}次调用 / {budget["max_seconds"] // 60}分钟')
+              'max_calls': DEFAULTS['max_calls'], 'max_seconds': DEFAULTS['max_seconds']}
+    summary = f'{budget["max_calls"]}次调用 / {budget["max_seconds"] // 60}分钟'
     selection = choose('运行预算', [f'背景正文最多6篇 / 1个优先问题 / {summary}', '沿用项目设置', '逐项设置'], 1 if existing else 0)
     labels = {'max_papers': '背景正文选读上限', 'max_candidates': '优先问题数',
               'max_calls': '模型调用上限', 'max_seconds': '累计运行秒数上限', 'timeout_s': '单次模型调用超时秒数'}
@@ -166,9 +159,8 @@ def configure_launch(args):
             setattr(args, key, value)
         elif selection == 2:
             while True:
-                unlimited = budget_key(mode, key) != key
-                raw = ask(labels[key] + ('（0 不限）' if unlimited else ''), str(cfg[budget_key(mode, key)]))
-                if raw.isdecimal() and (unlimited or int(raw) > 0):
+                raw = ask(labels[key], str(cfg[key]))
+                if raw.isdecimal() and int(raw) > 0:
                     setattr(args, key, int(raw))
                     break
                 print('请输入正整数。')

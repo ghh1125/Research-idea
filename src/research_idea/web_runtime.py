@@ -17,8 +17,8 @@ import tempfile
 import time
 import uuid
 
-from .config import load_config, write_config, budget_key
-from .agent_models import MODEL_FIELDS, for_stage, model_info, model_label, validate_choice
+from .config import load_config, write_config, budget_key, single_team_settings
+from .agent_models import GROUPS_PAUSED, GROUP_ROLES, MODEL_FIELDS, for_stage, model_info, model_label, validate_choice
 from .judgments import CONFIDENCE, IMPACT, SOURCE_SCOPE, assessment_sources, current_decisions
 from .conversation import memory_text, transcript
 from .locking import project_lock
@@ -28,7 +28,7 @@ from .store import Store
 from .landscape import research_mode, source_records
 
 
-SETTINGS = {*MODEL_FIELDS, 'team_mode', 'group_max_calls', 'group_max_seconds', 'group_parallelism',
+SETTINGS = {*MODEL_FIELDS, 'team_mode',
             'agent_models', 'agent_limits', 'max_calls', 'max_seconds', 'timeout_s',
             'max_papers', 'max_candidates', 'constraints', 'auto_search', 'multi_agent',
             'search_results_per_query', 'search_date_mode', 'strategy_months', 'novelty_months',
@@ -189,7 +189,7 @@ class WebWorkspace:
     def create(self, title='', model=None, effort=None, *, inherit=None):
         if not isinstance(title, str) or len(title) > 8000:
             raise ValueError('研究方向最多 8000 字')
-        previous = load_config(self.project(inherit)) if inherit else None
+        previous = single_team_settings(load_config(self.project(inherit))) if inherit else None
         # A synthetic demonstration has no connection settings to copy.
         if previous and previous['backend'] == 'demo':
             previous = None
@@ -373,7 +373,8 @@ class WebWorkspace:
                      (not busy and result['can_continue'] and index == 2))):
                 result['classroom']['mailbox'] = mailbox(store, cfg)
             result.update(reading_views(store, checkpoint, citations, status == 'completed', cfg))
-            result.update(config={k: cfg[k] for k in PUBLIC_SETTINGS}, path=str(project),
+            public = single_team_settings(cfg)
+            result.update(config={k: public[k] for k in PUBLIC_SETTINGS}, path=str(project),
                           server_codex=(cfg['codex_bin'] == self.codex_bin and
                                         (cfg['codex_profile'] or None) == (self.profile or None)),
                           checkpoint_time=checkpoint.get('created_at'),
@@ -393,6 +394,8 @@ class WebWorkspace:
             store.close()
 
     def configure(self, ident, values):
+        if isinstance(values, dict) and values.get('team_mode', 'single') != 'single':
+            raise ValueError(GROUPS_PAUSED)
         if not isinstance(values, dict) or not values or set(values) - SETTINGS:
             raise ValueError('不支持的设置字段')
         if 'search_venues' in values:
@@ -406,6 +409,13 @@ class WebWorkspace:
             self.require_idle(ident)
             with project_lock(project):
                 cfg = load_config(project)
+                # Editing today's seven roles must not erase archived assignments.
+                for key in ('agent_models', 'agent_limits'):
+                    if isinstance(values.get(key), dict):
+                        if GROUP_ROLES.keys() & values[key].keys():
+                            raise ValueError(GROUPS_PAUSED)
+                        archived = {k: v for k, v in cfg[key].items() if k in GROUP_ROLES}
+                        values = {**values, key: {**archived, **values[key]}}
                 if values.get('backend', cfg['backend']) != cfg['backend']:
                     cfg.update(model='', reasoning_effort='')
                 cfg.update(values)

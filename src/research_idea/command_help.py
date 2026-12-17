@@ -25,7 +25,6 @@ BUDGET_LABELS = {
     'max_candidates': '优先问题数量',
     'max_calls': '模型调用上限',
     'max_seconds': '累计时间（秒）',
-    'group_parallelism': '多课题组同时运行的任务上限（1–5，默认 3，1 为依次运行）',
     'timeout_s': '单次调用超时（秒）',
 }
 
@@ -50,10 +49,9 @@ COMMAND_HELP = (
         '不带参数查看当前条件；带文字会整体替换已保存的资源条件，供后续分析使用。\n'
         '这里的时间和资源描述用于研究讨论；程序调用上限由 /budget 设置。',
         ('/constraints', '/constraints 单张24GB GPU，两周，可小规模微调')),
-    CommandHelp('研究与讨论', '/agents [single|groups|on|off]', '选择单课题组或多课题组答辩。',
-        '默认 single 独立构思、四位评审和评分。groups 总组开题并提出分题，每组 7 个角色，最多 5 组。方向讨论后分别研究、主研究者圆桌答辩、总组复核。\n'
-        '多课题组默认不限总调用与时间，可用 /budget 设限。on 恢复上次模式，off 关闭多 Agent。设置不会重跑已完成的步骤。',
-        ('/agents', '/agents single', '/agents groups', '/agents on', '/agents off')),
+    CommandHelp('研究与讨论', '/agents [on|off]', '查看成员分工，开启或关闭协作。',
+        '默认由主研究者和独立构思者提出方向，四位评审复核，评分员独立评分。off 仅用主研究者，on 恢复单课题组协作。设置不会重跑已完成的步骤。',
+        ('/agents', '/agents on', '/agents off')),
     CommandHelp('研究与讨论', '/run [研究方向]', '开始调研，或从已保存的进度继续。',
         '使用当前主题检索、阅读和分析，会调用模型。新项目也可直接附上研究方向。\n'
         '交互研究先暂停讨论方向，再暂停讨论深入后的问题；暂停时请用 /continue 推进。\n'
@@ -79,7 +77,7 @@ COMMAND_HELP = (
     CommandHelp('模型与账户', '/agent [角色 [连接方式 模型 [强度]|inherit]]', '给每个角色单独选择厂商和模型。',
         '直接输入 /agent 逐步选择。main 主研究者，brainstorm 独立构思，prior 已有工作，evidence 证据来源，value 问题价值，alternative 替代解释，score 评分。\n'
         '可选 codex、claude、openai、anthropic、deepseek 或 api（项目 API）。各角色材料会发给所选厂商，费用由各连接分别结算。\n'
-        '用 inherit 恢复跟随主研究者。/agents 查看分配。/agent g1-lead 设置第 1 组主研究者。组内其余席位默认跟随本组，可分别设置 g1-brainstorm、g1-reader、g1-evidence、g1-value、g1-critic、g1-score。组号 1 到 5。只调整设置不会重跑已完成的步骤。',
+        '用 inherit 恢复跟随主研究者。/agents 查看分配。只调整设置不会重跑已完成的步骤。',
         ('/agent', '/agent score claude sonnet', '/agent value codex gpt-6.1-sol high', '/agent score inherit')),
     CommandHelp('模型与账户', '/model [模型ID|inherit]', '选择主模型，或直接指定模型 ID。',
         '不带参数打开选择菜单；也可以手动填写当前后端与账户支持的模型 ID。\n'
@@ -131,7 +129,7 @@ COMMAND_HELP = (
         ('/why', '/why brainstorm', '/why g1', '/why joint', '/why evidence', '/why score')),
     CommandHelp('记录与结果', '/score [run|compare]', '查看评分、补评，或匿名比较多组原案。',
         '/score 只读本版评分。缺少评分、标准更新或换模型后，/score run 可评最终主张。\n'
-        '完成多组研究后，/score compare 比较答辩前的原案，解释优先选择和可能改变选择的事实。\n'
+        '已有多组研究记录时，/score compare 比较答辩前的原案，解释优先选择和可能改变选择的事实。\n'
         '两种评阅各自通常调用 1 次，复用已有评阅免费，不改动选题。',
         ('/score', '/score run', '/score compare')),
     CommandHelp('记录与结果', '/report', '查看当前保存的研究主张。',
@@ -162,11 +160,10 @@ COMMAND_HELP = (
     CommandHelp('项目与设置', '/budget [设置项 数值]', '查看或修改调用、时间和选文上限。',
         '不带参数列出当前值；修改时每次传一个设置项和一个整数。\n'
         + '\n'.join(f'{key}：{label}' for key, label in BUDGET_LABELS.items())
-        + '\nmax_seconds 和 timeout_s 的单位是秒；单组默认 200 次调用、18000 秒（300 分钟）。多组默认不限，两种上限可分别设为 0 恢复不限。\n'
+        + '\nmax_seconds 和 timeout_s 的单位是秒；默认 200 次调用、18000 秒（300 分钟）。\n'
         '调用包括讨论、研究、格式修复与失败重试；等待重试计入时间，等待用户输入不计入。\n'
         '提高上限不会清零已用预算；用 /run 恢复中断的研究，/new 开始新的计数。',
-        ('/budget', '/budget max_calls 200', '/budget max_seconds 18000', '/budget max_papers 6',
-         '/budget group_parallelism 3')),
+        ('/budget', '/budget max_calls 200', '/budget max_seconds 18000', '/budget max_papers 6')),
     CommandHelp('项目与设置', '/output [目录|default]', '查看或更改结果保存的父目录。',
         '不带参数显示位置；传目录会保存设置，有结果时重新导出，原文件保留；default 恢复默认。\n'
         '文件夹名固定为 idea-时间戳；同一项目继续运行沿用原名称。\n'

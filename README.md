@@ -33,45 +33,38 @@ flowchart TD
     A["Your goal, constraints and corrections"] --> B["Shared literature search and reading"]
     B --> C["Lead researcher · start from the goal"]
     B --> D["Independent researcher · start from complementary evidence"]
-    C --> E["Compare proposals · in group mode four reviewers and a scorer advise the lead"]
+    C --> E["Compare proposals"]
     D --> E
     E --> F["1 · Direction discussion"]
-    F -->|Continue in single mode| G["Develop each question and consult four reviewers"]
-    F -->|Continue in group mode| H["Up to five teams · seven roles per question"]
-    H --> I["Roundtable of team leads, then central review"]
+    F -->|Continue| G["Develop each question and consult four reviewers"]
     G --> J["Compare importance, novelty, evidence and feasibility"]
-    I --> J
     J --> K["2 · Problem discussion"]
     K -->|Continue| L["Short idea card and independent assessment"]
     L -.-> M["Full report on request"]
     classDef discuss fill:#e6f4ed,stroke:#6caa90,color:#174936
     classDef work fill:#eff6ff,stroke:#93b4d6,color:#243c55
     class F,K discuss
-    class B,C,D,E,G,H,I,J,L work
+    class B,C,D,E,G,J,L work
 ```
 
-| Mode | When to use it | Project defaults |
+| Collaboration | Who participates | Project defaults |
 | --- | --- | --- |
-| **Single group** · `/agents single` | Start here. Compare ideas, check the best existing responses and get an independent assessment. | 200 calls, 300 minutes |
-| **Multiple groups** · `/agents groups` | Explore competing explanations in depth. Each team argues for a question and answers objections from reviewers and peers. | No total call or time cap. Set your own in **预算与存储** or with `/budget`. |
+| **Single team** · `/agents on` | The lead, an independent researcher, four reviewers and a scorer. Enabled by default. | 200 calls, 300 minutes |
+| **Lead only** · `/agents off` | The lead works alone to reduce model calls. Saved role settings are kept. | 200 calls, 300 minutes |
 
-Choose **多课题组** before you start to include the opening review. The lead decides how many distinct topics merit a team, up to five. You can revise these directions in the first discussion. Switching at that pause keeps earlier work and applies the new mode to the remaining steps. At each of the two discussions, send as many corrections as you want. Click **继续** or type `/continue` to advance.
+Change collaboration under **设置 → 成员与模型**. At either discussion, send as many corrections as you want. Click **继续** or type `/continue` to advance. Multi-group runs are paused. You can still read saved discussions. Older projects resume with one team and finite project limits.
 
 **What would change if we knew the answer?** Each candidate names the strongest existing response and a plausible competing explanation. The discussion identifies an observation or property that could tell them apart, how to obtain it, and the assumption most likely to fail. The final proposition briefly explains where to start and why it could work.
 
 **How independent brainstorming works.** Both authors receive your original goal, corrections and papers. The second starts with results or limitations underused in the first synthesis, without seeing the first author's proposals. All the sources remain available for checking. The chair combines ideas only when the underlying question and consequence coincide. `/why brainstorm` shows the original proposals, decisions and reasons for setting one aside.
 
-**What can the roundtable discover?** Leads ask one question of each peer and defend their own claim. If an exchange suggests a prediction that neither team could make alone, both authors propose a revision and a counterexample independently. The central panel can drop the idea or compare it with the strongest original proposal. The recorded decision explains what the new question adds and how to obtain the key evidence. [Team roles, memory and costs](docs/teams.md).
-
-**What survives a long discussion?** The project saves messages, decisions, sources and debate records in SQLite. Ask about one group to recover its objections, incoming questions and outgoing questions with the replies. Ask about all groups to compare the whole roundtable. Research corrections follow the work through scoring. A request about this reply alone expires after the reply.
+**What survives a long discussion?** Messages, decisions and sources are saved in SQLite. Corrections to the research goal carry through to scoring. A request for one reply expires after that reply. [Team roles and memory](docs/teams.md).
 
 **Why did an agent pick this question?** Open **为什么这样判断** in the Web app or enter `/why`. See the evidence behind a judgment, which step depends on an assumption and what would change the conclusion. A question can earn a high score even when its proposed explanation is tentative. The three confidence labels reflect the agent’s own assessment. Reading them costs no calls.
 
-**Choose a model for each role.** In **设置 → 成员与模型** or with `/agent`, change just the reviewers you want. For example, keep Codex for the research and use Claude Code for the final score. A local role follows its team lead, who initially uses the project model. [Model setup and examples](#6-models-and-backends).
+**Choose a model for each role.** In **设置 → 成员与模型** or with `/agent`, change just the roles you want. You can keep Codex for research and use Claude Code for the final score. [Model setup and examples](#6-models-and-backends).
 
 **How strong is the idea?** Open **Idea 评分** or enter `/score`. The independent scorer explains what would change if the claim held, what its refutation would teach, which observation could distinguish competing explanations and when the evidence would remain inconclusive. Scores are advisory.
-
-**Which question should I pursue first?** After a multi-group study, choose **比较各组原案** or enter `/score compare`. The central scorer compares anonymous pre-defense claims against the original literature. It identifies the best next question, the idea with the greatest upside and what would change its choice. This optional comparison usually takes one call and leaves the roundtable decision intact.
 
 **Different starting points need different reasoning.** A broad direction invites comparison of distinct important questions. An existing, coherent idea calls for refining its whole argument. A request to critique a problem calls for examining its premises and the strongest existing responses. The system makes this interpretation before search, shows it briefly, and lets you correct it in ordinary conversation.
 
@@ -103,7 +96,7 @@ The discussion also distinguishes the outcome you care about from what can be ob
 
 **Synthesize across papers and compare competing explanations.** Alongside individual paper analyses, the system records what major approaches rely on, what progress they have enabled, and what might happen when their conditions change. These observations inform problem discovery. Deeper analysis compares possible causes of the same difficulty and existing responses to each, explaining how different causes would change the research focus. It does not force a claim that every approach shares the same weakness when the sources do not support one.
 
-**Read for a decision.** A reading request names the fact that could change a conclusion. With local sources only, a group can inspect supplied full text. The author answers the strongest objection and explains which part of the claim changed. In the single group, an additional reading can lead to a focused revision. Both modes retain successful work across interruptions.
+**Read for a decision.** Each reading request names the fact that could change a conclusion. The researcher explains which judgment the new evidence affects and revises it as needed. Completed steps can be reused after interruptions.
 
 Search favors short concepts and synonyms. If a long natural-language arXiv query returns few results, the system makes one keyword expansion within the same field and date filters, then ranks by relevance. Explicit query syntax and full-title queries are preserved.
 
@@ -249,7 +242,7 @@ The browser opens **http://127.0.0.1:8769/** automatically. Keep the terminal op
 
 Use `research-idea web --projects ./research-projects --output ./results` to choose the project root and the output directory for new research. Existing CLI projects share their SQLite records and checkpoints. The first Web project starts with Codex and `gpt-6-astra`. New projects inherit the active project's settings, including model assignments. Use **设置 → 成员与模型** to select providers and models. Closing the browser leaves research running. Stop preserves completed checkpoints. The service listens only on loopback and checks origins and session tokens for writes. See the [Web guide](docs/web-workbench.md).
 
-**The browser opens directly in the seminar room.** Choose a mode in the room and click a researcher or the roundtable to read the discussion. The activity log shows decisions and papers. While a stage accepts feedback, choose **主研分派** to let the lead route it, or address one team or everyone. A receipt names the members who used it in a later turn. At a discussion pause, send a regular message to revise the current step and click **继续** to move on.
+**The browser opens directly in the seminar room.** Click a researcher to see their work. The activity log shows decisions and papers. When **发给** appears, send feedback to the lead. At a discussion pause, send a message to revise the current step and click **继续** to move on.
 
 ### CLI: start a research run directly
 
@@ -265,11 +258,9 @@ research-idea start "How can interactive environments help LLM agents keep learn
 To explore the seminar room without an account, run both commands in the same directory. Open the demo from the top-left project list and select a member. The demo uses synthetic materials and makes no model calls. Click **新建研究** to start your own project.
 
 ```bash
-research-idea demo --team-mode groups --project ./research-projects/demo-groups
+research-idea demo --project ./research-projects/demo
 research-idea web
 ```
-
-To try single mode instead, run `research-idea demo --project ./research-projects/demo`.
 
 ## 5. CLI commands and settings
 
@@ -314,10 +305,10 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/topic [direction]` | View or set the topic before research starts; use /new to change topics after tasks exist. | `/topic`<br>`/topic Multi-agent collaboration` |
 | `/input PATH` | Send a UTF-8 text file (up to 128 KiB) as one discussion message. Calls the model. | `/input ./brief.txt` |
 | `/constraints [text]` | View resource constraints, or replace them with new text for later research. | `/constraints One 24GB GPU, two weeks` |
-| `/agents [single\|groups\|on\|off]` | Show or change modes. New projects start in single mode. `off` disables collaboration. `on` restores the saved mode. | `/agents`<br>`/agents single`<br>`/agents groups`<br>`/agents off` |
+| `/agents [on\|off]` | Show settings, enable single-team collaboration or work with the lead alone. | `/agents`<br>`/agents on`<br>`/agents off` |
 | `/agent [role [backend model [effort]]]` | Choose a role and model interactively or set one directly. `inherit` restores the link to the lead. | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
-| `/why [role]` | Read the selection rationale, both drafts (`brainstorm`), a team's defense (`g1` through `g5`), the joint decision (`joint`), a review (`prior`, `evidence`, `value`, `alternative`) or the score rationale. | `/why`<br>`/why brainstorm`<br>`/why g1`<br>`/why joint`<br>`/why score` |
-| `/score [run\|compare]` | Read the saved score for free. `run` assesses the finished claim or applies a new rubric or model. `compare` reviews two or more teams' original ideas together. Each review has its own cache. | `/score`<br>`/score run`<br>`/score compare` |
+| `/why [role]` | Inspect the decision, independent proposals, reviews or score rationale. | `/why`<br>`/why brainstorm`<br>`/why prior`<br>`/why score` |
+| `/score [run\|compare]` | Read a saved score for free or request an assessment. `compare` is for archived projects with multiple teams. | `/score`<br>`/score run`<br>`/score compare` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |
 | `/stop` | Stop the active task while keeping completed work. While input is hidden, press Ctrl+C instead. | `/stop` |
@@ -418,17 +409,16 @@ For **about 30–40 abstract readings, up to 6 representative background reads, 
 
 | Stage or resource | Estimate |
 | --- | --- |
-| Through the first discussion | About 14–22 calls in single mode, 19–27 in groups, usually 20–80 minutes |
+| Through the first discussion | About 14–22 calls, usually 20–80 minutes |
 | Single group, complete run | Roughly 34–62 calls, 50–160 minutes |
-| Multiple groups, 2–5 directions | Allow about 55–125 calls and 90–360 minutes |
 
-These estimates include literature searches and some reading. With two directions, core reasoning takes 12 calls in single mode and 36 in groups. Five groups use 66 core calls, including ten for the roundtable. A joint question adds three calls only when an exchange warrants it. Automatic routing adds one per batch of messages. Reading, user turns, repairs and retries are extra. [See the calculation](docs/teams.md).
+These estimates include search and reading. Additional reading, discussion, repairs and retries can increase usage.
 
 An ordinary discussion turn usually adds one model call. A turn requiring literature may also need search planning, reading, and updated analysis. Each problem or specific follow-up question selects a small number of additional papers as needed, usually at most two. All calls share the overall budget. Successful checkpoints are reused when resuming.
 
 Full texts are read in selected sections as needed; idea development uses the resulting analyses and source evidence. Search request logs and section indexes are summarized in the ideation context, while full indexes, locations, and records remain in the project for targeted reading. Source quotations, applicable conditions, and citation locations are preserved. Reading summaries avoid repeated explanations; use `/details` for full analysis and `/evidence` for full evidence. `[context]` shows input characters, not tokens or the account's context limit.
 
-Single mode defaults to **200 calls and 300 minutes**. Multiple groups default to **uncapped total calls and runtime**. Usage accumulates across the project, including discussion, repairs and retries. Switching mode changes the active limits and keeps prior usage. Individual request timeouts, stop controls, retry limits and provider charges still apply. Existing projects keep their saved settings. Raise a limit and use `/run` to resume.
+New projects default to **200 calls and 300 minutes**. Usage accumulates across the project, including discussion, repairs and retries. Old projects retain any stricter positive multi-group budget when they return to one team. Raise a limit and use `/run` to resume.
 
 ### Budgets and recovery
 
@@ -437,13 +427,9 @@ Single mode defaults to **200 calls and 300 minutes**. Multiple groups default t
 | Paper metadata results per query | `/budget search_results_per_query 20` | 20 |
 | Background body-reading ceiling | `/budget max_papers 6` | Up to 6, not a quota; abstract reading is separate and targeted follow-up shares the total budget |
 | Number of priority problems | `/budget max_candidates 1` | 1; compare different problems before choosing a focus |
-| Call limit for the current mode | `/budget max_calls 200` | Single 200, groups unlimited |
-| Cumulative runtime in seconds | `/budget max_seconds 18000` | Single 300 minutes, groups unlimited |
-| Remove both group limits in group mode | `/budget max_calls 0` and `/budget max_seconds 0` | Zero is accepted for these two group limits only |
+| Project call limit | `/budget max_calls 200` | 200 |
+| Cumulative runtime in seconds | `/budget max_seconds 18000` | 300 minutes |
 | Timeout per model call in seconds | `/budget timeout_s 1200` | 20 minutes |
-| Concurrent tasks in multi-group mode | `/budget group_parallelism 3` | 1–5, default 3. Set 1 to run in sequence. |
-
-In **Settings → 预算与存储 → 同时运行的任务数**, choose how many independent model calls can run at once. The room highlights all active members. Each group still reviews its own claim, and every lead receives the full set of questions before the defense. If your provider limits concurrent requests, stop the run, lower this number and resume the same project. Completed tasks remain cached. Calls in progress may have to be repeated.
 
 The footer's **“调用 3/200” means the project has used 3 model calls out of a limit of 200**, not that it has read three papers. Discussion, research, structured-output repair, and failed retries share the budget. You can raise the limit and continue after reaching it.
 
@@ -513,8 +499,6 @@ Every subcommand has a description, argument help, and examples. Use `research-i
 | Positional topic / `--topic-file ./brief.txt` | Supply a topic directly or through a UTF-8 file; choose one |
 | `--papers ./papers paper.pdf` | Import PDF, TXT, Markdown, paper JSON, or a directory |
 | `--constraints "Resource constraints"` | Record equipment, time, data, and other constraints |
-| `--team-mode single` / `--team-mode groups` | Select a single research group or a joint defense. Supply `--max-calls` and `--max-seconds` to cap the active mode. |
-| `--group-parallelism 3` | Limit simultaneous independent model calls in multi-group mode. This does not change how many groups the lead selects. |
 | `--multi-agent` / `--no-multi-agent` | Enable or disable independent brainstorming, reviews and automatic scoring. New projects default to enabled. |
 | `--literature-preset ai-recent` | Use recent conferences and CS arXiv |
 | `--date-mode rolling --strategy-months 12 --novelty-months 6` | Set rolling arXiv windows; conference date policy is separate |
@@ -566,33 +550,24 @@ Use `/output` to inspect the result location at any time. Successful tasks can b
 
 ## 6. Models and backends
 
-**Choose how models are shared.** The project lead (`main`) handles conversation, shared research, final selection and writing. Each central role can override the project model. Each team can set a different lead and override any member individually.
+**Choose how models are shared.** The lead (`main`) handles conversation, shared research, selection and writing. Other members follow the lead unless you assign a model.
 
 | Role | What it checks |
 | --- | --- |
-| `brainstorm` | Independent ideas at the start and a cross-group review after the roundtable |
-| `g1-lead` | Group 1’s argument, revision, questions to all other teams and defense |
-| `g1-brainstorm` | A separate account of the same question without seeing the draft |
-| `g1-evidence` | Access to signals and the assumptions that could invalidate them |
-| `g1-value` | Importance of the question and consequences of a good answer |
-| `g1-critic` | Competing explanations and ways to tell them apart |
-| `g1-score` | Independent assessment of the revised local claim |
-| `g1-reader` | Closest work and any focused search, screening and reading needed |
+| `brainstorm` | Develop an independent proposal before seeing the lead’s draft |
 | `prior` | How far the closest work has already gone |
 | `evidence` | Whether you can obtain the evidence needed to answer the question |
 | `value` | What the answer would change |
 | `alternative` | Which competing explanation could change the selection |
-| `score` | Quality of the finished claim, plus initial proposals in groups mode |
+| `score` | Independently assess the final claim |
 
-Replace `g1` with `g2` through `g5`. An unused seat costs nothing. In **设置 → 成员与模型** or the `/agent` menu, choose the central group or one team, then a member. Use models available through your own accounts.
+Select a member in **设置 → 成员与模型** or the `/agent` menu. Use models available through your own accounts.
 
 ```text
-/agents groups
+/agents on
 /agent brainstorm claude sonnet
-/agent g1-lead codex gpt-6.1-sol high
-/agent g2-critic claude sonnet
-/agent g2-reader codex gpt-6.1-sol high
-/agent g5-score claude sonnet
+/agent prior codex gpt-6.1-sol high
+/agent score claude sonnet
 /agents
 ```
 
@@ -651,7 +626,7 @@ Every guide has an English default and a Simplified Chinese version. The languag
 
 | Guide | Contents |
 | --- | --- |
-| [Research groups and joint defenses](docs/teams.md) | What each role sees, who answers whom and how the call budget works |
+| [Team roles and saved discussions](docs/teams.md) | Who participates, how memory works and how to read earlier discussions |
 | [Web workbench](docs/web-workbench.md) | Browser controls, attachments, discussion, settings, and recovery |
 | [Advanced usage](docs/advanced-usage.md) | Installation, paper imports, skills, backend protocols, and budgets |
 | [Research workflow](docs/workflow.md) | Broad reading, problem discovery, two discussions, and final framing |

@@ -250,19 +250,6 @@ progress::-moz-progress-bar { background: #5e9b86; border-radius: 8px; }
 .choice:focus-within { outline: 2px solid #81b4a1; }
 .choice .icon { width: 16px; height: 16px; position: absolute; left: 9px; pointer-events: none; }
 .choice .icon:last-child { left: auto; right: 7px; width: 13px; height: 13px; }
-.agent-control { display: inline-flex; position: relative; }
-#quick-agents { gap: 6px; white-space: nowrap; }
-#quick-agents i { width: 21px; height: 13px; border-radius: 9px; background: #bbc5c0; padding: 2px; }
-#quick-agents i::after { display: block; content: ""; width: 9px; height: 9px; border-radius: 50%; background: white; transition: transform .15s; }
-#quick-agents[aria-pressed=true] { color: var(--green); background: var(--tint); }
-#quick-agents[aria-pressed=true] i { background: var(--green); }
-#quick-agents[aria-pressed=true] i::after { transform: translateX(8px); }
-#agent-tip {
-  position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%);
-  background: #183c32; color: white; line-height: 1.65; font-size: 13px; width: 236px;
-  padding: 10px 13px; border-radius: 10px; z-index: 3; visibility: hidden; pointer-events: none;
-}
-.agent-control:hover #agent-tip, #quick-agents:focus-visible + #agent-tip { visibility: visible; }
 #send { width: 38px; height: 38px; border-radius: 50%; background: var(--green); color: white; margin-left: auto; }
 #send:disabled { background: #bdd8cc; opacity: 1; }
 #send .icon { width: 21px; height: 21px; }
@@ -582,14 +569,6 @@ input[type=file]::file-selector-button { background: var(--tint); color: var(--f
   .choice { max-width: none; flex: 0 1 auto; }
   .choice select { font-size: 12px; padding: 0 19px 0 6px; }
   .choice .icon:last-child { right: 4px; width: 11px; }
-  #quick-agents { gap: 0; padding: 0 7px; }
-  #quick-agents span { display: none; }
-  #quick-agents { padding: 0 5px; gap: 4px; }
-  #quick-agents i { width: 16px; height: 10px; }
-  #quick-agents i::after { width: 6px; height: 6px; }
-  #quick-agents[aria-pressed=true] i::after { transform: translateX(6px); }
-  #quick-agents[aria-pressed=true] { box-shadow: inset 0 0 0 1px #94c4af; }
-  #agent-tip { left: auto; right: -40px; transform: none; }
   #suggestions { margin: 18px auto 0; gap: 7px; }
   #suggestions button { font-size: 12px; padding: 8px; gap: 4px; }
   #suggestions .icon { width: 15px; height: 15px; }
@@ -631,7 +610,6 @@ input[type=file]::file-selector-button { background: var(--tint); color: var(--f
   #next-action .primary { padding-inline: 8px; }
   .choice select { padding-left: 4px; font-size: 11px; }
   .report-tools .button { padding-inline: 5px; }
-  #quick-agents i { display: none; }
 }
 @media (max-height:620px) {
   .home .desk { padding-block: 10px 22px; }

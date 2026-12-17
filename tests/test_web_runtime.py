@@ -13,7 +13,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from research_idea.config import load_config
+from research_idea.config import load_config, write_config
 from research_idea.locking import project_lock
 from research_idea.store import Store
 from research_idea.web import make_server
@@ -116,11 +116,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertNotIn('api_key_env', p['config'])
         self.assertTrue(p['config']['multi_agent'])
         self.assertEqual(p['config']['team_mode'], 'single')
-        self.assertEqual(p['config']['group_parallelism'], 3)
         endpoint = '/api/projects/'+p['id']+'/settings'
-        self.assertEqual(self.request('POST', endpoint, {'group_parallelism': 2})[0], 200)
-        self.assertEqual(self.request('POST', endpoint, {'group_parallelism': 8})[0], 400)
-        self.assertEqual(load_config(Path(p['path']))['group_parallelism'], 2)
+        for key, value in [('group_parallelism', 2), ('group_max_calls', 0), ('group_max_seconds', 0)]:
+            self.assertNotIn(key, p['config'])
+            self.assertEqual(self.request('POST', endpoint, {key: value})[0], 400)
+        for patch_values in ({'team_mode': 'groups'}, {'agent_limits': {'g1-lead': {'max_calls': 8}}},
+                             {'agent_models': {'g1-lead': {'backend': 'codex', 'model': 'hidden'}}}):
+            self.assertEqual(self.request('POST', endpoint, patch_values)[0], 400)
+        self.assertEqual(load_config(Path(p['path']))['team_mode'], 'single')
         status, changed = self.request('POST', '/api/projects/'+p['id']+'/settings',
                                        {'reasoning_effort':'high', 'max_calls':90, 'multi_agent': True})
         self.assertEqual(status, 200)
@@ -141,7 +144,7 @@ class RuntimeTests(unittest.TestCase):
         from research_idea.store import now
         p = self.create(title='跨领域问题讨论')
         api = '/api/projects/' + p['id']
-        cfg = {'team_mode': 'groups', 'agent_limits': {'g1-lead': {'max_calls': 13, 'max_seconds': 1290}}}
+        cfg = {'agent_limits': {'main': {'max_calls': 13, 'max_seconds': 1290}}}
         status, changed = self.request('POST', api+'/settings', cfg)
         self.assertEqual(status, 200, changed)
         self.assertEqual(changed['config']['agent_limits'], cfg['agent_limits'])
@@ -158,8 +161,8 @@ class RuntimeTests(unittest.TestCase):
             store.close()
         before = self.get(p['id'])
         box = before['classroom']['mailbox']
-        self.assertIn('g1', box['targets'])
-        args = dict(recipient='g1', channel=box['channel'], message='请重点看来源是否独立。')
+        self.assertEqual(['main'], box['targets'])
+        args = dict(recipient='main', channel=box['channel'], message='请重点看来源是否独立。')
         self.assertEqual(self.request('POST', api+'/actions', dict(args, action='intervene'),
                                       {'X-Research-Token': 'wrong'})[0], 403)
         for change, code in (({'channel': 'past'}, 409), ({'recipient': 'g5'}, 409), ({'message': 'a'*2001}, 400)):
@@ -182,14 +185,18 @@ class RuntimeTests(unittest.TestCase):
         p = self.create(title='模型分工')
         project = '/api/projects/'+p['id']
         session = self.request('GET', '/api/session')[1]
+        self.assertNotIn('group_roles', session)
         self.assertEqual([item['id'] for item in session['roles']],
                          ['main', 'brainstorm', 'prior', 'evidence', 'value', 'alternative', 'score'])
         self.assertIn('deepseek', [item['id'] for item in session['providers']])
         with patch.object(self.server.workspace, 'work') as worker:
             status, reply = self.action(p['id'], 'chat', message='/agent')
             self.assertEqual((status,reply['ui'],reply['panel']), (202,'settings','agents'))
-            status, reply = self.action(p['id'], 'chat', message='/agent g2-critic')
-            self.assertEqual((status,reply['ui'],reply['team']), (202,'settings',2))
+            for command in ('/agent g2-critic', '/agents groups', '/agent g1-lead claude foo'):
+                status, reply = self.action(p['id'], 'chat', message=command)
+                self.assertEqual(status, 400, reply)
+                self.assertIn('多课题组模式已暂停', reply['error'])
+            worker.assert_not_called()
             self.assertEqual(self.request('POST', project+'/models', {'backend':'claude'},
                                           {'X-Research-Token':''})[0], 403)
             status, info = self.request('POST', project+'/models', {'backend':'claude'})
@@ -220,6 +227,33 @@ class RuntimeTests(unittest.TestCase):
             self.assertNotIn('score',self.get(p['id'])['config']['agent_models'])
             self.assertIn('score',self.get(inherited['id'])['config']['agent_models'])
             worker.assert_not_called()
+
+    def test_old_groups_are_inactive_and_do_not_transfer_to_a_new_project(self):
+        p = self.create(title='旧研究')
+        path = Path(p['path'])
+        old = dict(load_config(path), team_mode='groups', group_max_calls=24, group_max_seconds=540,
+                   agent_models={'g1-lead': {'backend': 'claude', 'model': 'old'}},
+                   agent_limits={'g1-lead': {'max_calls': 9}})
+        write_config(path, old)
+        before = (path / 'research.toml').read_bytes()
+        view = self.get(p['id'])
+        self.assertEqual((view['config']['team_mode'], view['max_calls'], view['max_seconds']), ('single', 24, 540))
+        self.assertEqual(view['config']['agent_models'], {})
+        self.assertEqual(view['config']['agent_limits'], {})
+        self.assertEqual((path / 'research.toml').read_bytes(), before)
+        status, child = self.request('POST', '/api/projects', {'inherit': p['id']})
+        self.assertEqual(status, 201, child)
+        child_config = load_config(Path(child['path']))
+        self.assertEqual(child_config['team_mode'], 'single')
+        self.assertEqual(child_config['agent_models'], {})
+        self.assertEqual(child_config['agent_limits'], {})
+        self.assertEqual(child_config['max_calls'], 24)
+        self.assertEqual(self.action(p['id'], 'chat', message='/agent score claude new')[0], 202)
+        current = load_config(path)
+        self.assertEqual(current['agent_models']['score']['model'], 'new')
+        self.assertEqual(current['agent_models']['g1-lead']['model'], 'old')
+        self.assertEqual(current['agent_limits'], old['agent_limits'])
+        self.assertEqual(current['team_mode'], 'single')
 
     def test_new_project_inherits_model_assignments_and_review_switch_independently(self):
         p = self.create()

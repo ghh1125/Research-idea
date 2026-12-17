@@ -13,30 +13,28 @@ The browser opens `http://127.0.0.1:8769/`. Keep the terminal running the servic
 ## Getting started
 
 1. Open the project menu or choose **新建研究** at the top left. Enter a direction, observation or question. The example buttons place an editable draft in the input.
-2. Select single or multiple groups in the room. Choose each member's model and effort in **设置 → 成员与模型**. Send a first message to discuss the goal.
+2. Choose members' models and effort in **设置 → 成员与模型**. Turn off **启用多 Agent 协作** to use only the lead. Send a first message to discuss the goal.
 3. Once the goal is clear, click **Start literature research** above the input. The six steps above the discussion show your progress.
 4. At **Direction discussion**, open the background and existing approaches, then expand individual questions. Ask for changes as often as you like. Click **Continue deeper analysis** when ready.
 5. At **Problem discussion**, expand a priority question to see its rationale and closest papers. Open **复核意见** to inspect the decision, then switch among prior work, access to evidence, importance and rival explanations. **带回讨论，编辑后发送** appends an objection to your draft for you to edit. Only sending it starts a new turn.
 6. Open the short idea in the log. Choose **主张** for the full argument, score, sources and Markdown download.
 
-**A normal message revises the current step. Continue advances it.** Send or clear drafts before continuing. The browser stores the draft and destination separately for each project. If a group finishes or the topic changes, choose the destination again.
+**A normal message revises the current step. Continue advances it.** Send or clear drafts before continuing. The browser keeps each project’s drafts separate.
 
 Click **?** beside the input for the guide. The Web app uses Chinese controls. The most important labels appear below alongside the English descriptions.
 
 ## Follow the seminar and join in
 
-The main view is the seminar room. Active participants light up together. Click a member for their argument or a colored area for the team's question. **研讨日志** shows research actions, skills, papers and messages. Click a row to inspect it. **全部记录** opens the longer history.
+Click a highlighted member in the seminar room to see their argument. **研讨日志** records actions, skills, papers and replies. Select an entry for details or open **全部记录** for the full history.
 
-Under **设置 → 预算与存储 → 同时运行的任务数**, choose a limit of 1 to 5 for independent model requests in multi-group mode. Start with 3. Choose 1 if the provider only allows one request at a time. Stop the research before changing the setting, then resume in the same project.
-
-When **发给** appears, you can leave a note of up to 2,000 characters. **主研分派** lets the central lead choose relevant teams. **主研究者** reaches the lead alone, **所有组** includes the central group, and the numbered options address individual teams. While the direction discussion is paused, **直接讨论** is the default. The other options queue feedback for the next stage after you click Continue.
+When **发给** appears, you can send up to 2,000 characters to the lead. At a discussion pause, type your changes directly.
 
 **已排队** means queued. **已带入** records who received the note in a completed turn. The note cannot edit a running call and does not directly influence quote extraction or independent scores. For a lasting correction, send a regular discussion message.
 
-Open **主研圆桌** to see the original recommendations, cross-group analysis and questions with replies. Selecting an individual lead at the table filters both directions of the exchange. With five groups, this shows eight of the twenty pairs. The central reviewers read the debate afterward. The discussion can still change the recommendation. [Team guide](teams.md).
+Saved projects with a roundtable still show the original questions, replies and decisions under **主研圆桌**. New sessions and resumed research run with one team.
 
 1. Click **调整模型** in a member’s details or go to **设置 → 成员与模型**. You can set the lead, independent author, four reviewers and scorer separately.
-2. In group mode choose **第 1 组** through **第 5 组**, then select the member. Unassigned members follow the local lead. An unassigned lead uses the project model. Only teams with a topic run.
+2. Select a member. By default each member uses the lead’s model.
 3. Choose a connection, model and supported effort. Click **保存设置** to apply changes or **取消** to discard. A new connection clears that row's former model and effort.
 4. Expand **个人上限** to cap this member's calls or model time in minutes. Leave it blank for the project budget alone. Changes affect future calls. Existing statements retain the model originally used.
 
@@ -52,11 +50,11 @@ The browser requests model lists for selected connections. Codex reads the local
 | Change paper dates and venues | Settings → Literature scope and reading | Use rolling months or fixed dates; venues can independently use their latest public edition. |
 | Adjust paper and problem counts | Settings → Literature scope and reading | The first pass covers up to 40 abstracts. Full texts are read as needed, within the same budget. |
 | Specify hardware, data or time constraints | Settings → General → Resources and research constraints | Leave unknown conditions blank. |
-| Switch research mode | **单课题组** or **多课题组** in the room | Switching at the first pause keeps existing directions. Choose groups before research for a full opening review. |
+| Turn collaboration on or off | **设置 → 成员与模型 → 启用多 Agent 协作** | Turn it off to work with the lead alone. Saved assignments are kept. |
 | See who is speaking | Click a member or the activity log | Reading recorded statements costs no calls. |
 | Understand a decision | Expand **为什么这样判断** in a question, review, claim or score | Check the evidence and the assumption behind it. **追问这条判断 · 放入草稿** puts a follow-up in the composer for you to edit and send. |
 | Assess a completed idea | **给 Idea 打分**, then **Idea 评分** | Usually 1 call for a new assessment. Viewing a saved score is free. |
-| Compare teams after completion | **主张 → 比较各组原案**, then **查看原案对照** | The central scorer compares at least two anonymous pre-defense claims. One call usually covers all teams. See which question to pursue, which could have the biggest impact, and what would change that choice. |
+| Compare archived proposals | **主张 → 比较各组原案** | Only for earlier completed projects with at least two teams. Requesting a new comparison uses the scoring model. |
 | Add local papers | **＋** beside the input → Paper materials | Supports PDF, TXT, Markdown, and paper JSON. Imported materials become available to subsequent research. |
 | Provide a long research brief | **＋** → Research brief | UTF-8 TXT/Markdown enters the input for review before sending. |
 | Inspect search, skills and analysis | Activity log → All records → Process | Search entries by keyword or category and open their details. |
@@ -71,7 +69,7 @@ The browser requests model lists for selected connections. Codex reads the local
 
 You can select up to 10 attachments at once, totaling 8 MB. PDF import requires local `pdftotext`; scanned documents need extractable text first. Importing does not call the model. Papers are not merged merely because their titles are similar; repeated imports are deduplicated by existing source identifiers.
 
-Single mode defaults to **200 model calls and 300 minutes**. Multiple groups default to **no total cap**. To set a cap, open **设置 → 预算与存储 → 多课题组** and enter calls or minutes. Blank means unlimited in those two fields. Time waiting for your reply does not count. Switching modes keeps the usage already incurred. A new research project inherits settings and begins at zero.
+New projects default to **200 model calls and 300 minutes**. Set positive limits in **设置 → 预算与存储**. Resuming retains usage and respects stricter saved limits.
 
 ## Stopping, resuming, and storage
 

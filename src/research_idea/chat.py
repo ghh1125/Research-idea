@@ -14,7 +14,7 @@ import sqlite3
 import sys
 import time
 
-from .config import load_config, write_config, budget_key, limit_text, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
+from .config import load_config, write_config, single_team_settings, budget_key, limit_text, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
 from .interactive import read_topic_file
 from .locking import project_lock
 from .store import Store
@@ -24,12 +24,12 @@ from .conversation import memory_text, history_text
 from .citations import Citations, EVIDENCE_ID
 from .output_paths import output_parent, saved_report
 from .command_help import BUDGET_LABELS, COMMANDS, COMMAND_SUMMARIES, help_text
-from .agent_models import (API_PRESETS, GROUP_ROLES, TEAM_LABELS, ROLE_LABELS, assignment_summary, connection_checks, effort_levels,
+from .agent_models import (API_PRESETS, GROUPS_PAUSED, GROUP_ROLES, TEAM_LABELS, ROLE_LABELS, assignment_summary, connection_checks, effort_levels,
                            model_label, validate_choice)
 from .model_discovery import provider_catalog
 
 INTRO = '''1. 输入你的研究方向，与模型讨论；第一条输入默认成为正式研究主题。
-2. /model 选择主模型，/reasoning 选择思考强度。/agent 给各角色选厂商和模型，/agents single 单课题组，/agents groups 多课题组。
+2. /model 选择主模型，/reasoning 选择思考强度。/agent 给各角色选厂商和模型，/agents 查看分工，/agents off 仅用主研究者。
 3. 对话中的补充会带入下一轮研究；/topic 查看主题，/constraints 保存资源条件。
 4. /scope ai-recent 使用各会议最新公开一届 + 近期 CS arXiv；/date 调整范围，/papers 路径 导入论文。
 5. /budget 查看预算，准备好后输入 /run。讨论与研究共用本项目累计预算。
@@ -264,13 +264,10 @@ class Chat:
             raise ValueError('当前任务正在运行。可用 /status、/evidence、/stop；停止后再修改配置或发送消息。')
 
     def agents_status(self):
-        mode = self.cfg['team_mode']
-        description = ('总组开题，最多 5 组。每组 7 人独立研究，主研究者圆桌答辩后总组复核。' if mode == 'groups'
-                       else '先独立构思，再由四位评审复核，最后独立评分。')
-        return ((TEAM_LABELS[mode] + '已开启 · ' + description if self.cfg['multi_agent'] else '多 Agent 已关闭。')
+        return (('单课题组已开启 · 先独立构思，再由四位评审复核，最后独立评分。' if self.cfg['multi_agent'] else '多 Agent 已关闭。')
                 + f"\n总预算 · {limit_text(self.cfg, 'max_calls')} 次调用 / {limit_text(self.cfg, 'max_seconds', 60)} 分钟。设置不会重跑已完成的步骤。\n"
                 + assignment_summary(self.cfg)
-                + '\n/agents single 单课题组 · /agents groups 多课题组 · /agent 分配模型 · /agents off 关闭')
+                + '\n/agent 分配模型 · /agents on 开启协作 · /agents off 仅用主研究者')
 
     def settings(self, **updates):
         self.idle_required()
@@ -309,7 +306,7 @@ class Chat:
         if len(topic) > 128 * 1024 or '\x00' in topic:
             raise ValueError('输入过长或包含空字符')
         previous = self.project
-        cfg = load_config(previous)
+        cfg = single_team_settings(load_config(previous))
         project = previous.parent / ('chat-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
         project.mkdir(exist_ok=False)
         with project_lock(project):
@@ -736,12 +733,12 @@ class Chat:
                 '资源条件：' + resource_text(cfg['constraints']),
                 '用 /model、/reasoning、/date、/venues、/budget、/output 修改设置。']))
         elif command == '/agents':
-            if value.lower() in TEAM_LABELS:
-                self.settings(multi_agent=True, team_mode=value.lower())
-            elif value.lower() in {'on', 'off'}:
-                self.settings(multi_agent=value.lower() == 'on')
+            if value.lower() == 'groups':
+                raise ValueError(GROUPS_PAUSED)
+            if value.lower() in {'single', 'on', 'off'}:
+                self.settings(multi_agent=value.lower() != 'off')
             elif value:
-                raise ValueError('用 /agents single 或 /agents groups，/agents off 关闭。')
+                raise ValueError('用 /agents on 开启协作，/agents off 仅用主研究者。')
             else:
                 self.show('system', self.agents_status())
         elif command == '/constraints':

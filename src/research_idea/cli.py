@@ -11,7 +11,7 @@ import sys
 import time
 
 from . import __version__
-from .agent_models import PROVIDERS, active_role, connection_checks, parse_assignment
+from .agent_models import GROUPS_PAUSED, PROVIDERS, active_role, connection_checks, parse_assignment
 from .config import load_config, write_config, budget_key, limit as budget_limit, DEFAULTS, REASONING_EFFORTS, RESEARCH_TIMEOUT_S
 from .controller import Controller, BudgetExhausted
 from .backend_types import BackendError
@@ -203,7 +203,7 @@ def execution_config(args, project):
         changed = True
     for key in ("backend", "model", "codex_bin", "codex_profile", "reasoning_effort", "constraints",
                 "search_results_per_query", "max_papers", "max_candidates", "max_rounds", "max_calls", "max_seconds",
-                "timeout_s", "group_parallelism", "auto_search"):
+                "timeout_s", "auto_search"):
         value = getattr(args, key, None)
         if value is not None:
             cfg[budget_key(cfg, key)] = (_binary_setting(value) if key == "codex_bin" else
@@ -365,6 +365,13 @@ def execute_skills(args):
             store.close()
 
 
+def _single_team(value):
+    # Accept old single-team launchers without offering a mode picker.
+    if value != 'single':
+        raise argparse.ArgumentTypeError(GROUPS_PAUSED)
+    return value
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="research-idea",
         description="从文献梳理背景、现有方法、重要问题与动机，形成研究主张。",
@@ -401,7 +408,7 @@ def build_parser():
         p.add_argument("--backend", choices=list(PROVIDERS), default=None,
                        help="主研究者连接方式。未单独设置的 Agent 跟随主研究者。")
         p.add_argument("--agent-model", action="append", metavar="ROLE=BACKEND:MODEL[@EFFORT]",
-                       help="指定 brainstorm、prior、evidence、value、alternative、score 或小组角色（如 g1-critic）。可重复，如 score=claude:sonnet，score=inherit 恢复跟随。")
+                       help="指定 brainstorm、prior、evidence、value、alternative、score。可重复，如 score=claude:sonnet，score=inherit 恢复跟随。")
         p.add_argument("--model", default=None, help="后端与账户支持的模型 ID，例如 gpt-6.1-sol；省略时沿用项目设置")
         p.add_argument('--output', dest='output_dir', type=Path,
                        help='结果父目录；程序自动创建 idea-时间戳 文件夹')
@@ -410,10 +417,7 @@ def build_parser():
         p.add_argument("--constraints", default=None, help="设备、时间、数据等研究资源条件；包含空格时加引号")
         p.add_argument("--multi-agent", action=argparse.BooleanOptionalAction, default=None,
                        help="独立构思、四位评审和最终评分。默认开启，--no-multi-agent 可关闭")
-        p.add_argument("--team-mode", choices=("single", "groups"),
-                       help="single 单课题组（默认），groups 多课题组联合答辩。多组默认不限总调用和时长，可用 --max-calls 和 --max-seconds 单独设限。")
-        p.add_argument("--group-parallelism", type=int, choices=range(1, 6),
-                       help="多课题组同时进行的独立模型任务数，默认 3。选择 1 即依次运行。")
+        p.add_argument("--team-mode", type=_single_team, help=argparse.SUPPRESS)
         for name, help_text in (("search-results-per-query", "每个查询召回的论文记录数，不是精读篇数"), ("max-papers", "背景正文选读上限；摘要泛读独立，后续定向补读共用总预算"), ("max-candidates", "优先问题数量；系统先比较不同问题再决定重点"),
                                 ("max-rounds", "Revision-round limit"), ("max-calls", "累计模型调用次数上限，默认 200；包括讨论、分析、修复和重试"),
                                 ("max-seconds", "累计运行时间上限，单位秒；默认 18000，即 300 分钟"),
@@ -535,8 +539,7 @@ def build_parser():
     p = command("demo", "运行合成材料的离线演示，不联网、不调用真实模型。",
                 'research-idea demo --project ./research-projects/demo')
     project_arg(p)
-    p.add_argument('--team-mode', choices=('single', 'groups'),
-                   help='演示单课题组或多课题组。切换演示模式会用合成材料重新展示讨论。')
+    p.add_argument('--team-mode', type=_single_team, help=argparse.SUPPRESS)
     p.add_argument('--output', type=Path, help='结果父目录；用于保存离线演示报告')
     return parser
 

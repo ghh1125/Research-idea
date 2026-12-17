@@ -35,6 +35,13 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(set(references) - set(ids), set())
         self.assertEqual(controls - set(ids) - dynamic, set())
         self.assertEqual(external, [])
+        html = (ASSETS / 'index.html').read_text(encoding='utf-8')
+        for old_control in ('team-mode', 'quick-agents', 'mode-dialog', 'data-pick-mode', 'agent-teams',
+                            'group_parallelism', 'group_max_calls', 'group_minutes', 'team_mode'):
+            self.assertNotIn(old_control, html)
+            self.assertNotIn(old_control, source)
+        self.assertIn('name="multi_agent"', html)
+        self.assertIn('id="agent-enabled"', html)
 
 
 @unittest.skipUnless(shutil.which('node'), 'Node is optional for renderer checks')
@@ -82,16 +89,18 @@ const p={config:{multi_agent:true,team_mode:'groups',backend:'codex',model:'new'
       brainstorm_models:{brainstorm:'original author'}},busy:false,can_continue:true,stage:2};
 const stage=schoolScene(p);
 assert(stage.includes('data-seat="brainstorm"'));
-assert.equal((stage.match(/待分题/g)||[]).length,5);
+assert(!stage.includes('待分题'));
 assert.equal((stage.match(/class="npc /g)||[]).length,7);
-assert(stage.includes('总课题组'));
-assert(stage.includes('主研圆桌'));
+assert(!stage.includes('总课题组'));
+assert(!stage.includes('主研圆桌'));
 assert(speakerNote(p,'brainstorm').includes('Independent &lt;script&gt; text'));
 assert(speakerNote(p,'brainstorm').includes('original author'));
 const single=schoolScene({...p,config:{...p.config,team_mode:'single'}});
 assert(!single.includes('待分题'));
 assert.equal((single.match(/class="npc /g)||[]).length,7);
 assert(single.includes('data-seat="score"'));
+p.config.team_mode='single';
+p.classroom.phase='complete';
 p.classroom.teams=[1,2,3,4,5].map(number=>({number,question:'Question '+number,models:{critic:'original critic'},
    steps:[{title:'本组查证',role:'reader',text:'[Paper](https://example.org/paper) <b>'}]}));
 p.classroom.teams[1].exchanges=[{from:1,to:2,contrast:'Difference',question:'Why?',reply:'Because',effect:'Effect <script>'}];
@@ -119,9 +128,12 @@ assert(meeting.includes('Reason &lt;script&gt;'));
 assert(meeting.indexOf('Cross-group insight') < meeting.indexOf('Why?'));
 assert(!speakerNote(p,'round-1').includes('Selected?'));
 const detail=speakerNote(p,'g2');
-for (const part of ['Question 2','本组查证','https://example.org/paper','&lt;b&gt;','original critic','data-seat-model="2"'])
+for (const part of ['Question 2','本组查证','https://example.org/paper','&lt;b&gt;','original critic'])
   assert(detail.includes(part),part);
 assert(!speakerNote(p,'g2-critic').includes('本组查证'));
+assert(!speakerNote(p,'g2-critic').includes('data-seat-model'));
+assert(!speakerNote(p,'round-2').includes('data-seat-model'));
+assert(speakerNote(p,'main').includes('data-seat-model'));
 assert(speakerNote(p,'g2-reader').includes('本组查证'));
 p.classroom.active={group:2,role:'g2-reader',label:'查阅正文',stage:'read_problem_source'};
 assert(!schoolScene(p).includes(' working'));
@@ -366,7 +378,7 @@ assert.equal(JSON.stringify(editedSettings(controls,cfg)),'{"max_calls":240}');
 Object.assign(cfg,{max_calls:240,team_mode:'groups',group_max_calls:0,group_max_seconds:0,group_parallelism:3});
 Object.assign(controls,{team_mode:{value:'groups'},group_max_calls:{value:''},group_minutes:{value:''},
                         group_parallelism:{value:'2'}});
-assert.equal(JSON.stringify(editedSettings(controls,cfg)),'{"group_parallelism":2}');
+assert.equal(JSON.stringify(editedSettings(controls,cfg)),'{}');
 ''')
 
     def test_markdown_links_code_and_report_disclosures_are_safe_and_readable(self):

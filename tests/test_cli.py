@@ -64,19 +64,51 @@ class CLIIntegrationTests(unittest.TestCase):
         self.assertEqual(resumed['research_brief'], brief)
         self.assertEqual(resumed['question_brief_provenance'], report['question_brief_provenance'])
 
-    def test_demo_can_show_both_research_modes_without_an_account(self):
-        def demo(mode):
-            answer = self.call('demo', '--project', self.project, '--team-mode', mode)
-            self.assertEqual(answer.returncode, 0, answer.stderr)
-            return json.loads(Path(json.loads(answer.stdout)['json']).read_text())
-        groups = demo('groups')
-        self.assertTrue(groups['demo'])
-        self.assertEqual(groups['group_session']['phase'], 'complete')
-        self.assertEqual(len(groups['group_session']['teams']), 2)
-        self.assertEqual(demo('groups')['calls_used'], groups['calls_used'])
-        single = demo('single')
+    def test_group_launch_is_rejected_before_setup_or_model_access(self):
+        for name in ('start', 'run', 'resume', 'chat', 'demo'):
+            with self.subTest(name=name):
+                result = self.call(name, '--project', self.project, '--team-mode', 'groups')
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('多课题组模式已暂停', result.stderr)
+                self.assertFalse(self.project.exists())
+                help_page = self.call(name, '--help')
+                self.assertEqual(help_page.returncode, 0)
+                self.assertNotIn('--team-mode', help_page.stdout)
+                self.assertNotIn('--group-parallelism', help_page.stdout)
+        answer = self.call('demo', '--project', self.project, '--team-mode', 'single')
+        self.assertEqual(answer.returncode, 0, answer.stderr)
+        single = json.loads(Path(json.loads(answer.stdout)['json']).read_text())
+        self.assertTrue(single['demo'])
         self.assertFalse(single['group_session'])
         self.assertTrue(single['brainstorm'])
+
+    def test_legacy_group_resume_uses_one_team_and_finite_budgets_without_editing_settings(self):
+        self.project.mkdir()
+        write_config(self.project, dict(DEFAULTS, backend='demo', team_mode='groups', auto_search=False,
+                                        group_max_calls=90, group_max_seconds=0))
+        store = Store(self.project)
+        try:
+            store.set_many({'topic': DEMO_TOPIC, 'demo': True})
+            import_papers(store, DEMO_PAPERS)
+        finally:
+            store.close()
+        config_path = self.project / 'research.toml'
+        original = config_path.read_bytes()
+        cfg = load_config(self.project)
+        self.assertEqual((cfg['team_mode'], cfg['max_calls'], cfg['max_seconds']), ('single', 90, 18000))
+        self.assertEqual(config_path.read_bytes(), original)
+        answer = self.call('resume', '--project', self.project)
+        self.assertEqual(answer.returncode, 0, answer.stderr)
+        report = json.loads(Path(json.loads(answer.stdout)['json']).read_text())
+        self.assertTrue(report['brainstorm'])
+        self.assertTrue(report['idea_score'])
+        self.assertFalse(report['group_session'])
+        store = Store(self.project, readonly=True)
+        try:
+            self.assertFalse(any(task['stage'].startswith(('group_', 'opening_', 'panel_'))
+                                 for task in store.db.execute('SELECT stage FROM tasks')))
+        finally:
+            store.close()
 
     def test_new_source_rebuilds_question_cycle_without_losing_archive(self):
         self.assertEqual(self.call("demo", "--project", self.project).returncode, 0)

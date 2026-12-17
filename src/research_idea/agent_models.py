@@ -53,6 +53,7 @@ GROUP_ROLES = {f'g{i}-{role}': f'第 {i} 组 · {label}'
                for i in range(1, MAX_GROUPS + 1) for role, label in GROUP_LABELS.items()}
 ASSIGNABLE = {**ROLE_STAGES, **GROUP_ROLES}
 TEAM_LABELS = {'single': '单课题组', 'groups': '多课题组'}
+GROUPS_PAUSED = '多课题组模式已暂停。请使用单课题组，或关闭多 Agent 协作。'
 
 
 def grouped(config):
@@ -130,6 +131,8 @@ def role_update(config, role, choice):
 def parse_assignment(config, spec):
     """Batch syntax: score=claude:sonnet or value=codex:model@high."""
     role, sep, raw = spec.partition('=')
+    if role in GROUP_ROLES and not grouped(config):
+        raise ValueError(GROUPS_PAUSED)
     if sep and raw == 'inherit':
         return role_update(config, role, None)
     provider, colon, model = raw.partition(':')
@@ -186,13 +189,9 @@ def model_key(config):
 
 def assignment_summary(config):
     lines = []
-    for role, label in {**ROLE_LABELS, **GROUP_ROLES}.items():
+    for role, label in ROLE_LABELS.items():
         choice = config if role == 'main' else config.get('agent_models', {}).get(role)
-        if role in GROUP_ROLES and not choice:
-            continue
         lines.append(f'{label} ({role}) · {model_label(choice) if choice else "跟随主研究者"}')
-    if grouped(config):
-        lines.append('每组 7 席。/agent g1-lead 设置第 1 组主研究者，组内其他席位默认跟随本组。用 /agent 单独调整，组号 1 到 5。')
     return '\n'.join(lines)
 
 
@@ -200,6 +199,8 @@ def connection_checks(config):
     """Summarize prerequisites for explicitly chosen connections without authenticating."""
     checks = {}
     for role, choice in {'main': model_info(config), **config.get('agent_models', {})}.items():
+        if role in GROUP_ROLES and not grouped(config):
+            continue
         backend = choice['backend']
         if backend == 'demo':
             continue

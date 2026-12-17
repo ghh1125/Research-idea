@@ -4,11 +4,11 @@
 
 Check software regressions separately from live model behavior. `tests/test_discussion_focus.py` verifies follow-up persistence, restart, failed-attempt recovery, final commit after reading, compatibility with older pauses, and that unanswered questions do not block `/continue`. These tests do not establish that the model understands correctly.
 
-## Compare a single group with a joint defense
+## Compare collaboration with a lead working alone
 
-In two projects, use the same topic, source snapshot, model settings, constraints and user decisions. Use `/agents single` in one and `/agents groups` in the other before starting. Record which initial proposals each mode keeps. For a controlled comparison of later work, confirm identical directions. Record model calls, prompt sizes, elapsed time and retrieved sources separately. Mask mode names, model names and scores. Vary the order in which readers see the two discussions. To isolate independent brainstorming, compare the two original proposals in `/why brainstorm` with the chosen directions.
+Start separate projects with `/agents on` and `/agents off`. Use the same topic, sources, models, constraints and user decisions. Compare which proposals survive. To isolate later changes, confirm identical directions at the first pause. Record calls, input sizes, elapsed time and sources. Hide the settings and scores when comparing the results, and alternate reading order. In the collaborative project, inspect both initial proposals with `/why brainstorm`.
 
-Check handoffs as well as conclusions. Ask about an unselected group, confirm that each objection has the matching reply, and change the premise. The next answer should use the revision. A repeated title or a high local score should have no deciding power. Compare value per call and the quality of the strongest objection before attributing a benefit to the extra roles.
+Check how the lead responds to an objection, then change a premise and see whether the next answer uses it. Compare the quality of the strongest objection and what each extra call contributed.
 
 - Could a reader state the important remaining problem after granting the best existing result?
 - Would the answer change a decision or explain a previously puzzling observation?

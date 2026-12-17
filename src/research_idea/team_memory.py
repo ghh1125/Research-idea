@@ -152,6 +152,18 @@ def _mentioned_groups(message):
     return {int(n) if n.isdigit() else '一二三四五'.index(n) + 1 for n in tags}
 
 
+def archive_discussion(store, previous):
+    """Keep past debate available without feeding it into a new analysis."""
+    if store.get('brainstorm') or store.get('group_session'):
+        current = store.get('problem_model') or {}
+        titles = {item['id']: item['question'] for item in current.get('opportunities', [])}
+        store.event('team_discussion_archived', {'created_at': previous.get('created_at'),
+            'brainstorm': store.get('brainstorm'), 'group_session': store.get('group_session'),
+            'selection': [{'question': titles.get(c['opportunity_id'], ''),
+                           'reason': c['selection_reason']} for c in current.get('selected_problems', [])],
+            'reviews': store.get('problem_reviews')})
+
+
 def _previous_hearing(store, message, mentioned):
     """Only an explicit request can reopen a discussion from a prior cycle.
 

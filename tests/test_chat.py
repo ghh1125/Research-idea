@@ -127,15 +127,24 @@ raise SystemExit(worker.main())
         self.assertIn('haiku', self.events[-1][1])
         self.assertNotIn('gpt-', self.events[-1][1])
 
-    async def test_group_picker_lists_only_the_seven_members_of_a_chosen_team(self):
-        await self.chat.handle('/agents groups')
-        pick = AsyncMock(side_effect=['第 5 组', 'g5-score', 'claude', 'sonnet'])
+    async def test_paused_group_commands_never_change_roles_or_start_work(self):
+        saved = load_config(self.project)
+        for command in ('/agents groups', '/agents GROUPS', '/agent g5-score', '/agent g2-lead claude sonnet'):
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, '多课题组模式已暂停'):
+                await self.chat.handle(command)
+        with self.assertRaises(ValueError):
+            await self.chat.handle('/budget group_parallelism 5')
+        self.assertEqual(load_config(self.project), saved)
+        self.assertFalse(self.chat.busy)
+        await self.chat.handle('/agents off')
+        await self.chat.handle('/agents single')
+        self.assertTrue(self.chat.cfg['multi_agent'])
+        pick = AsyncMock(return_value='')
         with patch.object(self.chat, 'pick', pick):
             await self.chat.handle('/agent')
-        self.assertEqual(len(pick.await_args_list[0].args[1]), 6)
-        self.assertEqual(len(pick.await_args_list[1].args[1]), 7)
-        self.assertTrue(all('g5-' in name for name in pick.await_args_list[1].args[1]))
-        self.assertEqual(load_config(self.project)['agent_models']['g5-score']['model'], 'sonnet')
+        pick.assert_awaited_once()
+        self.assertEqual(len(pick.await_args.args[1]), 7)
+        self.assertFalse(any('g1-' in label for label in pick.await_args.args[1]))
 
     async def test_optional_reviewer_setting_does_not_start_research(self):
         await self.chat.handle('/agents')

@@ -9,6 +9,7 @@ from copy import deepcopy
 import time
 
 from .store import digest, now
+from .team_memory import archive_discussion
 from .agent_models import model_info
 from .judgments import check_assessment
 
@@ -67,14 +68,7 @@ def _fresh_cycle(controller, previous):
     store = controller.store
     if previous:
         store.event('question_cycle_archived', previous)
-        if store.get('brainstorm') or store.get('group_session'):
-            current = store.get('problem_model') or {}
-            titles = {item['id']: item['question'] for item in current.get('opportunities', [])}
-            store.event('team_discussion_archived', {'created_at': previous.get('created_at'),
-                'brainstorm': store.get('brainstorm'), 'group_session': store.get('group_session'),
-                'selection': [{'question': titles.get(c['opportunity_id'], ''),
-                               'reason': c['selection_reason']} for c in current.get('selected_problems', [])],
-                'reviews': store.get('problem_reviews')})
+        archive_discussion(store, previous)
     brief = store.get('research_brief')
     if brief:
         archive = {'research_brief': brief, 'provenance': store.get('question_brief_provenance')}

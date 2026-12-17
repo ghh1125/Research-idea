@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from .agent_models import GROUP_LABELS, ROLE_LABELS, model_label, stage_role
+from .agent_models import GROUP_LABELS, ROLE_LABELS, grouped, model_label, stage_role
 from .idea_score import score_markdown
 from .presentation import activity_summary, stage_label
 from .research_teams import group_slots
@@ -209,7 +209,7 @@ def classroom(store, checkpoint, citations, busy, config=None):
     session = store.get('group_session') or {}
     teams = session.get('teams', {})
     seeds = (checkpoint.get('current') or {}).get('problem_seeds', [])
-    if not teams and seeds:
+    if not teams and seeds and config and grouped(config):
         numbers = group_slots(store, seeds)
         teams = {s['id']: {'question': s['question'], 'number': numbers[s['id']],
                            'seed_key': digest(s)} for s in seeds}
