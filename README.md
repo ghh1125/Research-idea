@@ -1,6 +1,8 @@
-# Research-idea · v2.0.0
+# Research-idea · v2.0.0 [![Human-in-the-loop](docs/assets/human-in-the-loop.svg)](#refine-the-same-question-through-multiple-discussion-rounds)
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](README.zh-CN.md)
+
+**Your feedback helps sharpen the research question and make a stronger case for pursuing it.** In the first discussion, clarify what you want to understand. In the second, ask what existing methods still miss and why that matters.
 
 ## 1. Purpose
 

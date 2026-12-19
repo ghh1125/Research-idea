@@ -1,6 +1,8 @@
-# Research-idea · v2.0.0
+# Research-idea · v2.0.0 [![Human-in-the-loop](docs/assets/human-in-the-loop.svg)](#怎样通过多轮对话打磨同一个问题)
 
 [![English](https://img.shields.io/badge/Language-English-blue)](README.md) | **简体中文**
+
+**你的反馈能让选题更贴近目标，研究动机更有说服力。** 第一轮讨论时，说清你真正想解决的问题。第二轮追问「现有方法还没解决什么？为什么值得继续研究？」
 
 ## 1. 我们的目的
 
