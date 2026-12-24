@@ -125,6 +125,9 @@ def _check(stage, payload, result):
             raise ValueError('Technical transfers require full-text evidence from the same paper')
     if len(result.get('transfers', [])) > 3:
         raise ValueError('Select up to three relevant transfers')
+    if stage == 'method_compare':
+        if not set(result['revisit']) <= {item['challenge_id'] for item in payload['challenges']}:
+            raise ValueError('Only send existing challenge IDs back for a redesign')
     for field in ('parts', 'findings', 'responses'):
         if field in result:
             ids = [row['challenge_id'] for row in result[field]]
@@ -289,7 +292,11 @@ def develop_method(controller, message=''):
     issues = {name: flow_issues(route['parts'], challenges) for name, route in routes.items()}
     record['route_issues'] = issues
     review = {'routes': routes, 'comparison': record.get('comparison'), 'flow_issues': issues}
-    walk = record['walk'] = call('method_walk', **review)
+    # The reviewer receives the selected route but not the selector's arguments.
+    # Let the two reviewers flag different weaknesses independently.
+    verdict = record.get('comparison') or {}
+    choice = verdict.get('choice', 'A')
+    walk = record['walk'] = call('method_walk', routes=routes, choice=choice, flow_issues=issues)
     followup = [r for r in walk['requests'] if r not in requests]
     if followup:
         before = {e['id'] for e in sources['evidence']}
@@ -299,7 +306,7 @@ def develop_method(controller, message=''):
     # One focused redesign and a new independent replay. The critic can prefer
     # a simpler mechanism or explain why a concern does not apply.
     challenged = {f['challenge_id'] for f in walk['findings'] if f['action'] != 'keep'}
-    choice = (record.get('comparison') or {}).get('choice', 'A')
+    challenged.update(verdict.get('revisit', []))
     chosen = [choice] if choice in routes else list(routes)
     challenged.update(i['challenge_id'] for name in chosen for i in issues[name])
     if followup:
@@ -308,7 +315,7 @@ def develop_method(controller, message=''):
         subset = [c for c in active if c['challenge_id'] in challenged]
         rebuilt = record['rebuild'] = call('method_rebuild', **review, walk=walk, challenges=subset)
         replay = record['verification'] = call(
-            'method_verify', challenges=subset, proposed=rebuilt,
+            'method_verify', challenges=subset, proposed=rebuilt, disagreement=verdict.get('resolution', ''),
             questions=[f for f in walk['findings'] if f['challenge_id'] in challenged],
             flow_issues=flow_issues(rebuilt['parts'], challenges))
         review.update(rebuild=rebuilt, verification=replay)

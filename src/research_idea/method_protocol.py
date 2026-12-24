@@ -21,7 +21,7 @@ def schemas(obj, array, string):
     step = obj(phase=string(['prepare', 'apply']), uses=ids, compute=text, result=text)
     part = obj(challenge_id=text, input=text, operation=text, output=text, learning=text,
                signals=array(signal), steps=array(step), effect=text, evidence_ids=ids)
-    route = obj(thesis=text, parts=array(part), assumption=text, loss_if_removed=text)
+    route = obj(thesis=text, interpretation=text, parts=array(part), assumption=text, loss_if_removed=text)
     judgment = obj(challenge_id=text, replay=text, weak_link=text, question=text,
                    correction=text, action=string(['keep', 'repair', 'rebuild']), evidence_ids=ids)
     return {
@@ -36,6 +36,7 @@ def schemas(obj, array, string):
         'method_minimal': route, 'method_alternative': route,
         'method_compare': obj(choice=string(['A', 'B', 'combine']), rationale=text,
                               closest_response=text, difference=text, dispensable=text,
+                              resolution=text, revisit=ids,
                               evidence_ids=ids),
         'method_walk': obj(findings=array(judgment), strongest_rival=text,
                            discriminating_prediction=text, requests=array(request)),
@@ -68,7 +69,8 @@ LABELS = {
 
 # Keep the seven existing seats, including their per-role settings. No new
 # mandatory agents or changes to the stages used for question discovery.
-ROLES = {'method_concept': 'main', 'method_scope': 'value', 'method_alternative': 'brainstorm',
+ROLES = {'method_concept': 'main', 'method_minimal': 'main', 'method_write': 'main',
+         'method_scope': 'value', 'method_alternative': 'brainstorm',
          'method_transfer': 'prior', 'method_compare': 'alternative',
          'method_walk': 'evidence', 'method_verify': 'evidence',
          'method_rebuild': 'brainstorm', 'method_assess': 'score'}
@@ -101,6 +103,8 @@ result 是新结果的短名字。prepare 表示事先拟合或建索引，产�
 """
 
 ROUTE = """
+先对照原话独立理解，不默认主研究者对概念的解释正确。interpretation 指出最影响路线的一条工作假设，
+它是否由原始主张支持，若不成立如何改设计。不要把假设说成用户要求。
 每个 challenge_id 只写一个 part，按提供的顺序覆盖所有难点。可能由同一个操作解决多个困难，毋须堆模块。
 给出可复现的关键变换和下游用途。learning 交代参数、监督如何获得、如何训练或无需训练时的推断规则。
 操作必须解释信号从何而来，不能用“模型判断/学习/模拟”替代这个推断。effect 说明哪个行为会怎样变。
@@ -149,13 +153,16 @@ adaptation 具体说明保留和改变的操作。alternative 说明直接用原
 不假定需要训练，不为显得创新增加模块。提供原理上可辨别的路线。
 """ + ROUTE + FLOW,
     'method_compare': """
-不根据文风、长度和复杂度选方案。匿名路线 A 与 B 共享同一目标。对照最接近的已有工作及它合理调优后的表现，
+先核对两位作者的 interpretation 和原始目标，resolution 写清有实际影响的分歧，依据什么采用哪种解释，
+这会改变哪一步。若推荐路线仍依赖有问题的解释，revisit 只列需要重新设计的 challenge_id，否则给空数组。
+不要用投票、文风、长度和复杂度选方案。匿名路线 A 与 B 共享同一目标。对照最接近的已有工作及它合理调优后的表现，
 比较关键操作、所需信息与预期能力。讲清独特增量与可删部分。优先选择足以解释变化的简单路线。
 只有各自解决不可互换的困难才 combine。证据不足以归因时直接比较最强朴素路线，避免声称文献空白。
 重点比较哪一步实际增加了有用信息或改变了计算。若拿掉拟议过程、保留相同输入和计算预算，直接完成原任务会少什么？
 """,
     'method_walk': """
-作为未参与设计的技术质询者，只有 anchor、可用资料和候选路线。沿推荐路线从原始输入独立走到输出。
+作为未参与设计的技术质询者，以 anchor 原话为准。只收到路线选择，独立检验其假设，不受评审理由影响。
+从原始输入逐步计算到目标，指出哪一步带来原目标需要的额外信息。若关键假设失效，允许建议换路线。
 逐个 challenge_id 各给一项 finding。replay 写对外可核对的输入、具体操作、结果与下游用途。
 寻找同样可见输入但要求不同输出的情况，排查未来信息、隐性人工标签和走捷径的监督。
 weak_link 指出真正影响结论的步骤，correction 提出保住原目标的改法或维持理由。
@@ -164,11 +171,12 @@ weak_link 指出真正影响结论的步骤，correction 提出保住原目标�
 仅当资料会改变修正时，允许至多一次新补读。不要为评审而凑问题。
 """ + REQUEST,
     'method_rebuild': """
-只重做 challenges 指定的环节。按顺序逐一给出 parts。针对质询和补读，指出旧机制卡在哪一步，
+只重做 challenges 指定的环节。按顺序逐一给出 parts。对照 comparison.resolution 与独立推演。
+即使质询员接受原路线，被其他角色指出的概念分歧也应逐一回应。针对质询和补读，指出旧机制卡在哪一步，
 换掉实际操作、信息来源或监督方式。允许推翻整条路线。保持其余环节的输入输出约定，交代改动与仍依赖的假设。
 """ + FLOW,
     'method_verify': """
-只复核重构环节。逐个 challenge_id 写 finding，按原 question 从实际输入重新走一遍。检查新方案是否还在
+只复核重构环节。根据原 question 和评审指出的设计分歧，从实际输入重新走一遍。逐个 challenge_id 写 finding。检查新方案是否还在
 用同一份不可见信息，是否只是把难点转交给另一个模型。有效用 keep，仍有问题用 repair 或 rebuild 并给出具体改法。
 resolution 说明这轮追问改变了哪个设计决定，避免重复第一轮的质询。
 """,

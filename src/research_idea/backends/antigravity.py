@@ -68,15 +68,19 @@ class AntigravityBackend:
             agents = cwd / '.agents' / 'agents'
             agents.mkdir(parents=True)
             (agents / 'research-idea.md').write_text(_AGENT, encoding='utf-8')
-            schema = cwd / 'response.schema.json'
-            schema.write_text(json.dumps(task.output_schema, ensure_ascii=False), encoding='utf-8')
+            # With tools disabled, agy's --json-schema can retry within a
+            # single turn and concatenate multiple answers in result.response.
+            # Supply the schema in the input instead. Controller still validates
+            # the complete object and all references before committing anything.
             argv = ['agy', '--agent', 'research-idea', '--disable-slash-commands',
-                    '--input-format', 'stream-json', '--output-format', 'stream-json',
-                    '--json-schema', str(schema)]
+                    '--input-format', 'stream-json', '--output-format', 'stream-json']
             model = task.model or self.config.get('model')
             if model:
                 argv.extend(['--model', model])
             if effort:
                 argv.extend(['--effort', effort])
-            packet = json.dumps({'event': 'user', 'message': {'content': task.prompt}}, ensure_ascii=False)
+            schema = json.dumps(task.output_schema, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+            prompt = (task.prompt + '\nReturn exactly one JSON object. Match all required keys and enum '
+                      'values in the schema. Use no Markdown or extra keys.\nOUTPUT_SCHEMA:\n' + schema)
+            packet = json.dumps({'event': 'user', 'message': {'content': prompt}}, ensure_ascii=False)
             return _read_turn(run_cli(argv, packet + '\n', cwd, task.timeout_s))

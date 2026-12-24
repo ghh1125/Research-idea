@@ -114,6 +114,8 @@ def earlier_decisions(rows, feedback, limit=4):
     choices = []
     for row in reversed(rows):
         notes = [f['question'] for f in row['findings']]
+        if choice := (row.get('comparison') or {}).get('resolution'):
+            notes.append(choice)
         match = terms(' '.join([row['feedback'], *notes, row['design']['changes']]))
         score = len(match & query)
         choices.append((score, {'source': row['feedback_id'], 'question': row['feedback'][:350],

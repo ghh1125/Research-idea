@@ -98,9 +98,10 @@ class Scripted:
                                         alternative='不能用实时反馈', shared_structure='同类输入', adaptation='检索工况')])
         if stage in ('method_minimal', 'method_alternative'):
             return dict(thesis=stage + ' 独立构思', parts=[part(i, leak=self.leak and i=='C1') for i in ids],
-                        assumption='记录可比', loss_if_removed='失去条件差异')
+                        interpretation='离线时只有历史数据', assumption='记录可比', loss_if_removed='失去条件差异')
         if stage == 'method_compare':
             return dict(choice='A', rationale='减少统计负担', closest_response='直接回归',
+                        resolution='不假定可读新记录', revisit=[],
                         difference='保留分布', dispensable='全局常量', evidence_ids=[])
         if stage == 'method_walk':
             return dict(findings=[finding(i) for i in ids], strongest_rival='全局频率',
@@ -192,6 +193,22 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertIn('复核后', method_view(self.store, Citations.from_store(self.store))['detail'])
         self.assertNotIn('复核后', method_markdown(record, Citations.from_store(self.store)))
         self.assertFalse(record['flow_issues'])
+
+    def test_comparison_and_replay_independently_route_disagreements(self):
+        class Disagreement(Scripted):
+            def answer(self, stage, data):
+                value = super().answer(stage, data)
+                if stage == 'method_compare':
+                    value.update(revisit=['C2'], resolution='不能假定客户提供了未来需求')
+                return value
+        backend = Disagreement()
+        row = develop_method(self.controller(backend), 'new ' + CLAIM)
+        self.assertNotIn('comparison', backend.data['method_walk'][0])
+        self.assertEqual(backend.data['method_walk'][0]['choice'], 'A')
+        self.assertEqual([c['challenge_id'] for c in backend.data['method_rebuild'][0]['challenges']], ['C2'])
+        self.assertEqual(backend.data['method_verify'][0]['disagreement'], row['comparison']['resolution'])
+        self.assertEqual(row['anchor']['research_claim'], CLAIM)
+        self.assertFalse(row['commitments'])
 
     def test_local_revision_changes_only_one_part_and_carries_sourced_constraints(self):
         backend = Scripted()

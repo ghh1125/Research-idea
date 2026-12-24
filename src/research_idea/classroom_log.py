@@ -14,7 +14,7 @@ def recipient_label(key):
 
 def _outcome(stage, result):
     if stage.startswith('method_'):
-        for field in ('bottleneck', 'implication', 'thesis', 'rationale', 'change', 'resolution', 'fit'):
+        for field in ('deliverable', 'bottleneck', 'implication', 'thesis', 'rationale', 'change', 'resolution', 'fit'):
             if result.get(field):
                 return result[field]
         if result.get('findings'):

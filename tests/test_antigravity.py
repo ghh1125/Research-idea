@@ -72,9 +72,11 @@ class ProviderTests(unittest.TestCase):
                 self.assertEqual(argv[argv.index('--model')+1], cfg['model'])
                 self.assertEqual(argv[argv.index('--effort')+1], 'high')
                 self.assertNotIn(task.prompt, argv)
-                self.assertEqual(json.loads(packet)['message']['content'], task.prompt)
+                content = json.loads(packet)['message']['content']
+                self.assertTrue(content.startswith(task.prompt + '\n'))
+                self.assertEqual(json.loads(content.rsplit('\nOUTPUT_SCHEMA:\n', 1)[1]), task.output_schema)
                 self.assertEqual(len(packet.splitlines()), 1)
-                self.assertEqual(json.loads(Path(argv[argv.index('--json-schema')+1]).read_text()), task.output_schema)
+                self.assertNotIn('--json-schema', argv)
                 self.assertNotEqual(root, cwd)
                 self.assertIn('tools: []', (cwd/'.agents/agents/research-idea.md').read_text())
                 workspaces.append(cwd)
@@ -89,7 +91,9 @@ class ProviderTests(unittest.TestCase):
     def test_malformed_extra_or_failed_results_are_not_read_as_success(self):
         envelope = json.dumps({'event':'result','result':{'status':'SUCCESS','response':'{"ok":1}'}})
         self.assertEqual(_read_turn(envelope).output, {'ok':1})
-        for bad in ('invalid', '{}', envelope+'\n'+envelope,
+        repeated = json.dumps({'event':'result','result':{'status':'SUCCESS',
+                              'response':'{"ok":1}\n{"ok":1}\n', 'num_turns':2}})
+        for bad in ('invalid', '{}', repeated, envelope+'\n'+envelope,
                     '{"event":"result","result":{"status":"SUCCESS","structured_output":[]}}'):
             with self.assertRaises(BackendError):
                 _read_turn(bad)

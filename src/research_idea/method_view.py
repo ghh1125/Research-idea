@@ -75,11 +75,15 @@ def method_markdown(record, citations, *, detail=False):
     lines += ['### 路线取舍']
     for key, route in record['routes'].items():
         lines += [f"**路线 {key}**  {route['thesis']}", route['assumption'], route['loss_if_removed']]
+        if route.get('interpretation'):
+            lines += ['**对原问题的理解**  ' + route['interpretation']]
         for part in route['parts']:
             lines += [part['operation']]
             sources(part)
     if review := record.get('comparison'):
         lines += [review['closest_response'], review['difference'], review['rationale'], review['dispensable']]
+        if review.get('resolution'):
+            lines += ['**如何处理分歧**  ' + review['resolution']]
         sources(review)
     lines += ['### 技术质询与回应']
     for note in record['walk']['findings']:
