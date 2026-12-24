@@ -92,7 +92,8 @@ class Scripted:
             return dict(implication='可以用分布代替单点',
                         transfers=[dict(paper_id='index', evidence_ids=[data['evidence'][0]['id']],
                                         original_operation='存储分布', original_condition='历史齐全',
-                                        shared_structure='同类输入', adaptation='检索工况')])
+                                        original_obstacle='部分可见', missing_input='设备离线',
+                                        alternative='不能用实时反馈', shared_structure='同类输入', adaptation='检索工况')])
         if stage in ('method_minimal', 'method_alternative'):
             return dict(thesis=stage + ' 独立构思', parts=[part(i, leak=self.leak and i=='C1') for i in ids],
                         assumption='记录可比', loss_if_removed='失去条件差异')
@@ -222,7 +223,9 @@ class MethodWorkflowTests(unittest.TestCase):
 
     def test_single_author_offline_reading_export_and_question_evidence_isolation(self):
         self.idea()
+        from datetime import date
         self.store.put('papers', normalize_paper(dict(id='index', title='Reusable index',
+                       venue='ICML', venue_evidence='test fixture', publication_date=date.today().isoformat(),
                        url='https://example.org/paper', content_kind='full_text',
                        text='Introduction\nBackground\n\nAlgorithm 1\n'+QUOTE)))
         self.store.set('question_source_evidence', ['keep'])

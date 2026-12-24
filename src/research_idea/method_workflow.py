@@ -10,6 +10,7 @@ from .discussion_sources import research_requests, validate_requests
 from .idea_archive import confirm_idea, method_key
 from .landscape import reference_papers
 from .method_memory import active_version, clarify_concept, earlier_decisions, updated_commitments
+from .method_sources import eligible, publication_window
 from .method_trace import affected_challenges, flow_issues, integrate, reading_plan
 from .store import digest, now
 
@@ -49,7 +50,7 @@ def prepare_input(store, message, *, initialize=False):
     return text
 
 
-def _sources(store, preferred=(), selected=()):
+def _sources(store, preferred=(), selected=(), *, window):
     """Keep quotations intact; prioritize current readings and the idea's own sources."""
     papers = {p['id']: p for p in reference_papers(store)}
     refs = {e['id']: e for e in store.rows('evidence')}
@@ -80,8 +81,13 @@ def _sources(store, preferred=(), selected=()):
         size += length
         seen[pid] = seen.get(pid, 0) + 1
     ids = list(dict.fromkeys([*selected, *seen, *papers]))
-    return {'paper_index': [{k: papers[pid].get(k) for k in ('id', 'title', 'year', 'venue')}
-                            for pid in ids if pid in papers][:80], 'evidence': evidence}
+    index = [{k: papers[pid].get(k) for k in ('id', 'title', 'year', 'venue', 'venue_name', 'venue_publication_date',
+                                              'publication_date', 'publication_period')}
+             for pid in ids if pid in papers][:80]
+    allowed = {item['id'] for item in index}
+    return {'paper_index': index, 'evidence': [e for e in evidence if e['paper_id'] in allowed],
+            'publication_window': window,
+            'transfer_paper_ids': [row['id'] for row in index if eligible(papers[row['id']], window)]}
 
 
 def _check(stage, payload, result):
@@ -110,6 +116,8 @@ def _check(stage, payload, result):
         updated_commitments(previous.get('commitments', []), result['commitments'], result['withdrawals'],
                             payload['feedback'], payload['feedback_id'])
     for row in result.get('transfers', []):
+        if row['paper_id'] not in payload.get('transfer_paper_ids', []):
+            raise ValueError('Use a verified recent conference or journal source for a technical transfer')
         if not row['evidence_ids'] or any(refs[eid]['paper_id'] != row['paper_id'] or
                 refs[eid].get('source_kind') != 'full_text' for eid in row['evidence_ids']):
             raise ValueError('Technical transfers require full-text evidence from the same paper')
@@ -158,7 +166,8 @@ def _begin(controller, feedback, snapshot, concept):
               'concept_correction': concept['correction'],
               'decision_memory': earlier_decisions(active, feedback)}
     sources = _sources(store, [*_evidence_ids(prior), *brief.get('evidence_ids', [])],
-                       [*store.get('method_materials', []), *brief.get('closest_work_ids', [])])
+                       [*store.get('method_materials', []), *brief.get('closest_work_ids', [])],
+                       window=publication_window())
     pending = {'key': key, **inputs, 'initial_sources': sources, 'started': now(),
                'revision': rows[-1]['revision'] + 1 if rows else 1}
     store.set('method_pending', pending)
@@ -184,10 +193,11 @@ def develop_method(controller, message=''):
                                      'concept_correction', 'decision_memory')}
     core['feedback_id'] = f"R{pending['revision']}"
     sources = pending['initial_sources']
+    window = sources['publication_window']
     record = {k: pending[k] for k in ('key', 'anchor', 'feedback', 'revision', 'started')}
     record.update(models={'method_concept': concept['model']}, readings=[], feedback_id=core['feedback_id'],
                   concept_version=concept['version'], concept=concept['definition'],
-                  concept_correction=concept['correction'])
+                  concept_correction=concept['correction'], publication_window=window)
 
     def call(stage, **data):
         payload = {**core, **sources, **data}
@@ -208,7 +218,7 @@ def develop_method(controller, message=''):
             return
         context = {'user_goal': core['anchor']['research_claim'],
                    'method_anchor': {'goal': core['anchor']['research_claim'],
-                                     'challenges': core['challenges'], 'concept': core['concept'],
+                                     'challenges': core['challenges'], 'concept': core['concept'], 'window': window,
                                      'commitments': core['commitments'], 'feedback': core['feedback']}}
         entry = research_requests(controller, requests, key=['method', key],
                                   reading_context=context)
@@ -216,7 +226,7 @@ def develop_method(controller, message=''):
             ('requests', 'selected_ids', 'search_status', 'reading_status', 'question_coverage')})
         fresh = [eid for r in entry['readings'] for eid in r['evidence_ids']]
         selected = list(dict.fromkeys([*entry['selected_ids'], *(p['id'] for p in sources['paper_index'])]))
-        sources = _sources(store, [*fresh, *(e['id'] for e in sources['evidence'])], selected)
+        sources = _sources(store, [*fresh, *(e['id'] for e in sources['evidence'])], selected, window=window)
 
     search = bool(controller.config.get('auto_search') and controller.config.get('backend') != 'demo')
     supplied = [pid for pid in store.get('method_materials', [])
@@ -236,14 +246,23 @@ def develop_method(controller, message=''):
                   revision_targets=targets, commitments=commitments)
     requests = reading_plan(scope, active, enabled=search, revising=bool(targets))
     if supplied and not targets and not any(r['paper_ids'] for r in requests):
-        named = {'question': '指定论文的关键操作及其可用信息与本课题有什么实质差异？',
-                 'query': '', 'paper_ids': supplied[:2 if not requests else 1], 'relation': 'closest_work'}
-        requests = [named, *requests[:1]]
-    read(requests)
+        named = {'question': '已导入论文的关键操作及其可用信息与本课题有什么实质差异？',
+                 'query': '', 'paper_ids': supplied[:2], 'relation': 'closest_work'}
+        requests = [named, *requests]
+    # One independent screen per design question. Shared papers are reused from
+    # the store, so one popular route cannot consume every full-text slot.
+    for request in requests:
+        read([request])
+
+    def transfer():
+        if any(e['paper_id'] in sources['transfer_paper_ids'] and e.get('source_kind') == 'full_text'
+               for e in sources['evidence']):
+            core['transfer'] = record['transfer'] = call('method_transfer')
+
     if targets and not requests and current.get('transfer'):
         core['transfer'] = record['transfer'] = current['transfer']
-    elif any(e.get('source_kind') == 'full_text' for e in sources['evidence']):
-        core['transfer'] = record['transfer'] = call('method_transfer')
+    else:
+        transfer()
 
     # Neither author receives the other author's draft. Do not reinvoke a second
     # author and a route selector for a correction to a single established part.
@@ -262,7 +281,10 @@ def develop_method(controller, message=''):
     walk = record['walk'] = call('method_walk', **review)
     followup = [r for r in walk['requests'] if r not in requests]
     if followup:
+        before = {e['id'] for e in sources['evidence']}
         read(followup)
+        if any(e['id'] not in before for e in sources['evidence']):
+            transfer()
     # One focused redesign and a new independent replay. The critic can prefer
     # a simpler mechanism or explain why a concern does not apply.
     challenged = {f['challenge_id'] for f in walk['findings'] if f['action'] != 'keep'}
@@ -309,6 +331,9 @@ def develop_method(controller, message=''):
             core = blind_context
             verdict = assess(design)
         record['assessment'] = verdict
+    record['publication_sources'] = [p for p in sources['paper_index'] if p['id'] in sources['transfer_paper_ids']
+                                     and any(e['paper_id'] == p['id'] and e.get('source_kind') == 'full_text'
+                                             for e in sources['evidence'])]
     record['design'] = design
     record['flow_issues'] = flow_issues(design['parts'], challenges)
     findings = walk['findings']

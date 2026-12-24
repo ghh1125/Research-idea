@@ -66,8 +66,11 @@ def method_markdown(record, citations, *, detail=False):
     if record.get('transfer'):
         lines += ['### 借鉴了什么', record['transfer']['implication']]
         for item in record['transfer']['transfers']:
-            lines += [item['original_operation'], item['original_condition'],
-                      item['shared_structure'], item['adaptation']]
+            lines += ['**原论文要解决什么**  ' + item.get('original_obstacle', ''),
+                      '**关键运算**  ' + item['original_operation'], '**所需条件**  ' + item['original_condition'],
+                      '**可迁移之处**  ' + item['shared_structure'],
+                      '**条件变化**  ' + item.get('missing_input', ''), '**具体改法**  ' + item['adaptation'],
+                      '**直接套用会怎样**  ' + item.get('alternative', '')]
             sources(item)
     lines += ['### 路线取舍']
     for key, route in record['routes'].items():
@@ -100,6 +103,14 @@ def method_markdown(record, citations, *, detail=False):
     if review := record.get('assessment'):
         lines += ['### 独立意见 · ' + RATINGS[review['rating']], review['fit'], review['depth'],
                   review['feasibility'], review['rival'], review['strongest_assumption'], review['next_decision']]
+    if record.get('publication_window'):
+        dates = record['publication_window']
+        lines.append("### 技术文献 · " + dates['since'] + ' 至 ' + dates['until'])
+        for paper in record.get('publication_sources', []):
+            stamp = paper.get('venue_publication_date') or paper.get('publication_date') or paper.get('publication_period')
+            lines.append(f"- {paper.get('venue') or paper.get('venue_name')} · {stamp} · " + citations.paper(paper['id']))
+        if not record.get('publication_sources'):
+            lines.append('本版没有从符合窗口的论文中提取到正文依据。')
     if record.get('readings'):
         lines += ['### 定向补读']
         for item in record['readings']:

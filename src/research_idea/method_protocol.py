@@ -11,7 +11,8 @@ def schemas(obj, array, string):
                     distinguishing_case=text, general_problem=text, adjacent_field=text,
                     search_query=text)
     transfer = obj(paper_id=text, evidence_ids=ids, original_operation=text,
-                   original_condition=text, shared_structure=text, adaptation=text)
+                   original_condition=text, shared_structure=text, adaptation=text,
+                   original_obstacle=text, missing_input=text, alternative=text)
     signal = obj(name=text, origin=text, access=string(['observed', 'training_only', 'unavailable', 'upstream']))
     step = obj(phase=string(['prepare', 'apply']), uses=ids, compute=text, result=text)
     part = obj(challenge_id=text, input=text, operation=text, output=text, learning=text,
@@ -73,6 +74,8 @@ concept 是对当前主张的操作性定义。按它核对交付物、使用时
 先前方法意见中仍有效的约束在 commitments，decision_memory 摘录曾被质询的设计和实际调整，不能代替论文证据。
 不能为方便实现改题。feedback 是本轮方法意见，previous 是上版；保留仍成立的判断，优先修正受影响部分。
 只把 evidence 内提供的原文当论文依据，paper_index 是选文线索。evidence_ids 只填本次提供的 ID。
+新借鉴的技术只来自 transfer_paper_ids 内有正文支持的近半年顶会和顶刊论文。其余材料仅可交代已有工作与对照。
+没有合适原文仍可独立构思，清楚标出哪些是自己的推断。
 新的构思允许大胆推断。用自己的话说明依赖的事实与猜想，不能把推演写成实测。正文不用内部编号。
 只返回指定结构。用通俗中文，围绕实质困难，跳过与当前技术无关的检查项。没有适用的引用可用空数组。
 """
@@ -111,7 +114,8 @@ assumption 写最影响方案但需要推断的一个前提。用户未指定的
     'method_scope': """
 premise 必须逐字摘取 anchor.problem、anchor.motivation 或 anchor.research_claim 中能引出难点的短句，不要改写。
 general_problem 写去掉领域术语后仍成立的技术难题，adjacent_field 给出研究相同结构的相邻领域，search_query 写该领域具体英文检索词。
-supplied_paper_ids 由用户选定。初次设计应查其关键操作与适用条件，和相邻领域的检索分别提出问题。
+仅当 supplied_paper_ids 非空时才有额外材料。一般用每个难点最有用的技术原理分别检索，避开泛泛的方向词。
+每个 query 聚焦 2 到 5 个有辨别力的英文关键词。优先跨领域解决同种结构的问题，勿伪造论文。
 由原始动机倒推：现有最强回应正常发挥时还缺什么，为什么这个能力决定原目标？
 先找出最重要的一个或两个互补困难，再找技术。不要先选模块。对每个困难写出必要变化和能区分两种原因的情形。
 辨别信息不可见、表示丢失、目标奖励捷径、可用信息无法组合等原因。若有上一版，先说明修订影响哪一步；
@@ -124,7 +128,10 @@ commitments 只新增用户明确要求后续沿用的约束，source 填本次 
     'method_transfer': """
 从已核对的论文正文中提炼最多三项可迁移的操作。每项只能绑定同一篇全文的 evidence_ids，且只能从 transfer_paper_ids 中选择。
 其他论文只供理解原问题、直接对比，不能称为符合日期和会议期刊要求的技术来源。
-对齐原方法的输入、假设、计算和当前任务的共性，说明迁移时哪一步必须改变，哪些只是直接复用。
+original_obstacle 写原文在解决的困难。original_operation 还原核心计算，original_condition 写这套操作需要的输入与假设。
+shared_structure 指出它和本课题难点共享的结构。missing_input 写本课题中失去的条件，若没有说明为什么可直接借用。
+adaptation 具体说明保留和改变的操作。alternative 说明直接用原算法或更简单的方法会有什么不同。
+引用要落在可复核的原文，只有作者声称的效果、没有算法细节时不要补造。
 缺少能支撑操作的原文就不归因给该论文，transfers 可空。implication 点明这些技术怎样改变选路。
 """,
     'method_minimal': """

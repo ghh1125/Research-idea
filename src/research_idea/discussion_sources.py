@@ -163,7 +163,7 @@ def research_requests(controller, requests, *, key, reading_context=None):
                     if request['query'].strip():
                         controller.progress('[search] 围绕当前问题补查：' + request['question'])
                         adjacent = request.get('relation') in {'shared_obstacle', 'information_access'}
-                        scope = request.get('time_scope', 'strategy' if adjacent else 'novelty')
+                        scope = 'method' if technical else request.get('time_scope', 'strategy' if adjacent else 'novelty')
                         keys_by_request[index].append(controller.search_once(request['query'], request['question'],
                             candidate=candidate, max_new=0, purpose=scope))
             keys = list(dict.fromkeys(k for group in keys_by_request for k in group))

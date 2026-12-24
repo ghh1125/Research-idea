@@ -874,6 +874,12 @@ class Controller:
                 from .orientation import orientation_excerpt
                 selection = orientation_excerpt(paper, min(12000, self.config['source_chars']))
                 excerpt = selection['excerpt']
+            elif reading_context.get('method_anchor'):
+                from .method_reading import method_excerpt
+                selection = method_excerpt(paper, self.config['source_chars'],
+                    [term for item in requests for term in item['search_terms']], question)
+                if selection:
+                    excerpt = selection['excerpt']
             elif requests:
                 from .focused_reading import select_focused_excerpt
                 selection = select_focused_excerpt(text, self.config['source_chars'],
@@ -1219,25 +1225,40 @@ class Controller:
         expression = arxiv_query_expression(query) if self.config["search_source"] == "arxiv" else query
         scope = config_scope(self.config, purpose)
         recall = self.config.get('search_results_per_query', 20)
-        key = digest(["recall-v2", expression, self.config["search_source"], venues, scope, recall])
+        provider = self.config['search_source']
+        if purpose == 'method':
+            from .method_sources import SOURCES, publication_window
+            plan = (candidate or {}).get('design_search_plan') or {}
+            provider, expression, venues = 'method', query, list(SOURCES)
+            scope = plan.get('window') or publication_window()
+        key = digest(["recall-v2", expression, provider, venues, scope, recall])
         ledger = self.store.get("search_ledger", {})
         previous = ledger.get(key, {})
         if previous.get("status") == "completed" or previous.get("attempts", 0) >= 2:
             return key if max_new == 0 else False
         self.check_budget()
-        ledger[key] = {"query": query, "reason": reason, "source": self.config["search_source"], "purpose": purpose,
+        ledger[key] = {"query": query, "reason": reason, "source": provider, "purpose": purpose,
                        "venues": venues, "filters": scope, "status": "started", "time": now(), "attempts": previous.get("attempts", 0) + 1}
         self.store.set("search_ledger", ledger)
         conference_time = '各会议最新公开一届；本届未公开取上一届' if scope.get('conference_policy') == 'latest' else '按所选日期窗口'
-        self.progress(f"[search] {query}\n目的：{reason}\narXiv 日期：{scope['since']} → {scope['until']}\n会议时间：{conference_time}\n会议：{'、'.join(venues) or '按主题检索'} · arXiv：{'、'.join(scope['arxiv_categories'])}")
+        if purpose == 'method':
+            self.progress(f"[search] {query}\n{reason}\n技术借鉴 · 近半年顶会和期刊 · 正式发表 {scope['since']} → {scope['until']}")
+        else:
+            self.progress(f"[search] {query}\n目的：{reason}\narXiv 日期：{scope['since']} → {scope['until']}\n会议时间：{conference_time}\n会议：{'、'.join(venues) or '按主题检索'} · arXiv：{'、'.join(scope['arxiv_categories'])}")
         try:
             # Cold official indexes contain thousands of records. Allow their
             # first download enough time; later queries reuse the URL cache.
             search_seconds = 120 if (scope.get('conference_policy') == 'latest'
                 and venues and self.config['search_source'] in {'hybrid', 'openalex'}) else 60
-            found = discover(query, source=self.config["search_source"], limit=recall,
-                timeout_s=min(search_seconds, self.check_budget()), api_key_env=self.config.get("search_api_key_env") or None,
-                venues=venues, cache_dir=self.store.project / "metadata-cache", **scope)
+            options = {'api_key_env': self.config.get("search_api_key_env") or None,
+                       'cache_dir': self.store.project / 'metadata-cache'}
+            if purpose == 'method':
+                from .method_sources import discover_methods
+                found = discover_methods(query, scope, recall, min(90, self.check_budget()), **options)
+                self.progress(f"[search] 找到 {len(found)} 篇符合日期和来源的技术候选。")
+            else:
+                found = discover(query, source=provider, limit=recall,
+                    timeout_s=min(search_seconds, self.check_budget()), venues=venues, **options, **scope)
             ledger[key].update(status="completed", found=len(found), limit=recall,
                               metadata=list(found), coverage=getattr(found, "coverage", {}))
             self.store.set("search_ledger", ledger)
