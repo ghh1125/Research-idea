@@ -176,7 +176,8 @@ def model_label(info):
         return ''
     backend = info.get('backend')
     return ' · '.join(filter(None, (PROVIDERS.get(backend, backend),
-                                    info.get('model') or '默认模型', info.get('reasoning_effort'))))
+                                    info.get('model') or '默认模型', info.get('reasoning_effort'),
+                                    'Fast' if backend == 'codex' and info.get('codex_fast') else '')))
 
 
 def model_key(config):

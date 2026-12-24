@@ -64,6 +64,8 @@ Use **设置 → 成员与模型** or `/agent` to assign different providers. An
 
 For [Antigravity CLI](https://antigravity.google/docs/cli/headless/), install a version of `agy` with headless structured output. Sign in using `agy login` and check `agy models`. In Research-idea, use `/models antigravity`, then `/agent main antigravity default` or choose a listed model. To assign only the review to another provider, use `/agent evidence codex default` and `/agent score codex default`. In batch mode the equivalent options are `--backend antigravity --agent-model evidence=codex:default --agent-model score=codex:default`. Each provider sees its assigned material and bills according to that account. No account files belong in this repository.
 
+Enable **Codex Fast 加速** in member settings or use `--codex-fast` to request [Fast](https://developers.openai.com/codex/speed) for all Codex roles in this project. Reasoning effort stays the same. This can increase usage. `--no-codex-fast` restores the local default.
+
 ## Design influences
 
 The [ARIS refinement workflow](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-refine/SKILL.md) and [Supervisor Skills](https://github.com/HKUSTDial/Supervisor-Skills) informed the objection and revision cycle. The project’s own [method guidance](../src/research_idea/builtin_skills/research-idea-build-mechanism/references) connects the goal, obstacle, mechanism and technical contribution. External skill installations are optional.

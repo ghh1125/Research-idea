@@ -1084,6 +1084,7 @@ function openSettings(panel='general') {
   f.search_venues.value=(c.search_venues || []).join(' ');
   f.minutes.value=c.max_seconds/60;
   f.auto_search.checked=c.auto_search;
+  f.codex_fast.checked=!!c.codex_fast;
   f.multi_agent.checked=!!c.multi_agent;
   $('agent-setting-help').textContent = canChooseReviews(p) ? '开启后由 7 位成员协作。关闭后仅用主研究者，保留已保存的分工。' :
     '修改只影响后续调用。已保存的复核意见和评分会保留。';
@@ -1109,7 +1110,7 @@ function editedSettings(f,c) {
   const values = {
     max_seconds:Math.round(Number(f.minutes.value)*60),
     constraints:f.constraints.value || (c.constraints?.startsWith('Resources unspecified;') ? c.constraints : ''),
-    auto_search:f.auto_search.checked, multi_agent:f.multi_agent.checked,
+    auto_search:f.auto_search.checked, multi_agent:f.multi_agent.checked, codex_fast:f.codex_fast?.checked,
     search_date_mode:f.search_date_mode.value, conference_policy:f.conference_policy.value,
     search_venues:f.search_venues.value.split(/[\s,，]+/).filter(Boolean),
   };

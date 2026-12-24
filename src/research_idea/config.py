@@ -14,7 +14,7 @@ DEFAULTS = {
     "base_url": "https://api.openai.com/v1", "api_key_env": "OPENAI_API_KEY",
     "timeout_s": 180, "max_calls": 200, "max_seconds": 18000,
     "max_output_tokens": 8192, "api_max_tokens_field": "max_completion_tokens",
-    "codex_bin": "codex", "codex_profile": "", "reasoning_effort": "",
+    "codex_bin": "codex", "codex_profile": "", "codex_fast": False, "reasoning_effort": "",
     "output_dir": "", "agent_models": {}, "agent_limits": {},
     "skill_paths": [], "skill_roots": [], "skill_max_chars": 48000, "builtin_skills": True,
     "max_candidates": 3, "max_rounds": 2, "max_papers": 6, "search_results_per_query": 20,
@@ -130,7 +130,7 @@ def _validated_settings(supplied: dict) -> dict:
         raise ValueError("max_followup_reads must be an integer from 0 to 10")
     if data["max_paper_read_chunks"] > 50:
         raise ValueError("max_paper_read_chunks must not exceed 50")
-    for key in ("auto_search", "multi_agent", "builtin_skills", "fetch_full_text", "deep_reading"):
+    for key in ("auto_search", "multi_agent", "builtin_skills", "fetch_full_text", "deep_reading", "codex_fast"):
         if not isinstance(data[key], bool):
             raise ValueError(f"{key} must be a boolean")
     if data["deep_reading"] and data["source_chars"] < 256:

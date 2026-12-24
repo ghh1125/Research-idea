@@ -28,7 +28,7 @@ from .store import Store
 from .landscape import research_mode, source_records
 
 
-SETTINGS = {*MODEL_FIELDS, 'team_mode',
+SETTINGS = {*MODEL_FIELDS, 'team_mode', 'codex_fast',
             'agent_models', 'agent_limits', 'max_calls', 'max_seconds', 'timeout_s',
             'max_papers', 'max_candidates', 'constraints', 'auto_search', 'multi_agent',
             'search_results_per_query', 'search_date_mode', 'strategy_months', 'novelty_months',

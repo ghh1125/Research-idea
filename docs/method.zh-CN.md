@@ -64,6 +64,8 @@ research-idea method --project ./research-projects/my-method --feedback "第二�
 
 使用 [Antigravity CLI](https://antigravity.google/docs/cli/headless/) 时，安装支持非交互结构化输出的 `agy`，运行 `agy login` 登录，`agy models` 查看账号模型。在 Research-idea 中输入 `/models antigravity` 查看选择，`/agent main antigravity default` 让主研究者使用该连接，或直接选一个可用模型。让另一个后端质询和评阅，可以用 `/agent evidence codex default` 和 `/agent score codex default`。批处理参数为 `--backend antigravity --agent-model evidence=codex:default --agent-model score=codex:default`。各厂商接收分配到该角色的材料，费用按对应账号结算。请勿将认证文件放入仓库。
 
+可在「设置 → 成员与模型」启用 **Codex Fast 加速**，或在项目命令后加 `--codex-fast`。只为此项目中使用 Codex 的角色请求 [Fast 档位](https://developers.openai.com/codex/speed)，保留原思考强度。可能增加用量，可用 `--no-codex-fast` 恢复本机默认。
+
 ## 设计借鉴
 
 质询与修订参考了 [ARIS 的研究改进流程](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-refine/SKILL.md) 和 [Supervisor Skills](https://github.com/HKUSTDial/Supervisor-Skills)。项目[内置方法指导](../src/research_idea/builtin_skills/research-idea-build-mechanism/references)负责串联目标、困难、机制和技术贡献，不要求另外安装外部 skill。

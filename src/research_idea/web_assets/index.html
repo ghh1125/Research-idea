@@ -171,6 +171,7 @@
         <section data-settings-panel="agents" hidden>
           <label class="option"><span><b>启用多 Agent 协作</b><small id="agent-routing-help"></small></span><input id="agent-enabled" type="checkbox"></label>
           <p class="muted small">点成员下方的用量可设个人上限。留空或填 0 只受项目总预算约束。个人用时统计模型调用时长。</p>
+          <label class="option"><span><b>Codex Fast 加速</b><small>只影响本项目的 Codex 调用，可能消耗更多额度。关闭时沿用本机设置。</small></span><input type="checkbox" name="codex_fast"></label>
           <div id="agent-grid"></div>
           <div class="agent-actions">
             <button type="button" id="agent-refresh">刷新所选模型列表</button>

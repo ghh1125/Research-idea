@@ -533,6 +533,7 @@ Windows 也可以直接输入 `/output D:\ResearchResults`；带空格的路径�
 | `--search-results-per-query 20` | 每个查询最多召回的论文记录数，不是精读数量。 |
 | `--cs-only` / `--no-cs-only` | 启用或取消 CS 领域限制；会议筛选另外保留。 |
 | `--fetch-full-text` / `--no-fetch-full-text` | 保存自动获取正文的开关，默认启用。 |
+| `--codex-fast` / `--no-codex-fast` | 为本项目所有 Codex 成员请求 Fast，或恢复本机默认。保留思考强度，可能消耗更多额度。 |
 | `--codex-bin PATH` / `--codex-profile NAME` | 指定 Codex 可执行文件，或使用已有配置档。 |
 | `--skill-root PATH` / `--no-builtin-skills` | 增加本地 skill 查找目录，或停用内置 skill；--skill-root 可重复。 |
 | `--replan` | run/resume：根据当前材料重新探索方向，保留对话。 |

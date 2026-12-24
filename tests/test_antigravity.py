@@ -46,6 +46,26 @@ class ProviderTests(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 1)
             self.assertIn('agy login', antigravity_status())
 
+    def test_fast_only_changes_codex_service_tier_never_the_designer_or_effort(self):
+        from research_idea.backends.cli import _codex_command
+        from research_idea.cli import main
+        from research_idea.config import load_config
+        with tempfile.TemporaryDirectory() as tmp:
+            args = ['method', '--project', tmp, '--save-only', '--backend', 'antigravity',
+                    '--model', 'gemini-4-carbon-high', '--reasoning-effort', 'high',
+                    '--agent-model', 'evidence=codex:gpt-6.3-astra@ultra']
+            self.assertEqual(main(args + ['--idea', 'Estimate demand from past usage', '--codex-fast']), 0)
+            config = load_config(Path(tmp))
+            critique = for_stage(config, 'method_walk')
+            self.assertIn('service_tier="fast"', _codex_command(critique))
+            self.assertIn('model_reasoning_effort="ultra"', _codex_command(critique))
+            self.assertEqual(critique['model'], 'gpt-6.3-astra')
+            self.assertEqual(for_stage(config, 'method_minimal')['reasoning_effort'], 'high')
+            self.assertEqual(main(args + ['--no-codex-fast']), 0)
+            inherited = for_stage(load_config(Path(tmp)), 'method_walk')
+            self.assertNotIn('service_tier=', str(_codex_command(inherited)))
+            self.assertEqual(inherited['reasoning_effort'], 'ultra')
+
     def test_separate_reviewers_and_one_turn_structured_stdin(self):
         cfg = dict(DEFAULTS, backend='antigravity', model='gemini-4-carbon-high', reasoning_effort='high')
         cfg.update(parse_assignment(cfg, 'evidence=codex:gpt-6.3-astra@ultra'))

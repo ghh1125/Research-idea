@@ -533,6 +533,7 @@ Additional search, import, and management options:
 | `--search-results-per-query 20` | Maximum metadata records per query, not the number of full texts to read. |
 | `--cs-only` / `--no-cs-only` | Enable or disable the CS-field restriction; venue filters remain separate. |
 | `--fetch-full-text` / `--no-fetch-full-text` | Persist whether full texts are retrieved automatically; enabled by default. |
+| `--codex-fast` / `--no-codex-fast` | Request Fast for this project’s Codex roles or inherit the local default. Reasoning effort stays the same. Fast can use more credits. |
 | `--codex-bin PATH` / `--codex-profile NAME` | Choose the Codex executable or an existing configuration profile. |
 | `--skill-root PATH` / `--no-builtin-skills` | Add a local skill discovery directory, or disable built-in skills; --skill-root is repeatable. |
 | `--replan` | run/resume: reconsider directions from current materials while preserving conversation. |

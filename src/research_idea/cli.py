@@ -201,7 +201,7 @@ def execution_config(args, project):
     if getattr(args, 'multi_agent', None) is not None:
         cfg['multi_agent'] = args.multi_agent
         changed = True
-    for key in ("backend", "model", "codex_bin", "codex_profile", "reasoning_effort", "constraints",
+    for key in ("backend", "model", "codex_bin", "codex_profile", "codex_fast", "reasoning_effort", "constraints",
                 "search_results_per_query", "max_papers", "max_candidates", "max_rounds", "max_calls", "max_seconds",
                 "timeout_s", "auto_search"):
         value = getattr(args, key, None)
@@ -425,6 +425,8 @@ def build_parser():
             p.add_argument("--" + name, type=int, default=None, help=argparse.SUPPRESS if name == "max-rounds" else help_text)
         p.add_argument("--codex-bin", default=None, help="Codex 可执行文件名称或完整路径")
         p.add_argument("--codex-profile", default=None, help="已有的 Codex 配置档名称，例如 research")
+        p.add_argument("--codex-fast", action=argparse.BooleanOptionalAction, default=None,
+                       help="为本项目的 Codex 请求 Fast 加速，可能增加用量。--no-codex-fast 恢复本机默认")
         p.add_argument("--skill", action="append", default=None, help="选用本地 skill 名称或路径；可重复传入")
         p.add_argument("--skill-root", action="append", type=Path, default=None, help="额外的 skill 查找目录；可重复传入")
         p.add_argument("--no-builtin-skills", dest="builtin_skills", action="store_false", default=None,
@@ -610,7 +612,8 @@ def execute(args):
         emit({"python": sys.version.split()[0], "backend": cfg["backend"], "model": cfg["model"],
               "executables": {x: shutil.which(x) is not None for x in ("codex", "claude", "agy", "pdftotext")},
               "codex_bin": cfg["codex_bin"], "codex_resolved_path": str(Path(codex_path).resolve()) if codex_path else None,
-              "codex_profile": cfg["codex_profile"], "reasoning_effort": cfg["reasoning_effort"],
+              "codex_profile": cfg["codex_profile"], "codex_fast": cfg["codex_fast"],
+              "reasoning_effort": cfg["reasoning_effort"],
               "selected_skills": skill_metadata(selected), "connections": connections,
               "builtin_skills": cfg["builtin_skills"],
               "discovery_roots": discovery_roots(project=project, extra_roots=cfg["skill_roots"]), "warnings": warnings,

@@ -61,6 +61,8 @@ def _codex_command(config: dict[str, Any]) -> list[str]:
         raise BackendError("Unsupported reasoning_effort")
     if effort:
         command += ["--config", "model_reasoning_effort=" + json.dumps(effort)]
+    if config.get('codex_fast'):
+        command += ['--config', 'service_tier="fast"']
     return command
 
 

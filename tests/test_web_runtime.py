@@ -125,7 +125,10 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(self.request('POST', endpoint, patch_values)[0], 400)
         self.assertEqual(load_config(Path(p['path']))['team_mode'], 'single')
         status, changed = self.request('POST', '/api/projects/'+p['id']+'/settings',
-                                       {'reasoning_effort':'high', 'max_calls':90, 'multi_agent': True})
+                                       {'reasoning_effort':'high', 'max_calls':90, 'multi_agent': True,
+                                        'codex_fast': True})
+        self.assertTrue(changed['config']['codex_fast'])
+        self.assertEqual(self.request('POST', endpoint, {'codex_fast':'false'})[0], 400)
         self.assertEqual(status, 200)
         self.assertTrue(changed['config']['multi_agent'])
         self.assertEqual(self.request('POST', '/api/projects/'+p['id']+'/settings', {'multi_agent':'false'})[0], 400)
