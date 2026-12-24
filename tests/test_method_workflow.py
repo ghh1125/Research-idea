@@ -116,7 +116,9 @@ class Scripted:
         if stage == 'method_write':
             action = '用新机制' if data['feedback'] else '历史条件分布'
             return dict(thesis='维修需求' if not self.drift or data.get('realign') else '预测故障位置',
-                        transition='从观测限制入手', parts=[part(i, action) for i in ids],
+                        transition='从观测限制入手', parts=[
+                            dict(part(i, action), reader_question='看不到设备接下来的状态，如何估计需求？')
+                            for i in ids],
                         connection='将第一步的统计交给下一步', contribution='限定可预测部分',
                         prediction='减少过度自信', evidence_ids=[],
                         responses=[dict(challenge_id=i, decision='adapt', reason='仅使用记录') for i in ids],
@@ -172,6 +174,26 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertNotEqual(path, other)
         self.assertNotIn('第二个目标', path.read_text(encoding='utf-8'))
         self.assertEqual(len(self.store.get('method_history')), 1)
+
+    def test_short_card_pairs_reader_questions_with_operations_and_keeps_detail(self):
+        record = develop_method(self.controller(Scripted()), 'new ' + CLAIM)
+        refs = Citations.from_store(self.store)
+        view = method_view(self.store, refs)
+        self.assertIn('### 1. 看不到设备接下来的状态，如何估计需求？', view['card'])
+        self.assertIn('历史条件分布', view['card'])
+        self.assertIn('限定可预测部分', view['card'])
+        for original in (CLAIM, '从观测限制入手', '缺少未来观测', '分桶计数', '减少过度自信'):
+            self.assertNotIn(original, view['card'])
+            self.assertIn(original, view['detail'])
+        # Opening an earlier revision must not need a new model call.
+        record['design']['parts'][0].pop('reader_question')
+        analysis = '旧版中的长段分析。' * 35
+        record['challenges'][0]['difficulty'] = analysis
+        card = method_markdown(record, refs)
+        self.assertIn('### 技术难点 1', card)
+        self.assertIn('历史条件分布', card)
+        self.assertNotIn(analysis, card)
+        self.assertIn(analysis, method_markdown(record, refs, detail=True))
 
     def test_independent_routes_critic_rebuild_and_separate_assessor(self):
         backend = Scripted(leak=True, drift=True)

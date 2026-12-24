@@ -16,9 +16,11 @@ def method_markdown(record, citations, *, detail=False):
     anchor = record['anchor']
     shifted = (record.get('assessment') or {}).get('alignment') == 'different_goal'
     title = '需对齐原目标的草案' if shifted else '技术方案'
-    lines = [f"## {title} · 第 {record['revision']} 版",
-             f"**已确认 Idea · 第 {anchor['idea_version']} 版**  " + anchor['research_claim'],
-             design['transition'], '**核心思路**', design['thesis']]
+    lines = [f"## {title} · 第 {record['revision']} 版"]
+    if detail:
+        lines += [f"**已确认 Idea · 第 {anchor['idea_version']} 版**  " + anchor['research_claim'],
+                  design['transition']]
+    lines += ['**核心思路**', design['thesis']]
     if shifted:
         lines += ['**需调整的目标**  ' + record['assessment']['fit']]
 
@@ -39,10 +41,17 @@ def method_markdown(record, citations, *, detail=False):
             lines.append('**论文依据**  ' + '、'.join(links))
 
     for i, (challenge, part) in enumerate(zip(record['challenges'], design['parts']), 1):
-        lines += [f"### {i}. {challenge['difficulty']}", challenge['cause'],
-                  part['operation'], part['effect']]
+        # Older drafts contain only a full analysis, sometimes several paragraphs long.
+        question = part.get('reader_question') or challenge['difficulty']
+        short = len(question) <= 72 and '\n' not in question
+        lines.append(f"### {i}. {question}" if short else f"### 技术难点 {i}")
         if detail:
-            lines += ['**需要的信息**  ' + part['input'], '**怎样获得能力**  ' + part['learning'],
+            if not short or question != challenge['difficulty']:
+                lines.append(challenge['difficulty'])
+            lines.append(challenge['cause'])
+        lines.append(part['operation'])
+        if detail:
+            lines += [part['effect'], '**需要的信息**  ' + part['input'], '**怎样获得能力**  ' + part['learning'],
                       '**这一步得到什么**  ' + part['output'],
                       '**关键区别**  ' + challenge['distinguishing_case']]
             lines += ['**对应原意**  ' + challenge['premise'],
@@ -57,8 +66,11 @@ def method_markdown(record, citations, *, detail=False):
                 lines.append(f"{index}. **{phase}**  " + '、'.join(step['uses']) + ' → '
                              + step['compute'] + ' → ' + step['result'])
             sources(part)
-    lines += [design['connection'], '**和已有工作的区别**', design['contribution'],
-              '**可以区分两种解释的现象**', design['prediction']]
+    if detail:
+        lines.append(design['connection'])
+    lines += ['**和已有工作的区别**', design['contribution']]
+    if detail:
+        lines += ['**可以区分两种解释的现象**', design['prediction']]
     if record.get('feedback'):
         lines += ['**本次调整**', design['changes']]
     if not detail:

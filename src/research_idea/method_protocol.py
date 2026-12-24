@@ -26,8 +26,10 @@ def schemas(obj, array, string, *, references=None, source_groups=None):
         transfer = obj(transfers=array(obj(paper_id=text, evidence_ids=ids, **operation)), implication=text)
     signal = obj(name=text, origin=text, access=string(['observed', 'training_only', 'unavailable', 'upstream']))
     step = obj(phase=string(['prepare', 'apply']), uses=ids, compute=text, result=text)
-    part = obj(challenge_id=text, input=text, operation=text, output=text, learning=text,
-               signals=array(signal), steps=array(step), effect=text, evidence_ids=citations)
+    fields = dict(challenge_id=text, input=text, operation=text, output=text, learning=text,
+                  signals=array(signal), steps=array(step), effect=text, evidence_ids=citations)
+    part = obj(**fields)
+    written_part = obj(reader_question=text, **fields)
     route = obj(thesis=text, interpretation=text, parts=array(part), assumption=text, loss_if_removed=text)
     judgment = obj(challenge_id=text, replay=text, weak_link=text, question=text,
                    correction=text, action=string(['keep', 'repair', 'rebuild']), evidence_ids=citations)
@@ -54,7 +56,7 @@ def schemas(obj, array, string, *, references=None, source_groups=None):
                            discriminating_prediction=text, requests=array(request)),
         'method_rebuild': obj(parts=array(part), change=text, assumption=text),
         'method_verify': obj(findings=array(judgment), resolution=text),
-        'method_write': obj(thesis=text, transition=text, parts=array(part), connection=text,
+        'method_write': obj(thesis=text, transition=text, parts=array(written_part), connection=text,
                             contribution=text, prediction=text, evidence_ids=citations,
                             responses=array(obj(challenge_id=text, decision=string(['adopt', 'adapt', 'decline']),
                                                 reason=text)), changes=text),
@@ -222,7 +224,10 @@ resolution 说明这轮追问改变了哪个设计决定，避免重复第一轮
 若只有一个技术点则说明它如何作用于原目标。contribution 要与最接近的已有机制比较，prediction 给一个
 有区分力的可观察后果。不要编造实验结果或输出实验计划。每条质询对应一个 response，采纳、调整或有理由地
 保留原设计，修订写回具体操作。changes 说明本次实际改动和原因。读者只读过渡、核心操作和贡献也能复述
-同一个研究故事。卡片主要文字以约 400 到 600 个汉字为宜，细节放在各 part 中，不复述内部评审过程。
+同一个研究故事。每个 part 的 reader_question 用读者会问的一句短问句点明难处，约 20 至 35 个字。
+保留问题中的关键条件，用日常用语，避免内部编号、文献名、算法名或整段背景。operation 直接回答这个问题，
+用两三句说清用什么输入、做什么操作、为什么有帮助。默认卡片展示 thesis、reader_question、operation、
+contribution 和本轮 changes，合计约 400 至 600 个汉字。推导、公式和评审过程留在详情里。
 """ + FLOW,
     'method_assess': """
 将设计实际得到的对象和使用时点与 anchor 原目标比较。只有替换了研究目标、回避了核心难题才用 different_goal，

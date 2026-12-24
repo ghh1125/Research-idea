@@ -8,7 +8,7 @@ The original research discussion still ends with a short idea. Start this option
 
 Open **继续构思技术方案** on an idea, or **我已有 Idea** in a blank chat. Use **只保存 Idea** to save without a model call. The lead automatically clarifies what the result should be, when it is needed, which inputs exist at that point and why the intermediate process could help. This adds no user checkpoint.
 
-Open **技术方案** to discuss a specific step. The main chat remains available for the research question. The short card explains each challenge, operation and expected benefit. Expand the details for input sources, calculations, prior art, objections, responses and independent feedback.
+Open **技术方案** to discuss a specific step. The main chat remains available for the research question. The card opens with the core idea, pairs a short question with each technical answer and explains what distinguishes the approach from prior work. Expand it for the saved idea, the reasons behind each challenge, calculations, sources, objections, responses and independent feedback.
 
 ## In the terminal
 
