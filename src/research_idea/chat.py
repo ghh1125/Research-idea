@@ -41,8 +41,10 @@ INTRO = '''1. 输入你的研究方向，与模型讨论；第一条输入默认
    每轮 [update] 显示实际保存的改动；/memory 可看完整改动，没有修改会明确说明。
    不用每轮都输入 /run；用 /problems 看当前版本，满意后再 /continue。
    方向讨论后 /continue 深入问题；问题讨论后 /continue 整理动机与研究主张。
-7. 最后 [idea] 展示短版 Idea。/report 查看详细论证和报告链接，/evidence 查看原文。
+7. [idea] 展示短版 Idea。/report 查看详细论证和报告链接，/evidence 查看原文。
    交付后仍可直接提出修改，系统回到问题讨论。讨论满意后 /continue 更新主张。
+   /confirm 只保存当前 Idea，/method 确认并构思技术方案，/method 加意见只改方法。
+   在空白对话输入 /method new 和已有想法可直接开始。
 8. /details 展开上一步的完整分析；/details on 显示完整过程，off 恢复易读视图。
 9. /new 开始空白研究，沿用设置，调用和时间从 0 开始；/open 路径 恢复旧项目。
 10. /output 查看保存位置，/output 路径 修改父目录；文件夹固定为 idea-时间戳。

@@ -13,6 +13,12 @@ def recipient_label(key):
 
 
 def _outcome(stage, result):
+    if stage.startswith('method_'):
+        for field in ('bottleneck', 'implication', 'thesis', 'rationale', 'change', 'resolution', 'fit'):
+            if result.get(field):
+                return result[field]
+        if result.get('findings'):
+            return result['findings'][0].get('question', '')
     if stage == 'group_exchange' and result.get('questions'):
         return '提出 ' + str(len(result['questions'])) + ' 个问题，' + result['questions'][0]['question']
     if stage == 'merge_directions':
@@ -70,6 +76,8 @@ def activity_log(store, citations, config=None):
             if stage in ('route_feedback', 'discuss_direction', 'discuss_question'):
                 continue
             role = stage_role(stage, group) or 'main'
+            if stage.startswith('method_') and not (config or {}).get('multi_agent', True):
+                role = 'main'
             label = stage_label(stage)[1].removeprefix('第一阶段 · ').removeprefix('小课题组 · ')
             if stage == 'score_idea' and group:
                 label = '完成本组评分'

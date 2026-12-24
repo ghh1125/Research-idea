@@ -1,0 +1,272 @@
+"""Exercise real controller, cache, literature, handoffs and exports without a provider."""
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from research_idea.backend_types import BackendResult
+from research_idea.citations import Citations
+from research_idea.config import DEFAULTS, write_config
+from research_idea.controller import BudgetExhausted, Controller
+from research_idea.idea_archive import confirm_idea, confirmed_idea
+from research_idea.literature import normalize_paper
+from research_idea.method_trace import flow_issues, reading_plan
+from research_idea.method_view import method_view, method_markdown
+from research_idea.method_workflow import (
+    _check, current_method, develop_method, pending_method, prepare_input,
+)
+from research_idea.report import export_report
+from research_idea.store import Store
+
+
+CLAIM = '在设备离线时预测维修需求，同时报告哪些结果无法分辨。'
+QUOTE = 'The index stores a distribution of previously observed outcomes.'
+
+
+def challenge(position=1):
+    return dict(premise=CLAIM[:7], difficulty=f'困难 {position}', cause='缺少未来观测',
+                required_change='表达可辨认范围', distinguishing_case='同一输入存在不同结果',
+                general_problem='部分观测下的预测', adjacent_field='排队论',
+                search_query=f'queue conditional prediction {position}')
+
+
+def part(cid, action='根据历史样本计算条件频率', leak=False):
+    return dict(challenge_id=cid, input='历史和当前可见数据', operation=action, output='概率分布',
+                learning='按工况分桶，记录频率', effect='相同描述下保留多种后果', evidence_ids=[],
+                signals=[dict(name='标签', origin='过去记录', access='training_only'),
+                         dict(name='工况', origin='当前读数', access='observed')],
+                steps=[dict(phase='prepare', uses=['标签'], compute='分桶计数', result='表'),
+                       dict(phase='apply', uses=['工况', '标签' if leak else '表'],
+                            compute='条件频率归一化', result='预测')])
+
+
+def finding(cid, action='keep'):
+    return dict(challenge_id=cid, replay='从读数查表，返回频率', question='使用时拿得到输入吗？',
+                weak_link='记录偏少', correction='回退到整体分布', action=action, evidence_ids=[])
+
+
+class Scripted:
+    name = 'method-fixture'
+
+    def __init__(self, *, leak=False, drift=False, paper=False):
+        self.stages = []
+        self.data = {}
+        self.prompts = {}
+        self.leak, self.drift, self.paper = leak, drift, paper
+
+    def generate(self, task):
+        stage = task.stage
+        payload = json.loads(task.prompt.split('BEGIN_RESEARCH_DATA\n')[1].split('\nEND_RESEARCH_DATA')[0])
+        self.data.setdefault(stage, []).append(payload)
+        self.prompts[stage] = task.prompt
+        self.stages.append(stage)
+        return BackendResult(self.answer(stage, payload))
+
+    def answer(self, stage, data):
+        ids = [c['challenge_id'] for c in data.get('challenges', [])]
+        if stage == 'method_scope':
+            feedback = data['feedback']
+            commitments = list(data['previous'].get('commitments', []))
+            if feedback.startswith('长期'):
+                commitments.append(dict(source=data['feedback_id'], requirement=feedback))
+            requests = [dict(question='核对索引如何构造', query='', paper_ids=['index'],
+                             relation='shared_obstacle')] if self.paper else []
+            return dict(bottleneck='无法提前读取结果', challenges=[challenge(), challenge(2)],
+                        revision_targets=['C2'] if feedback else [], requests=requests,
+                        revision_focus=feedback, commitments=commitments)
+        if stage == 'inspect_source':
+            return {'observations': [dict(statement='Stores an empirical distribution', quote=QUOTE,
+                    kind='author_claim', conditions='Offline collection', source_section='Algorithm 1')]}
+        if stage == 'method_transfer':
+            return dict(implication='可以用分布代替单点',
+                        transfers=[dict(paper_id='index', evidence_ids=[data['evidence'][0]['id']],
+                                        original_operation='存储分布', original_condition='历史齐全',
+                                        shared_structure='同类输入', adaptation='检索工况')])
+        if stage in ('method_minimal', 'method_alternative'):
+            return dict(thesis=stage + ' 独立构思', parts=[part(i, leak=self.leak and i=='C1') for i in ids],
+                        assumption='记录可比', loss_if_removed='失去条件差异')
+        if stage == 'method_compare':
+            return dict(choice='A', rationale='减少统计负担', closest_response='直接回归',
+                        difference='保留分布', dispensable='全局常量', evidence_ids=[])
+        if stage == 'method_walk':
+            return dict(findings=[finding(i) for i in ids], strongest_rival='全局频率',
+                        discriminating_prediction='分组后概率有差异', requests=[])
+        if stage == 'method_rebuild':
+            return dict(parts=[part(i) for i in ids], change='将标签读操作移到准备阶段', assumption='历史充足')
+        if stage == 'method_verify':
+            return dict(findings=[finding(i) for i in ids], resolution='复核后只使用当前读数和历史统计')
+        if stage == 'method_write':
+            action = '用新机制' if data['feedback'] else '历史条件分布'
+            return dict(thesis='维修需求' if not self.drift or data.get('realign') else '预测故障位置',
+                        transition='从观测限制入手', parts=[part(i, action) for i in ids],
+                        connection='将第一步的统计交给下一步', contribution='限定可预测部分',
+                        prediction='减少过度自信', evidence_ids=[],
+                        responses=[dict(challenge_id=i, decision='adapt', reason='仅使用记录') for i in ids],
+                        changes=action)
+        if stage == 'method_assess':
+            return dict(alignment='different_goal' if data['design']['thesis']=='预测故障位置' else 'aligned',
+                        fit='目标应为维修需求', depth='机制具体', feasibility='用历史记录',
+                        rival='直接估计', strongest_assumption='历史足够', next_decision='选择工况',
+                        rating='revise')
+        raise AssertionError(stage)
+
+
+class MethodWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.store = Store(self.root)
+        self.addCleanup(self.store.close)
+        self.cfg = dict(DEFAULTS, output_dir=str(self.root / 'results'), auto_search=False,
+                        fetch_full_text=False)
+        write_config(self.root, self.cfg)
+
+    def idea(self):
+        self.store.set_many({'status': 'completed', 'topic': '离线维修', 'workflow': 'question',
+                             'research_brief': dict(title='需求预测', background='设备离线',
+                                                    research_claim=CLAIM, motivation='减少停机',
+                                                    problem='无法观测未来', closest_work_ids=[], evidence_ids=[])})
+
+    def controller(self, backend, **overrides):
+        return Controller(self.store, backend, dict(self.cfg, **overrides))
+
+    def test_accept_once_freeze_idea_and_keep_versions_after_reopening(self):
+        self.idea()
+        original = self.store.get('research_brief')
+        snapshot, path = confirm_idea(self.store, self.cfg)
+        self.assertIn(CLAIM, path.read_text(encoding='utf-8'))
+        self.assertEqual(json.loads(path.with_suffix('.json').read_text(encoding='utf-8')), snapshot)
+        self.assertEqual(confirm_idea(self.store, self.cfg), (snapshot, path))
+        self.assertEqual(self.store.get('calls_used', 0), 0)
+        record = develop_method(self.controller(Scripted()))
+        self.assertEqual(record['anchor'], snapshot['anchor'])
+        self.assertEqual(self.store.get('research_brief'), original)
+        self.store.set('problem_checkpoint', {'state':'discussing'})
+        self.assertIsNone(current_method(self.store))
+        with self.assertRaises(ValueError):
+            prepare_input(self.store, '')
+        self.store.set_many({'problem_checkpoint': {'state':'confirmed'},
+                             'research_brief': {**original, 'research_claim': '第二个目标'}})
+        self.assertIsNone(current_method(self.store))
+        second, other = confirm_idea(self.store, self.cfg)
+        self.assertEqual(second['version'], 2)
+        self.assertNotEqual(path, other)
+        self.assertNotIn('第二个目标', path.read_text(encoding='utf-8'))
+        self.assertEqual(len(self.store.get('method_history')), 1)
+
+    def test_independent_routes_critic_rebuild_and_separate_assessor(self):
+        backend = Scripted(leak=True, drift=True)
+        record = develop_method(self.controller(backend), 'new ' + CLAIM)
+        self.assertEqual(backend.data['method_alternative'], backend.data['method_minimal'])
+        self.assertNotIn('routes', backend.data['method_alternative'][0])
+        self.assertIn('离线监督', str(backend.data['method_walk'][0]['flow_issues']))
+        self.assertEqual([c['challenge_id'] for c in backend.data['method_rebuild'][0]['challenges']], ['C1'])
+        self.assertFalse(backend.data['method_verify'][0]['flow_issues'])
+        self.assertIn('verification', backend.data['method_write'][0])
+        self.assertNotIn('comparison', backend.data['method_assess'][0])
+        self.assertNotIn('routes', backend.data['method_assess'][0])
+        self.assertNotIn('previous', backend.data['method_assess'][0])
+        self.assertNotIn('responses', backend.data['method_assess'][0]['design'])
+        self.assertEqual(record['design']['thesis'], '维修需求')
+        self.assertEqual(backend.stages.count('method_write'), 2)
+        self.assertEqual(backend.stages.count('method_assess'), 2)
+        self.assertEqual(record['assessment']['rating'], 'revise')
+        self.assertIn('独立推演一次', backend.prompts['method_walk'])
+        self.assertIn('将同一条论证', backend.prompts['method_write'])
+        self.assertNotIn('将同一条论证', backend.prompts['method_minimal'])
+        self.assertIn('复核后', method_view(self.store, Citations.from_store(self.store))['detail'])
+        self.assertNotIn('复核后', method_markdown(record, Citations.from_store(self.store)))
+        self.assertFalse(record['flow_issues'])
+
+    def test_local_revision_changes_only_one_part_and_carries_sourced_constraints(self):
+        backend = Scripted()
+        first = develop_method(self.controller(backend), 'new ' + CLAIM)
+        previous_calls = len(backend.stages)
+        self.assertEqual(develop_method(self.controller(backend)), first)
+        self.assertEqual(len(backend.stages), previous_calls)
+        second = develop_method(self.controller(backend), '长期不使用额外传感器')
+        self.assertNotIn('method_alternative', backend.stages[previous_calls:])
+        self.assertNotIn('method_compare', backend.stages[previous_calls:])
+        self.assertEqual(first['design']['parts'][0], second['design']['parts'][0])
+        self.assertNotEqual(first['design']['parts'][1], second['design']['parts'][1])
+        third = develop_method(self.controller(backend), '本次解释一下第二步')
+        self.assertEqual(third['commitments'], [{'source': 'R2', 'requirement': '长期不使用额外传感器'}])
+        self.assertEqual(len(self.store.get('method_history')), 3)
+        self.assertEqual(third['anchor']['idea_version'], 1)
+        self.assertEqual(self.store.get('chat_messages', []), [])
+
+    def test_cancel_and_resume_after_budget_boundary_without_replaying_successful_author(self):
+        backend = Scripted()
+        with self.assertRaises(BudgetExhausted):
+            develop_method(self.controller(backend, max_calls=2), 'new ' + CLAIM)
+        self.assertEqual(confirmed_idea(self.store)['version'], 1)
+        self.assertTrue(pending_method(self.store))
+        self.assertFalse(current_method(self.store))
+        done = develop_method(self.controller(backend))
+        self.assertEqual(backend.stages.count('method_scope'), 1)
+        self.assertEqual(backend.stages.count('method_minimal'), 1)
+        self.assertIsNone(pending_method(self.store))
+        self.assertEqual(done['revision'], 1)
+
+    def test_single_author_offline_reading_export_and_question_evidence_isolation(self):
+        self.idea()
+        self.store.put('papers', normalize_paper(dict(id='index', title='Reusable index',
+                       url='https://example.org/paper', content_kind='full_text',
+                       text='Introduction\nBackground\n\nAlgorithm 1\n'+QUOTE)))
+        self.store.set('question_source_evidence', ['keep'])
+        backend = Scripted(paper=True)
+        with patch.object(Controller, 'search_once', side_effect=AssertionError('offline')):
+            record = develop_method(self.controller(backend, multi_agent=False))
+        self.assertEqual(backend.stages, ['method_scope','inspect_source','method_transfer',
+                                          'method_minimal','method_walk','method_write'])
+        self.assertEqual(self.store.get('question_source_evidence'), ['keep'])
+        self.assertTrue(self.store.get('method_reading_ledger'))
+        self.assertFalse(self.store.get('problem_research_ledger'))
+        self.assertEqual(backend.data['inspect_source'][0]['purpose'], 'technical_design')
+        self.assertEqual(backend.data['method_transfer'][0]['evidence'][0]['quote'], QUOTE)
+        md, result = export_report(self.store)
+        report = json.loads(result.read_text(encoding='utf-8'))
+        self.assertEqual(report['method'], record)
+        self.assertIn('Reusable index', md.read_text(encoding='utf-8'))
+        self.assertEqual(report['confirmed_idea']['version'], 1)
+        self.assertNotIn('assessment', record)
+
+    def test_no_new_topic_over_active_project_or_invalid_transfer(self):
+        self.idea()
+        with self.assertRaises(ValueError):
+            prepare_input(self.store, 'new 替换主张', initialize=True)
+        inputs = dict(paper_index=[{'id': 'a'}, {'id': 'b'}],
+                      evidence=[dict(id='ev_a', paper_id='a', source_kind='full_text')])
+        for pid, eid in [('a', 'ev_missing'), ('b', 'ev_a')]:
+            with self.assertRaises(ValueError):
+                _check('method_transfer', inputs,
+                       dict(transfers=[dict(paper_id=pid, evidence_ids=[eid])]))
+        with self.assertRaises(ValueError):
+            _check('method_write', dict(inputs, challenges=[{'challenge_id': 'C1'}]),
+                   dict(parts=[{'challenge_id': 'C2'}]))
+        self.assertFalse(self.store.get('method_seed'))
+
+    def test_branching_inputs_do_not_pretend_to_be_available(self):
+        c = [dict(challenge(), challenge_id='C1')]
+        invalid = part('C1')
+        invalid['steps'][0]['uses'] = ['预测']
+        invalid['signals'][1]['access'] = 'unavailable'
+        self.assertEqual(len(flow_issues([invalid], c)), 2)
+        self.assertEqual(flow_issues([part('C1')], c), [])
+        plan = reading_plan({'requests': []}, [challenge(), challenge(2)], enabled=True, revising=False)
+        self.assertEqual(len(plan), 2)
+        self.assertTrue(all(r['relation']=='shared_obstacle' for r in plan))
+        self.assertEqual(reading_plan({'requests': []}, c, enabled=True, revising=True), [])
+
+    def test_worker_direct_entry_uses_same_output_and_never_calls_a_provider(self):
+        from research_idea import chat_worker
+        backend = Scripted()
+        with patch.object(chat_worker, 'make_backend', return_value=backend), patch.object(chat_worker, 'event') as emit:
+            chat_worker.method(self.root, 'new ' + CLAIM)
+        self.assertIn('method', [item.args[0] for item in emit.call_args_list])
+        self.assertTrue((Path(self.store.get('last_output_dir'))/'report.md').is_file())
+        self.assertEqual(current_method(self.store)['anchor']['research_claim'], CLAIM)

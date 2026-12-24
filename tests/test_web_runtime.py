@@ -281,6 +281,26 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/projects', {'model':[]})[0], 400)
         self.assertEqual(self.request('POST', '/api/projects', {'effort':'invented'})[0], 400)
 
+    def test_confirm_from_empty_project_and_start_method_through_web(self):
+        p = self.create()
+        ident = p['id']
+        self.assertFalse(p['can_design'])
+        with patch.object(self.server.workspace, 'work') as worker:
+            self.assertEqual(self.action(ident, 'method')[0], 400)
+            code, result = self.action(ident, 'chat', message='/confirm new 一个已经明确的研究问题')
+            self.assertEqual(code, 202, result)
+            worker.assert_not_called()
+            saved = self.get(ident)
+            self.assertIn('已经明确', saved['saved_idea'])
+            self.assertTrue(saved['can_design'])
+            self.assertEqual(saved['confirmed_version'], 1)
+            self.assertEqual(saved['calls'], 0)
+            self.assertFalse(saved['method'])
+            self.assertEqual(self.action(ident, 'method', message='new 不应替换')[0], 400)
+        with self.fake_processes():
+            self.assertEqual(self.action(ident, 'method')[0], 202)
+            self.assertEqual(self.wait(ident)['last_job']['mode'], 'method')
+
     def test_web_commands_use_shared_settings_without_model_or_conversation(self):
         p = self.create()
         with patch.object(self.server.workspace, 'work') as worker:

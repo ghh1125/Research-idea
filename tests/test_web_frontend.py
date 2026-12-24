@@ -46,6 +46,31 @@ class ControlTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('node'), 'Node is optional for renderer checks')
 class FrontendTests(unittest.TestCase):
+    def test_optional_method_panel_separates_editing_from_the_main_chat(self):
+        self.run_ui(r"""
+const p={id:'study',status:'initialized',busy:false,has_topic:false,stage:0,messages:[],events:[]};
+assert.equal(methodLabel(p),'我已有 Idea');
+let view=methodPanel(p,'</textarea><img src=x>');
+assert(view.includes('data-method-submit="direct"') && view.includes('data-method-submit="save-direct"'));
+assert(!view.includes('<img src=x>'));
+p.has_topic=true; p.stage=2; p.can_continue=true;
+assert.equal(methodLabel(p),'');
+p.can_continue=false; p.status='completed'; p.can_design=true; p.idea_key='abc';
+p.brief={research_claim:'已选问题',title:'问题'};
+assert.equal(methodLabel(p),'继续构思技术方案');
+assert(methodPanel(p).includes('只保存 Idea'));
+p.method={revision:2,time:'2025',card:'新版卡片',detail:'<script>unsafe</script>',history:'旧建议'};
+p.saved_idea='# 原始问题';p.confirmed_version=1;
+view=methodPanel(p);
+assert(view.includes('data-method-submit="edit"') && view.includes('旧建议'));
+assert(!view.includes('<script>') && view.includes('已保存 Idea'));
+p.events.push({tag:'method',text:'新版卡片',time:'2025'});
+assert.equal(groupsFor(p).filter(x=>x.tag==='method').length,1);
+p.method.pending=true;
+assert(methodPanel(p).includes('data-method-submit="resume"'));
+assert(!methodPanel(p).includes('id="method-input"'));
+""")
+
     def run_ui(self, checks):
         script = r'''
 const fs=require('fs'), vm=require('vm'), assert=require('assert').strict;
