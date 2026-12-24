@@ -182,9 +182,17 @@ def _check(stage, payload, result):
             raise ValueError('Only send existing challenge IDs back for a redesign')
     for field in ('parts', 'findings', 'responses'):
         if field in result:
+            expected = [c['challenge_id'] for c in payload['challenges']]
             ids = [row['challenge_id'] for row in result[field]]
-            if ids != [c['challenge_id'] for c in payload['challenges']]:
-                raise ValueError(f'{field} must address each supplied challenge in order, exactly once')
+            if ids == expected:
+                continue
+            # A reviewer may cover the most urgent issue first. Join by ID
+            # before caching, but never reorder executable design steps.
+            if field != 'parts' and len(ids) == len(expected) and set(ids) == set(expected):
+                by_id = {row['challenge_id']: row for row in result[field]}
+                result[field] = [by_id[key] for key in expected]
+            else:
+                raise ValueError(f'{field} requires one entry for each ID in {expected}, in order. Got {ids}')
     for field in ('parts', 'findings', 'challenges', 'responses', 'transfers'):
         for item in result.get(field, []):
             if any(isinstance(v, str) and not v.strip() for v in item.values()):

@@ -491,6 +491,38 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertEqual(develop_method(self.controller(backend, multi_agent=False)), revised)
         self.assertEqual(self.store.get('calls_used'), calls)
 
+    def test_review_order_is_joined_locally_without_an_extra_model_turn(self):
+        class PrioritizedReview(Scripted):
+            def answer(self, stage, data):
+                result = super().answer(stage, data)
+                if stage in ('method_walk', 'method_verify'):
+                    for row in result['findings']:
+                        row['action'] = 'repair'
+                        row['question'] = '检查 ' + row['challenge_id']
+                    result['findings'].reverse()
+                if stage == 'method_write':
+                    result['responses'].reverse()
+                return result
+
+        backend = PrioritizedReview()
+        row = develop_method(self.controller(backend), 'new ' + CLAIM)
+        for stage in ('method_walk', 'method_verify', 'method_write'):
+            self.assertEqual(backend.stages.count(stage), 1)
+        for review in (row['walk'], row['verification']):
+            self.assertEqual([(r['challenge_id'], r['question']) for r in review['findings']],
+                             [('C1', '检查 C1'), ('C2', '检查 C2')])
+        self.assertEqual([r['challenge_id'] for r in row['design']['responses']], ['C1', 'C2'])
+
+    def test_review_join_rejects_gaps_duplicates_unknown_ids_and_reordered_steps(self):
+        payload = dict(paper_index=[], evidence=[], challenges=[{'challenge_id': key} for key in ('C1', 'C2')])
+        for field in ('findings', 'responses'):
+            for ids in (['C1'], ['C1', 'C1'], ['C2', 'C3'], ['C1', 'C2', 'C2']):
+                with self.subTest(field=field, ids=ids), self.assertRaises(ValueError):
+                    _check('method_walk' if field == 'findings' else 'method_write', payload,
+                           {field: [dict(challenge_id=key) for key in ids]})
+        with self.assertRaises(ValueError):
+            _check('method_write', payload, {'parts': [part('C2'), part('C1')]})
+
     def test_no_new_topic_over_active_project_or_invalid_transfer(self):
         self.idea()
         with self.assertRaises(ValueError):
