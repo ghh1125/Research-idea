@@ -26,6 +26,11 @@ JOURNALS = {
     'AIJ': 'Artificial Intelligence',
     'TKDE': 'IEEE Transactions on Knowledge and Data Engineering',
     'TODS': 'ACM Transactions on Database Systems',
+    # Keep joint journal series distinct from conference acceptance.
+    'PACMMOD': 'Proceedings of the ACM on Management of Data',
+    'PACMSE': 'Proceedings of the ACM on Software Engineering',
+    'PACMPL': 'Proceedings of the ACM on Programming Languages',
+    'POMACS': 'Proceedings of the ACM on Measurement and Analysis of Computing Systems',
     'TOIS': 'ACM Transactions on Information Systems',
     'VLDBJ': 'The VLDB Journal',
     'TMM': 'IEEE Transactions on Multimedia',

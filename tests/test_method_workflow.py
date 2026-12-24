@@ -194,6 +194,101 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertNotIn('复核后', method_markdown(record, Citations.from_store(self.store)))
         self.assertFalse(record['flow_issues'])
 
+    def test_cross_field_reads_serve_both_authors_and_survive_resume(self):
+        from datetime import date
+
+        class Exploring(Scripted):
+            def answer(self, stage, data):
+                if stage == 'method_scout':
+                    groups = [dict(challenge_id='C1', field='排队论', question='如何估算等待时间？',
+                                   operation='状态转移', query='service queue', alternate='waiting time',
+                                   purpose='transfer'),
+                              dict(challenge_id='C2', field='可靠性', question='何时停止？',
+                                   operation='稀疏风险估计', query='hazard function', alternate='failure rate',
+                                   purpose='boundary')]
+                    return dict(gap='初次检索缺少边界条件', perspectives=groups + [groups[0]])
+                if stage == 'method_pick':
+                    return dict(rationale='两种操作互补', picks=[
+                        dict(perspective=g['perspective'], hit=g['hits'][0]['hit'],
+                             why=g['operation'], question=g['question']) for g in data['candidates']])
+                value = super().answer(stage, data)
+                if stage == 'method_transfer':
+                    value['transfers'][0]['paper_id'] = data['evidence'][0]['paper_id']
+                return value
+
+        def paper(pid, name):
+            return normalize_paper(dict(id=pid, title=name, publication_date=date.today().isoformat(),
+                venue='ICML', venue_evidence='fixture', url='https://example.org/' + pid,
+                text='Introduction\nBackground\n\nAlgorithm 1\n' + QUOTE, content_kind='full_text'))
+
+        first, second = paper('index', 'Waiting time'), paper('other', 'Hazard function')
+        calls = []
+
+        def search(query, reason, **options):
+            calls.append(query)
+            self.assertEqual(options['purpose'], 'method')
+            hits = {'waiting time': [first], 'hazard function': [first, second]}.get(query, [])
+            ledger = self.store.get('search_ledger', {})
+            ledger[query] = dict(query=query, status='completed', metadata=hits,
+                                 filters=options['candidate']['design_search_plan']['window'])
+            self.store.set('search_ledger', ledger)
+            return query
+
+        backend = Exploring()
+        cfg = dict(auto_search=True, fetch_full_text=True, backend='codex')
+        with patch.object(Controller, 'search_once', side_effect=search), \
+                patch.object(Controller, 'select_search_results'), \
+                patch('research_idea.method_breadth.enrich_screening_pool',
+                      side_effect=lambda papers, **opts: (papers, {})) as enriched:
+            # Stop after the first supplementary original. A retry must not
+            # treat it as an old paper and reshuffle the remaining screen.
+            with self.assertRaises(BudgetExhausted):
+                develop_method(Controller(self.store, backend, dict(self.cfg, **cfg, max_calls=5)), 'new ' + CLAIM)
+            self.assertIn('cross_field_slate', pending_method(self.store))
+            record = develop_method(Controller(self.store, backend, dict(self.cfg, **cfg)))
+            self.assertEqual(calls.count('service queue'), 1)
+            self.assertEqual(calls.count('waiting time'), 1)
+            enriched.assert_called_once()
+            self.assertEqual(backend.stages.count('method_pick'), 1)
+            self.assertEqual(backend.stages.count('inspect_source'), 2)
+            self.assertEqual([row['paper_id'] for row in record['cross_field']['coverage'] if row['read']],
+                             ['index', 'other'])
+            self.assertEqual(backend.data['method_minimal'], backend.data['method_alternative'])
+            payload = backend.data['method_minimal'][0]
+            self.assertEqual({e['paper_id'] for e in payload['evidence']}, {'index', 'other'})
+            self.assertEqual(len(payload['cross_field_questions']), 2)
+            self.assertNotIn('candidates', payload)
+            self.assertIn('跨领域补查', method_view(self.store, Citations.from_store(self.store))['detail'])
+            self.assertNotIn('跨领域补查', method_markdown(record, Citations.from_store(self.store)))
+            develop_method(Controller(self.store, backend, dict(self.cfg, **cfg)), '只改第二步的措辞')
+            self.assertEqual(backend.stages.count('method_scout'), 1)
+
+    def test_cross_field_screen_cannot_invent_a_source_or_misattribute_a_hit(self):
+        from research_idea.method_breadth import validate_pick, validate_scout
+        groups = [dict(perspective='P1', hits=[dict(hit='H1')]),
+                  dict(perspective='P2', hits=[dict(hit='H2')])]
+        pick = dict(perspective='P1', hit='H1', why='机制', question='条件')
+        validate_pick([pick], groups)
+        validate_pick([], groups)
+        for invalid in ([pick, pick], [dict(pick, hit='H2')], [dict(pick, hit='absent')]):
+            with self.assertRaises(ValueError):
+                validate_pick(invalid, groups)
+        with self.assertRaises(ValueError):
+            validate_scout({'perspectives': [{'challenge_id': 'C9'}]}, [{'challenge_id': 'C1'}])
+
+    def test_interleaved_evidence_does_not_import_a_later_stage_on_resume(self):
+        from research_idea.method_workflow import _sources
+        from research_idea.method_sources import publication_window
+        for pid in ('a', 'b', 'later'):
+            self.store.put('papers', normalize_paper(dict(id=pid, title='Title ' + pid)))
+            self.store.replace_evidence(pid, [
+                dict(id=f'{pid}{i}', paper_id=pid, source_kind='full_text', quote='q' * 5800)
+                for i in range(3)])
+        result = _sources(self.store, ['a0', 'a1', 'a2', 'b0'], ['a', 'b'], window=publication_window(),
+                          restricted=True)
+        self.assertEqual([r['id'] for r in result['evidence']][:2], ['a0', 'b0'])
+        self.assertEqual([r['id'] for r in result['paper_index']], ['a', 'b'])
+
     def test_comparison_and_replay_independently_route_disagreements(self):
         class Disagreement(Scripted):
             def answer(self, stage, data):

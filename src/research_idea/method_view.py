@@ -66,6 +66,22 @@ def method_markdown(record, citations, *, detail=False):
     sources(design)
     if record.get('feedback'):
         lines += ['### 本轮意见', record['feedback']]
+    if breadth := record.get('cross_field'):
+        lines += ['### 跨领域补查', breadth['gap']]
+        if breadth['rationale']:
+            lines.append(breadth['rationale'])
+        for row in breadth['coverage']:
+            lines += ['**' + row['field'] + '**  ' + row['operation'], row['question']]
+            for attempt in row['searches']:
+                label = '检索未完成' if attempt['status'] != 'completed' else (
+                    f"找到 {attempt['hits']} 篇，新增候选 {attempt['shortlisted']} 篇")
+                lines.append(f"- {attempt['query']} · {label}")
+            if row.get('paper_id'):
+                label = '已核对正文' if row['read'] else '未取得对应原文依据'
+                lines += [label + ' · ' + citations.paper(row['paper_id']),
+                          row['why'], row['reading_question']]
+            else:
+                lines.append('本轮没有选读新论文。')
     if record.get('transfer'):
         lines += ['### 借鉴了什么', record['transfer']['implication']]
         for item in record['transfer']['transfers']:

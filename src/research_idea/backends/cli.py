@@ -92,11 +92,13 @@ def _codex_mcp_options(command: list[str], options: list[str], cwd: Path, deadli
         return _codex_mcp_inventory(command, overrides, cwd, remaining)
 
     servers = inventory(options)
-    enabled = [server for server in servers if server.get('enabled') is not False]
-    if not enabled:
+    if all(server.get('enabled') is False for server in servers):
         return options
     entries = []
-    for server in enabled:
+    # The root table replaces earlier per-server overrides from a launcher.
+    # Omitting an entry it disabled may turn a desktop-provided tool back on.
+    # Retain every name and explicitly turn it off before verifying again.
+    for server in servers:
         name = server.get('name')
         if not isinstance(name, str) or not name or any(ord(c) < 32 for c in name):
             raise BackendError('Codex MCP inventory has an invalid server name')
@@ -107,7 +109,7 @@ def _codex_mcp_options(command: list[str], options: list[str], cwd: Path, deadli
     overrides = [*options, '--config', 'mcp_servers={' + ','.join(entries) + '}']
     if any(server.get('enabled') is not False for server in inventory(overrides)):
         raise BackendError(
-            'Codex 未应用本次调用的 MCP 设置，请更新 Codex CLI 后重试；日常配置未修改。'
+            'Codex 未应用本次调用的 MCP 设置。请检查 CLI 和启动器的设置。未发送任务，日常配置未修改。'
         )
     return overrides
 

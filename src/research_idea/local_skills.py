@@ -292,6 +292,7 @@ MOTIVATION_REFERENCES = {
 METHOD_REFERENCES = {
     'method_concept': 'concept.md',
     'method_scope': 'diagnosis.md', 'method_transfer': 'transfer.md',
+    'method_scout': 'scout.md', 'method_pick': 'scout.md',
     'method_minimal': 'transfer.md', 'method_alternative': 'transfer.md',
     'method_walk': 'walk.md', 'method_compare': 'walk.md',
     'method_rebuild': 'transfer.md', 'method_verify': 'walk.md',
@@ -303,6 +304,8 @@ METHOD_SKILL_ROLES = {
     **dict.fromkeys(('paper-write', 'paper-writer', 'ccf-paper-writer', 'paper-story'), ('method_write',)),
     **dict.fromkeys(('idea-evaluator', 'ccf-idea-reviewer', 'research-review'),
                     ('method_compare', 'method_assess')),
+    **dict.fromkeys(('research-lit', 'ccf-literature-searcher', 'paper-search', 'deep-research'),
+                    ('method_scout', 'method_pick')),
     **dict.fromkeys(('ccf-idea-optimizer', 'research-refine'),
                     ('method_scope', 'method_alternative', 'method_rebuild')),
 }

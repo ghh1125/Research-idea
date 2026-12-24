@@ -186,7 +186,7 @@ class BackendTests(unittest.TestCase):
                 return json.dumps(inventory)
             self.assertNotIn('never-copy', ' '.join(argv))
             overrides = tomllib.loads(settings[0])['mcp_servers']
-            self.assertEqual(set(overrides), {'remote.tools', 'local "tool"'})
+            self.assertEqual(set(overrides), {'remote.tools', 'local "tool"', 'already-off'})
             self.assertTrue(all(item['enabled'] is False for item in overrides.values()))
             self.assertTrue(all(item['command'] == sys.executable for item in overrides.values()))
             if 'mcp' in argv:
@@ -202,6 +202,20 @@ class BackendTests(unittest.TestCase):
         self.assertEqual([arg for arg in calls[1] if arg.startswith('mcp_servers=')],
                          [arg for arg in calls[2] if arg.startswith('mcp_servers=')])
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_codex_mcp_root_override_keeps_launcher_disabled_servers_off(self):
+        from research_idea.backends.cli import _codex_mcp_options
+
+        def inventory(command, options, cwd, remaining):
+            # The last root table replaces the launcher's dotted settings.
+            root = next((s for s in options if s.startswith('mcp_servers=')), None)
+            values = tomllib.loads(root)['mcp_servers'] if root else {'inherited': {'enabled': False}}
+            return [{'name': key, 'enabled': values.get(key, {}).get('enabled', True)}
+                    for key in ['inherited', 'new']]
+
+        with patch('research_idea.backends.cli._codex_mcp_inventory', side_effect=inventory):
+            options = _codex_mcp_options(['codex'], [], self.root, time.monotonic() + 30)
+            self.assertFalse(any(p['enabled'] for p in inventory([], options, self.root, 10)))
 
     def test_codex_mcp_override_must_take_effect_before_task_is_sent(self):
         for inventory in [[{"name": "external", "enabled": True}], [{"name": "unknown"}]]:

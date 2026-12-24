@@ -32,6 +32,11 @@ def schemas(obj, array, string):
                             withdrawals=array(obj(source=text, requirement=text, correction=text)),
                             requests=array(request), revision_focus=text, revision_targets=ids,
                             commitments=array(obj(source=text, requirement=text))),
+        'method_scout': obj(gap=text, perspectives=array(obj(
+            challenge_id=text, field=text, question=text, operation=text, query=text, alternate=text,
+            purpose=string(['transfer', 'competing_principle', 'boundary'])))),
+        'method_pick': obj(rationale=text, picks=array(obj(
+            perspective=text, hit=text, why=text, question=text))),
         'method_transfer': obj(transfers=array(transfer), implication=text),
         'method_minimal': route, 'method_alternative': route,
         'method_compare': obj(choice=string(['A', 'B', 'combine']), rationale=text,
@@ -56,6 +61,8 @@ def schemas(obj, array, string):
 LABELS = {
     'method_concept': '澄清目标、核心概念和使用时点',
     'method_scope': '从研究动机推导技术难点',
+    'method_scout': '寻找未覆盖的领域和替代原理',
+    'method_pick': '按难点选择跨领域原文',
     'method_transfer': '比较跨领域技术的适用条件',
     'method_minimal': '构思最简可行路线',
     'method_alternative': '独立构思另一条路线',
@@ -71,7 +78,8 @@ LABELS = {
 # mandatory agents or changes to the stages used for question discovery.
 ROLES = {'method_concept': 'main', 'method_minimal': 'main', 'method_write': 'main',
          'method_scope': 'value', 'method_alternative': 'brainstorm',
-         'method_transfer': 'prior', 'method_compare': 'alternative',
+         'method_scout': 'prior', 'method_pick': 'prior', 'method_transfer': 'prior',
+         'method_compare': 'alternative',
          'method_walk': 'evidence', 'method_verify': 'evidence',
          'method_rebuild': 'brainstorm', 'method_assess': 'score'}
 
@@ -136,8 +144,25 @@ commitments 只新增用户明确要求后续沿用的约束，source 填本次 
 程序会自动保留既有要求。只有用户明确撤销或替换了旧要求，才在 withdrawals 逐项复制之前的 source 和 requirement，
 并把当前 feedback 的撤回原话逐字摘入 correction。除非明确撤回，不要删改旧要求。临时要求和单轮提问都不记。没有时给空数组。
 """ + REQUEST,
+    'method_scout': """
+先看初轮实际读到的证据与 initial_questions，指出哪些技术操作仍缺解释，哪些检索困在了同一个领域。
+把 bottleneck 当成待检验的判断。指出其中可能只在特定条件下成立的部分，并考虑现有方法的最强回应。
+gap 概括这个判断和它会改变的选择。为仍会改变技术决定的缺口提出最多四个不同研究领域的搜索视角，兼顾各个 challenge_id。
+每个视角填写一个已有难点编号、该领域的通用名称 field、要找的操作 operation 和能改变选择的具体问题 question。
+用该领域自己的英文术语分别写 query 和 alternate。每个二到五个关键词。alternate 要换一个术语体系或切入点。
+transfer 寻找可借鉴操作，competing_principle 寻找另一种解释或更简单原理，boundary 查明迁移失效条件。
+同一研究社区内换几种模型名只算一个视角。问题合适时从三个或四个领域出发，覆盖充分可少选或返回空数组。
+用户既有想法决定目标。不要把私有内容或具体数据复制到检索词中。只提出待查问题，不预先指定答案或论文。
+""",
+    'method_pick': """
+各领域彼此独立检索，candidates 是按检索视角分组的标题与摘要。它们只帮助选文，不能直接证明技术有效或重复。
+优先选能改变设计决定的正文，每个 perspective 最多选一个属于该组的 hit，同篇论文只选一次。
+why 具体说明可能提供的原理，question 提出原文必须答清的操作和依赖条件。比较简单路线、不同方法和反例。
+论文来自某个检索视角不代表它真的属于该领域。无实质相关性就跳过。rationale 说明取舍，空列表也可以。
+""",
     'method_transfer': """
-从已核对的论文正文中提炼最多三项可迁移的操作。每项只能绑定同一篇全文的 evidence_ids，且只能从 transfer_paper_ids 中选择。
+从已核对的论文正文中提炼最多五项可迁移的操作。先比较不同难点与不同领域能提供的原理，保留互补或互相挑战的发现。
+同一种算法换名称无须重复。先根据 coverage_gap 和证据核对原难点的适用条件，指出发现的反例。再说明最值得借鉴的具体运算，回答每个跨领域问题时同时指出不能直接迁移的地方。每项只能绑定同一篇全文的 evidence_ids，且只能从 transfer_paper_ids 中选择。
 其他论文只供理解原问题、直接对比，不能称为符合日期和会议期刊要求的技术来源。
 original_obstacle 写原文在解决的困难。original_operation 还原核心计算，original_condition 写这套操作需要的输入与假设。
 shared_structure 指出它和本课题难点共享的结构。missing_input 写本课题中失去的条件，若没有说明为什么可直接借用。
@@ -155,7 +180,7 @@ adaptation 具体说明保留和改变的操作。alternative 说明直接用原
     'method_compare': """
 先核对两位作者的 interpretation 和原始目标，resolution 写清有实际影响的分歧，依据什么采用哪种解释，
 这会改变哪一步。若推荐路线仍依赖有问题的解释，revisit 只列需要重新设计的 challenge_id，否则给空数组。
-不要用投票、文风、长度和复杂度选方案。匿名路线 A 与 B 共享同一目标。对照最接近的已有工作及它合理调优后的表现，
+区分增加了可见信息、利用同一信息改变了学习方式、仅改变了表述。不要假定直接方法只能学到平均值。不要用投票、文风、长度和复杂度选方案。匿名路线 A 与 B 共享同一目标。对照最接近的已有工作及它合理调优后的表现，
 比较关键操作、所需信息与预期能力。讲清独特增量与可删部分。优先选择足以解释变化的简单路线。
 只有各自解决不可互换的困难才 combine。证据不足以归因时直接比较最强朴素路线，避免声称文献空白。
 重点比较哪一步实际增加了有用信息或改变了计算。若拿掉拟议过程、保留相同输入和计算预算，直接完成原任务会少什么？

@@ -51,13 +51,24 @@ def prepare_input(store, message, *, initialize=False):
     return text
 
 
-def _sources(store, preferred=(), selected=(), *, window):
-    """Keep quotations intact; prioritize current readings and the idea's own sources."""
+def _sources(store, preferred=(), selected=(), *, window, restricted=False):
+    """Keep intact quotations. Rotate between papers before adding a second quote."""
+    from itertools import zip_longest
+
     papers = {p['id']: p for p in reference_papers(store)}
     refs = {e['id']: e for e in store.rows('evidence')}
-    priority = list(dict.fromkeys(preferred))
-    ordered = list(dict.fromkeys([*priority, *[k for k, e in refs.items()
-        if e.get('source_kind') == 'full_text'], *refs]))
+    priority = dict.fromkeys(preferred)
+    groups = {}
+    for eid in priority:
+        if eid in refs:
+            groups.setdefault(refs[eid]['paper_id'], []).append(eid)
+    ordered = [eid for turn in zip_longest(*groups.values()) for eid in turn if eid is not None]
+    # After freezing the initial packet, only add evidence from the current
+    # reading. Later papers on disk must not change a replayed earlier stage.
+    if not restricted:
+        for source_kind in (True, False):
+            ordered.extend(k for k, e in refs.items() if k not in priority
+                           and (e.get('source_kind') == 'full_text') == source_kind)
     evidence, seen, size = [], {}, 0
     # Check against the current source before reusing an older interpretation.
     hashes = {}
@@ -81,7 +92,7 @@ def _sources(store, preferred=(), selected=(), *, window):
         evidence.append(row)
         size += length
         seen[pid] = seen.get(pid, 0) + 1
-    ids = list(dict.fromkeys([*selected, *seen, *papers]))
+    ids = list(dict.fromkeys([*selected, *seen, *([] if restricted else papers)]))
     index = [{k: papers[pid].get(k) for k in ('id', 'title', 'year', 'venue', 'venue_name', 'venue_publication_date',
                                               'publication_date', 'publication_period')}
              for pid in ids if pid in papers][:80]
@@ -101,6 +112,12 @@ def _check(stage, payload, result):
         validate_requests(result['requests'], papers)
         if stage == 'method_walk' and len(result['requests']) > 1:
             raise ValueError('Choose only the most consequential missing reading')
+    if stage == 'method_scout':
+        from .method_breadth import validate_scout
+        validate_scout(result, payload['challenges'])
+    if stage == 'method_pick':
+        from .method_breadth import validate_pick
+        validate_pick(result['picks'], payload['candidates'])
     if stage == 'method_scope':
         if not 1 <= len(result['challenges']) <= 2:
             raise ValueError('Name one or two concrete, complementary challenges')
@@ -123,8 +140,8 @@ def _check(stage, payload, result):
         if not row['evidence_ids'] or any(refs[eid]['paper_id'] != row['paper_id'] or
                 refs[eid].get('source_kind') != 'full_text' for eid in row['evidence_ids']):
             raise ValueError('Technical transfers require full-text evidence from the same paper')
-    if len(result.get('transfers', [])) > 3:
-        raise ValueError('Select up to three relevant transfers')
+    if len(result.get('transfers', [])) > 5:
+        raise ValueError('Select up to five relevant transfers')
     if stage == 'method_compare':
         if not set(result['revisit']) <= {item['challenge_id'] for item in payload['challenges']}:
             raise ValueError('Only send existing challenge IDs back for a redesign')
@@ -218,7 +235,7 @@ def develop_method(controller, message=''):
         # Publish a short, validated explanation rather than reasoning traces.
         line = (result.get('bottleneck') or result.get('implication') or result.get('thesis')
                 or result.get('rationale') or result.get('strongest_rival') or result.get('fit')
-                or result.get('change') or result.get('resolution'))
+                or result.get('change') or result.get('resolution') or result.get('gap'))
         if line:
             from .citations import Citations
             controller.progress('[design] ' + Citations.from_store(store).text(line, compact=True))
@@ -242,7 +259,9 @@ def develop_method(controller, message=''):
             ('requests', 'selected_ids', 'search_status', 'reading_status', 'question_coverage')})
         fresh = [eid for r in entry['readings'] for eid in r['evidence_ids']]
         selected = list(dict.fromkeys([*entry['selected_ids'], *(p['id'] for p in sources['paper_index'])]))
-        sources = _sources(store, [*fresh, *(e['id'] for e in sources['evidence'])], selected, window=window)
+        sources = _sources(store, [*fresh, *(e['id'] for e in sources['evidence'])],
+                           selected, window=window, restricted=True)
+        return entry
 
     search = bool(controller.config.get('auto_search') and controller.config.get('backend') != 'demo')
     supplied = [pid for pid in store.get('method_materials', [])
@@ -282,6 +301,17 @@ def develop_method(controller, message=''):
     # the store, so one popular route cannot consume every full-text slot.
     for request in requests:
         read([request])
+
+    if (search and controller.config.get('fetch_full_text', True)
+            and (not targets or any(request['query'].strip() for request in requests))):
+        from .method_breadth import expand
+        exploration = expand(controller, call, read, pending, requests, window)
+        record['cross_field'] = exploration
+        core['coverage_gap'] = exploration['gap']
+        core['cross_field_questions'] = [
+            {'challenge_id': row['challenge_id'], 'field': row['field'],
+             'question': row['reading_question'], 'paper_id': row['paper_id']}
+            for row in exploration['coverage'] if row['read']]
 
     def transfer():
         if any(e['paper_id'] in sources['transfer_paper_ids'] and e.get('source_kind') == 'full_text'

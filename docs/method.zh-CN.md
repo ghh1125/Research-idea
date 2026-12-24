@@ -36,15 +36,15 @@ research-idea method --project ./research-projects/my-method --feedback "第二�
 
 1. **说清最终目标。** 保存研究主张、动机、资源限制和用户要点。先定义关键概念，区分使用时已有的信息和未来才知道的结果。明确中间步骤怎样帮助完成原任务。
 2. **提炼一到两个难点。** 每个难点都要能追溯到原问题，讲清最强的现有做法能走到哪里，还缺什么能力。先有困难再找技术。
-3. **跨领域找原理。** 根据共同困难分别搜索。每个具体问题最多选读两篇正文。长论文优先看关键操作、适用条件和局限，保留原文位置。拆清楚原方法用到了什么、这里少了什么、照搬会怎样、哪一步值得改。
+3. **跨领域找原理。** 初轮每个具体问题最多选读两篇正文。文献研究员检查哪些操作仍没讲清，换用其他领域的术语，按领域分开检索，最多补查四个视角。命中少、重复多或只匹配到泛词时，会换一组词再查。每个视角最多保留八条新线索，合在一起筛选，每个视角最多选读一篇新原文。对照原文提炼最多五项有用的操作，比较各自需要什么信息、为什么值得借、哪些地方要改。两位设计者拿到相同的依据。展开详情可以查看检索词、选文理由和读到的原文。
 4. **独立设计和逐步质询。** 开启多角色时，两位作者基于相同材料独立提出简洁方案和不同原理的备选。每位作者都可以指出对概念的不同理解。比较者对照原话裁决分歧。技术质询员只看路线选择，不看比较者的理由，从实际输入逐步推到输出，检查每一步需要的信息、计算和下游用途，尤其关注训练时有、使用时拿不到的信息。
 5. **围绕疑问修改。** 两位评审各自标出需要改的步骤，汇合后只重构受影响的部分，必要时补读，随后独立复核。独立评阅时用原始目标和更简单的做法作对照。若交付目标变了，主研究者会重新对齐一次。仍有偏差时在卡片上说明。评阅是技术判断，效果需要实际验证。
 
-局部改动时，可以保留其他步骤原文。阅读、构思、评审、修复和重试共用项目预算。首次多角色构思基础调用 8 次。用 `--no-multi-agent` 保留概念澄清、单路线设计和技术质询，基础调用 5 次。补读、重构和重试另计。
+局部改动时，可以保留其他步骤原文。阅读、构思、评审、修复和重试共用项目预算。首次多角色构思基础调用 8 次。用 `--no-multi-agent` 保留概念澄清、单路线设计和技术质询，基础调用 5 次。开启在线检索与正文获取时，检查领域覆盖和联合选文最多再用 2 次调用。局部修改没有新检索需求时沿用已有材料。补读、重构和重试另计。
 
 ## 技术论文和记忆
 
-新增技术检索采用独立的六个月滚动窗口，截止到本次设计日期。利用官方论文集、OpenAlex 和 Crossref 查找论文。[来源清单](../src/research_idea/method_sources.py)包括项目中的 CCF-A 人工智能会议、CORE A* 会议和列明的重点期刊。以正式发表日期为准。只标明月份的记录需要整月都在窗口内。仅有年份或预印本上传时间不能证明符合要求。旧论文和已有材料可用于理解问题、对照贡献。具体技术借鉴要关联到符合要求的论文正文。检索覆盖受元数据、正文权限和索引可用性影响。
+新增技术检索采用独立的六个月滚动窗口，截止到本次设计日期。利用官方论文集、OpenAlex 和 Crossref 查找论文。[来源清单](../src/research_idea/method_sources.py)包括项目中的 CCF-A 人工智能会议、CORE A* 会议和列明的重点期刊。数据管理、软件工程、编程语言和系统性能建模的 ACM 系列按期刊名称保留，避免把同系列的论文一概当成某场会议的录用。以正式发表日期为准。只标明月份的记录需要整月都在窗口内。仅有年份或预印本上传时间不能证明符合要求。旧论文和已有材料可用于理解问题、对照贡献。具体技术借鉴要关联到符合要求的论文正文。检索覆盖受元数据、正文权限和索引可用性影响。
 
 每版确认的 Idea 在输出目录单独保存 Markdown 和 JSON。项目 SQLite 保留完整纠正和方法版本。每轮携带原目标、当前定义、长期要求、最近的决策和与问题相关的旧质询。新摘要漏写某条要求时会自动保留。撤回时要对应原要求和这次纠正的原话。更换主张或修正概念后，旧方案留在历史中。报告包含当前方案及其依据。
 
@@ -56,7 +56,7 @@ research-idea method --project ./research-projects/my-method --feedback "第二�
 | --- | --- |
 | `main` | 澄清概念、设计最简路线、整合终稿。 |
 | `value` | 从动机推导技术难点。 |
-| `prior` | 提取可迁移的操作和条件。 |
+| `prior` | 检查初轮覆盖，跨领域找论文，比较可迁移的操作与所需条件。 |
 | `brainstorm` | 独立提出另一条路线，重构受质疑的步骤。 |
 | `alternative` | 比较路线、实质贡献和简单替代方案。 |
 | `evidence` | 质询信息来源，推演和复核关键计算。 |
@@ -68,4 +68,4 @@ research-idea method --project ./research-projects/my-method --feedback "第二�
 
 ## 设计借鉴
 
-质询与修订参考了 [ARIS 的研究改进流程](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-refine/SKILL.md) 和 [Supervisor Skills](https://github.com/HKUSTDial/Supervisor-Skills)。项目[内置方法指导](../src/research_idea/builtin_skills/research-idea-build-mechanism/references)负责串联目标、困难、机制和技术贡献，不要求另外安装外部 skill。
+领域补查借鉴了 [ARIS 构思工作流](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/idea-creator/SKILL.md)的多角度查找和 [Supervisor 深度调研](https://github.com/HKUSTDial/Supervisor-Skills/blob/main/skills/deep-research/SKILL.md)的覆盖检查。质询与修订参考了 [ARIS 的研究改进流程](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/main/skills/research-refine/SKILL.md) 和 [Supervisor Skills](https://github.com/HKUSTDial/Supervisor-Skills)。项目[内置方法指导](../src/research_idea/builtin_skills/research-idea-build-mechanism/references)负责串联目标、困难、机制和技术贡献，不要求另外安装外部 skill。

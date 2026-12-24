@@ -49,6 +49,19 @@ class TechnicalReadingTests(unittest.TestCase):
         paper['container-title'] = ['A different journal']
         self.assertIsNone(_crossref(paper))
 
+    def test_search_recognizes_the_publishing_series_without_assigning_a_conference(self):
+        for code, name in [('PACMMOD', 'Management of Data'), ('PACMSE', 'Software Engineering'),
+                           ('PACMPL', 'Programming Languages'),
+                           ('POMACS', 'Measurement and Analysis of Computing Systems')]:
+            with self.subTest(series=code):
+                item = self.journal()
+                item['container-title'] = ['Proceedings of the ACM on ' + name]
+                paper = _crossref(item)
+                self.assertEqual(paper['venue'], code)
+                self.assertTrue(eligible(paper, self.window))
+                item['container-title'][0] += ' Companion'
+                self.assertIsNone(_crossref(item))
+
     def test_combine_technical_sources_and_cache_without_altering_initial_scope(self):
         journal = self.journal()
         response = json.dumps({'message': {'items': [journal, {'title': []}]}}).encode()
