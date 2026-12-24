@@ -161,7 +161,8 @@ def research_requests(controller, requests, *, key, reading_context=None):
                     if request.get('citation_target') and request['paper_ids']:
                         continue
                     if request['query'].strip():
-                        controller.progress('[search] 围绕当前问题补查：' + request['question'])
+                        if not technical:
+                            controller.progress('[search] 围绕当前问题补查：' + request['question'])
                         adjacent = request.get('relation') in {'shared_obstacle', 'information_access'}
                         scope = 'method' if technical else request.get('time_scope', 'strategy' if adjacent else 'novelty')
                         keys_by_request[index].append(controller.search_once(request['query'], request['question'],

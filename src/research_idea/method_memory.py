@@ -1,7 +1,7 @@
 """Persist the user's endpoint separately from fallible design summaries."""
 from __future__ import annotations
 
-from .agent_models import for_stage, model_info
+from .agent_models import for_stage, method_model_info
 from .idea_archive import confirm_idea, method_key
 from .store import now
 
@@ -46,7 +46,7 @@ def clarify_concept(controller):
     version = 1
     note = {'key': key, 'version': version, 'idea_version': snapshot['version'],
             'definition': definition, 'correction': '', 'time': now(),
-            'model': model_info(for_stage(controller.config, 'method_concept'))}
+            'model': method_model_info(for_stage(controller.config, 'method_concept'))}
     store.set('method_concepts', {**versions, key: [note]})
     store.event('method_concept', {'key': key, 'version': version})
     return note

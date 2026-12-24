@@ -1,7 +1,10 @@
 """Reader-facing views shared by terminal, Web and report export."""
 from __future__ import annotations
 
+from .agent_models import model_label
+from .idea_archive import confirmed_idea
 from .method_memory import concept_markdown
+from .method_protocol import LABELS
 from .method_workflow import current_method, pending_method
 
 RATINGS = {'promising': '值得推进', 'revise': '建议调整', 'rethink': '重新考虑这条路线'}
@@ -107,6 +110,10 @@ def method_markdown(record, citations, *, detail=False):
     if review := record.get('assessment'):
         lines += ['### 独立意见 · ' + RATINGS[review['rating']], review['fit'], review['depth'],
                   review['feasibility'], review['rival'], review['strongest_assumption'], review['next_decision']]
+    if record.get('models'):
+        lines.append('### 各步骤的模型设置')
+        for stage, info in record['models'].items():
+            lines.append('- ' + LABELS.get(stage, stage) + ' · ' + model_label(info))
     if record.get('publication_window'):
         dates = record['publication_window']
         lines.append("### 技术文献 · " + dates['since'] + ' 至 ' + dates['until'])
@@ -131,6 +138,22 @@ def history_text(store):
     return '\n\n'.join(f"**记录 {i} · 第 {row['revision']} 版**  {row['anchor']['research_claim']}\n\n"
                        + row['design']['thesis'] + '\n\n' + row['design']['changes']
                        for i, row in enumerate(rows, 1)) or '还没有技术方案记录。'
+
+
+def method_status(store):
+    """Describe design progress without changing the underlying question stage."""
+    snapshot = confirmed_idea(store)
+    if not snapshot:
+        return None
+    current, pending = current_method(store), pending_method(store)
+    if store.task_summary().get('running') and (pending or store.get('method_seed')):
+        state = 'running'
+    elif pending or store.get('method_new_materials'):
+        state = 'pending'
+    else:
+        state = 'completed' if current else 'saved'
+    return {'state': state, 'idea_version': snapshot['version'],
+            'revision': current['revision'] if current else 0}
 
 
 def method_view(store, citations):

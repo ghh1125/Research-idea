@@ -5,7 +5,7 @@ packet; the controller's validated task cache handles individual stages.
 """
 from __future__ import annotations
 
-from .agent_models import for_stage, model_info
+from .agent_models import for_stage, method_model_info
 from .discussion_sources import research_requests, validate_requests
 from .idea_archive import confirm_idea, method_key
 from .landscape import reference_papers
@@ -213,9 +213,7 @@ def develop_method(controller, message=''):
     def call(stage, **data):
         payload = {**core, **sources, **data}
         model = for_stage(controller.config, stage)
-        record['models'][stage] = model_info(model)
-        if model['backend'] == 'codex' and model.get('codex_fast'):
-            record['models'][stage]['requested_service_tier'] = 'fast'
+        record['models'][stage] = method_model_info(model)
         result = controller.task(stage, payload, lambda row: _check(stage, payload, row), publish=False)
         # Publish a short, validated explanation rather than reasoning traces.
         line = (result.get('bottleneck') or result.get('implication') or result.get('thesis')

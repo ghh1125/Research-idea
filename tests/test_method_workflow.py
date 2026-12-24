@@ -381,6 +381,27 @@ class MethodWorkflowTests(unittest.TestCase):
             self.assertEqual(self.store.get('calls_used'), calls)
         self.assertEqual(current_method(self.store)['anchor']['research_claim'], CLAIM)
 
+    def test_direct_status_and_export_expose_design_progress_and_model_settings(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from research_idea.cli import main
+        from research_idea.method_view import method_status
+        prepare_input(self.store, 'new ' + CLAIM, initialize=True)
+        confirm_idea(self.store, self.cfg)
+        self.assertEqual(method_status(self.store)['state'], 'saved')
+        cfg = dict(backend='codex', model='test-model', codex_fast=True, reasoning_effort='ultra')
+        record = develop_method(self.controller(Scripted(), **cfg))
+        self.assertEqual(record['models']['method_concept']['requested_service_tier'], 'fast')
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(main(['status', '--project', str(self.root)]), 0)
+        status = json.loads(output.getvalue())
+        self.assertEqual(status['status'], 'completed')
+        self.assertEqual(status['method'], {'state':'completed', 'idea_version':1, 'revision':1})
+        path, machine = export_report(self.store)
+        self.assertEqual(json.loads(machine.read_text(encoding='utf-8'))['status'], 'completed')
+        self.assertIn('test-model · ultra · Fast', path.read_text(encoding='utf-8'))
+        self.assertNotIn('test-model', method_markdown(record, Citations.from_store(self.store)))
+
     def test_worker_direct_entry_uses_same_output_and_never_calls_a_provider(self):
         from research_idea import chat_worker
         backend = Scripted()

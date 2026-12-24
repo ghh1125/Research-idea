@@ -278,6 +278,8 @@ def export_report(store: Store, output_dir: Path | None = None):
         data['method_concepts'] = store.get('method_concepts', {})[concept['key']]
     method = current_method(store)
     if method:
+        if store.get('method_seed') and not data.get('research_brief'):
+            data['status'] = 'completed'
         data['method'] = method
         data['method_history'] = [item for item in store.get('method_history', [])
                                   if item['key'] == method['key']]

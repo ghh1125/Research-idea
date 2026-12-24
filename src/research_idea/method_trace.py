@@ -72,7 +72,8 @@ def reading_plan(scope, challenges, *, enabled, revising):
             query = item['search_query'].strip()
             if query.casefold() in {r['query'].strip().casefold() for r in chosen}:
                 continue
-            question = f"{item['adjacent_field']}如何处理{item['general_problem']}？原算法依赖哪些输入？"
+            problem = item['general_problem'].strip().rstrip('。？?!！. ')
+            question = f"{item['adjacent_field']}如何处理{problem}？原算法依赖哪些输入？"
             request = {'question': question, 'query': query, 'paper_ids': [], 'relation': 'shared_obstacle'}
             if len(chosen) >= 2:
                 # Never discard a named source in favour of a generic query.

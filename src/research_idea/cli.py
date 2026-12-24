@@ -717,7 +717,11 @@ def execute(args):
             elif command == "status":
                 cfg = load_config(project)
                 from .output_paths import output_parent, saved_report
-                emit({"topic": store.get("topic"), "status": store.get("status"), "demo": store.get("demo", False),
+                from .method_view import method_status
+                method = method_status(store)
+                state = method['state'] if method and store.get('method_seed') else store.get('status')
+                emit({"topic": store.get("topic"), "status": state, "demo": store.get("demo", False),
+                    **({'method': method} if method else {}),
                     "output_dir": str(output_parent(project, cfg)), "output_folder": store.get('output_folder'),
                     "report": str(saved_report(store)),
                     "papers": len(store.rows("papers")), "evidence": len(store.rows("evidence")), "candidates": len(store.rows("candidates")),

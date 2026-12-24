@@ -171,13 +171,22 @@ def model_info(config):
     return {k: config.get(k, '') for k in MODEL_FIELDS}
 
 
+def method_model_info(config):
+    """Identify the requested model and speed separately from provider billing."""
+    info = model_info(config)
+    if info.get('backend') == 'codex' and config.get('codex_fast'):
+        info['requested_service_tier'] = 'fast'
+    return info
+
+
 def model_label(info):
     if not info:
         return ''
     backend = info.get('backend')
+    fast = backend == 'codex' and (info.get('codex_fast') or info.get('requested_service_tier') == 'fast')
     return ' · '.join(filter(None, (PROVIDERS.get(backend, backend),
                                     info.get('model') or '默认模型', info.get('reasoning_effort'),
-                                    'Fast' if backend == 'codex' and info.get('codex_fast') else '')))
+                                    'Fast' if fast else '')))
 
 
 def model_key(config):
