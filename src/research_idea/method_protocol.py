@@ -6,24 +6,31 @@ CONCEPT_FIELDS = ('definition', 'deliverable', 'at_use', 'visible', 'unknown', '
                   'added_value', 'assumption')
 
 
-def schemas(obj, array, string):
+def schemas(obj, array, string, *, references=None, source_groups=None):
     text = string()
     ids = array(text)
+    citations = array(string(references)) if references else ids
     request = obj(question=text, query=text, paper_ids=ids,
                   relation=string(['shared_obstacle', 'information_access', 'closest_work']))
     challenge = obj(premise=text, difficulty=text, cause=text, required_change=text,
                     distinguishing_case=text, general_problem=text, adjacent_field=text,
                     search_query=text)
-    transfer = obj(paper_id=text, evidence_ids=ids, original_operation=text,
-                   original_condition=text, shared_structure=text, adaptation=text,
-                   original_obstacle=text, missing_input=text, alternative=text)
+    operation = dict(original_operation=text, original_condition=text, shared_structure=text,
+                     adaptation=text, original_obstacle=text, missing_input=text, alternative=text)
+    if source_groups:
+        # A row cannot name a different source from the one owning its passages.
+        alternatives = {key: array(obj(evidence_ids=array(string(group['evidence_ids'])), **operation))
+                        for key, group in source_groups.items()}
+        transfer = obj(by_source=obj(**alternatives), implication=text)
+    else:
+        transfer = obj(transfers=array(obj(paper_id=text, evidence_ids=ids, **operation)), implication=text)
     signal = obj(name=text, origin=text, access=string(['observed', 'training_only', 'unavailable', 'upstream']))
     step = obj(phase=string(['prepare', 'apply']), uses=ids, compute=text, result=text)
     part = obj(challenge_id=text, input=text, operation=text, output=text, learning=text,
-               signals=array(signal), steps=array(step), effect=text, evidence_ids=ids)
+               signals=array(signal), steps=array(step), effect=text, evidence_ids=citations)
     route = obj(thesis=text, interpretation=text, parts=array(part), assumption=text, loss_if_removed=text)
     judgment = obj(challenge_id=text, replay=text, weak_link=text, question=text,
-                   correction=text, action=string(['keep', 'repair', 'rebuild']), evidence_ids=ids)
+                   correction=text, action=string(['keep', 'repair', 'rebuild']), evidence_ids=citations)
     return {
         'method_concept': obj(goal_quote=text, definition=text, deliverable=text, at_use=text,
                               visible=text, unknown=text, role=text, added_value=text, assumption=text),
@@ -37,18 +44,18 @@ def schemas(obj, array, string):
             purpose=string(['transfer', 'competing_principle', 'boundary'])))),
         'method_pick': obj(rationale=text, picks=array(obj(
             perspective=text, hit=text, why=text, question=text))),
-        'method_transfer': obj(transfers=array(transfer), implication=text),
+        'method_transfer': transfer,
         'method_minimal': route, 'method_alternative': route,
         'method_compare': obj(choice=string(['A', 'B', 'combine']), rationale=text,
                               closest_response=text, difference=text, dispensable=text,
                               resolution=text, revisit=ids,
-                              evidence_ids=ids),
+                              evidence_ids=citations),
         'method_walk': obj(findings=array(judgment), strongest_rival=text,
                            discriminating_prediction=text, requests=array(request)),
         'method_rebuild': obj(parts=array(part), change=text, assumption=text),
         'method_verify': obj(findings=array(judgment), resolution=text),
         'method_write': obj(thesis=text, transition=text, parts=array(part), connection=text,
-                            contribution=text, prediction=text, evidence_ids=ids,
+                            contribution=text, prediction=text, evidence_ids=citations,
                             responses=array(obj(challenge_id=text, decision=string(['adopt', 'adapt', 'decline']),
                                                 reason=text)), changes=text),
         'method_assess': obj(alignment=string(['aligned', 'different_goal']), fit=text, depth=text,
@@ -168,7 +175,8 @@ original_obstacle 写原文在解决的困难。original_operation 还原核心�
 shared_structure 指出它和本课题难点共享的结构。missing_input 写本课题中失去的条件，若没有说明为什么可直接借用。
 adaptation 具体说明保留和改变的操作。alternative 说明直接用原算法或更简单的方法会有什么不同。
 引用要落在可复核的原文，只有作者声称的效果、没有算法细节时不要补造。
-缺少能支撑操作的原文就不归因给该论文，transfers 可空。implication 点明这些技术怎样改变选路。
+source_groups 按论文列出本次能用的正文引文。by_source 中每篇分别填操作列表，evidence_ids 只从同一组复制。
+只在确有原文依据时写入对应的组。未采用的组返回空数组，所有组总计最多五项。implication 点明这些技术怎样改变选路。
 """,
     'method_minimal': """
 从已有最强方案出发，提出一个最小而充分的改动。优先复用真实可用的能力。解释它能改变原困难的哪个成因。

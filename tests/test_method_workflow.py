@@ -91,11 +91,14 @@ class Scripted:
             return {'observations': [dict(statement='Stores an empirical distribution', quote=QUOTE,
                     kind='author_claim', conditions='Offline collection', source_section='Algorithm 1')]}
         if stage == 'method_transfer':
-            return dict(implication='可以用分布代替单点',
-                        transfers=[dict(paper_id='index', evidence_ids=[data['evidence'][0]['id']],
-                                        original_operation='存储分布', original_condition='历史齐全',
-                                        original_obstacle='部分可见', missing_input='设备离线',
-                                        alternative='不能用实时反馈', shared_structure='同类输入', adaptation='检索工况')])
+            groups = data['source_groups']
+            output = {key: [] for key in groups}
+            key = next(iter(groups))
+            output[key].append(dict(evidence_ids=groups[key]['evidence_ids'][:1],
+                                    original_operation='存储分布', original_condition='历史齐全',
+                                    original_obstacle='部分可见', missing_input='设备离线',
+                                    alternative='不能用实时反馈', shared_structure='同类输入', adaptation='检索工况'))
+            return dict(implication='可以用分布代替单点', by_source=output)
         if stage in ('method_minimal', 'method_alternative'):
             return dict(thesis=stage + ' 独立构思', parts=[part(i, leak=self.leak and i=='C1') for i in ids],
                         interpretation='离线时只有历史数据', assumption='记录可比', loss_if_removed='失去条件差异')
@@ -211,10 +214,7 @@ class MethodWorkflowTests(unittest.TestCase):
                     return dict(rationale='两种操作互补', picks=[
                         dict(perspective=g['perspective'], hit=g['hits'][0]['hit'],
                              why=g['operation'], question=g['question']) for g in data['candidates']])
-                value = super().answer(stage, data)
-                if stage == 'method_transfer':
-                    value['transfers'][0]['paper_id'] = data['evidence'][0]['paper_id']
-                return value
+                return super().answer(stage, data)
 
         def paper(pid, name):
             return normalize_paper(dict(id=pid, title=name, publication_date=date.today().isoformat(),
@@ -344,7 +344,7 @@ class MethodWorkflowTests(unittest.TestCase):
         write_config(self.root, {**self.cfg, **old})
         first = Scripted()
         with self.assertRaises(BudgetExhausted):
-            develop_method(self.controller(first, max_calls=3, **old), 'new ' + CLAIM)
+            develop_method(Controller(self.store, first, dict(self.cfg, max_calls=3, **old)), 'new ' + CLAIM)
         self.assertEqual(first.stages, ['method_concept', 'method_scope', 'method_minimal'])
         replacement = Scripted()
         args = ['method', '--project', str(self.root), '--backend', 'codex', '--model', 'second',
@@ -362,6 +362,37 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertEqual(saved['models']['method_write']['requested_service_tier'], 'fast')
         self.assertIsNone(pending_method(self.store))
         self.assertNotIn('resume_models', saved)
+
+    def test_technical_output_can_only_use_each_originals_own_passages(self):
+        from research_idea.method_workflow import _source_groups, _join_transfers
+        from research_idea.schema import task_schema, validate, SCHEMAS
+        sources = dict(transfer_paper_ids=['p1', 'p2'],
+                       paper_index=[{'id': pid, 'title': pid} for pid in ('p1', 'p2', 'p3')],
+                       evidence=[dict(id='a', paper_id='p1', source_kind='full_text'),
+                                 dict(id='b', paper_id='p2', source_kind='full_text'),
+                                 dict(id='c', paper_id='p1', source_kind='abstract'),
+                                 dict(id='d', paper_id='p3', source_kind='full_text')])
+        groups = sources['source_groups'] = _source_groups(sources)
+        self.assertEqual(set(groups), {'S1', 'S2'})
+        schema = task_schema('method_transfer', sources)
+        response = Scripted().answer('method_transfer', sources)
+        validate(response, schema)
+        result = _join_transfers(groups, response)
+        validate(result, SCHEMAS['method_transfer'])
+        self.assertEqual(result['transfers'][0]['paper_id'], 'p1')
+        _check('method_transfer', sources, result)
+        for invalid in ('b', 'c', 'd', 'nonexistent'):
+            response['by_source']['S1'][0]['evidence_ids'] = [invalid]
+            with self.assertRaisesRegex(ValueError, 'S1'):
+                validate(response, schema)
+            with self.assertRaises(ValueError):
+                _check('method_transfer', sources, _join_transfers(groups, response))
+        # Generic signal names must stay unconstrained and a second project
+        # cannot inherit the first project's available passages.
+        part = task_schema('method_minimal', sources)['properties']['parts']['items']['properties']
+        self.assertEqual(part['evidence_ids']['items']['enum'], ['a', 'b', 'c', 'd'])
+        self.assertNotIn('enum', part['steps']['items']['properties']['uses']['items'])
+        self.assertNotIn('enum', SCHEMAS['method_compare']['properties']['evidence_ids']['items'])
 
     def test_method_resume_invalidates_changed_inputs(self):
         from research_idea.method_workflow import keep_completed_steps

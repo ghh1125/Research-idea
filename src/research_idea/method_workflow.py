@@ -119,6 +119,24 @@ def _sources(store, preferred=(), selected=(), *, window, restricted=False):
             'transfer_paper_ids': [row['id'] for row in index if eligible(papers[row['id']], window)]}
 
 
+def _source_groups(sources):
+    """Bind each selected original to its own visible quotations."""
+    papers = {p['id']: p['title'] for p in sources['paper_index']}
+    refs = {}
+    for e in sources['evidence']:
+        if e.get('source_kind') == 'full_text' and e['paper_id'] in sources['transfer_paper_ids']:
+            refs.setdefault(e['paper_id'], []).append(e['id'])
+    return {f'S{i}': {'paper_id': pid, 'title': papers[pid], 'evidence_ids': ids}
+            for i, (pid, ids) in enumerate(refs.items(), 1)}
+
+
+def _join_transfers(groups, result):
+    """Restore the stable downstream format only from the request's source map."""
+    rows = [dict(item, paper_id=groups[key]['paper_id'])
+            for key, items in result['by_source'].items() for item in items]
+    return {'transfers': rows, 'implication': result['implication']}
+
+
 def _check(stage, payload, result):
     """Validate references and joins, never reject an idea for a low rating."""
     from .controller import check_references
@@ -249,6 +267,8 @@ def develop_method(controller, message=''):
         model = for_stage(controller.config, stage)
 
         def check(row):
+            if stage == 'method_transfer':
+                row = _join_transfers(payload['source_groups'], row)
             _check(stage, payload, row)
 
         for earlier in pending.get('resume_models', {}).get(stage, []):
@@ -341,9 +361,10 @@ def develop_method(controller, message=''):
             for row in exploration['coverage'] if row['read']]
 
     def transfer():
-        if any(e['paper_id'] in sources['transfer_paper_ids'] and e.get('source_kind') == 'full_text'
-               for e in sources['evidence']):
-            core['transfer'] = record['transfer'] = call('method_transfer')
+        groups = _source_groups(sources)
+        if groups:
+            response = call('method_transfer', source_groups=groups)
+            core['transfer'] = record['transfer'] = _join_transfers(groups, response)
 
     if targets and not requests and current.get('transfer'):
         core['transfer'] = record['transfer'] = current['transfer']

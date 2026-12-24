@@ -277,6 +277,10 @@ SCHEMAS.update(method_schemas(obj, array, string))
 
 
 def task_schema(stage, payload):
+    if stage.startswith('method_') and payload.get('evidence'):
+        references = list(dict.fromkeys(e['id'] for e in payload['evidence']))
+        return method_schemas(obj, array, string, references=references,
+                              source_groups=payload.get('source_groups'))[stage]
     if stage == 'panel_brainstorm' and len(payload.get('defenses', [])) >= 2:
         return obj(**SCHEMAS[stage]['properties'], joint_seed=array(JOINT_SEED))
     if stage == 'map' and payload.get('independent_reviews'):
