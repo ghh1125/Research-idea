@@ -130,9 +130,10 @@ COMMAND_HELP = (
     CommandHelp('研究与讨论', '/confirm [new 已有想法]', '确认并单独保存这版 Idea，不调用模型。',
         '保留问题、动机、主张和研究约束，写入当前输出目录。重复确认同一版会沿用原文件。空白对话可直接保存已有想法。',
         ('/confirm', '/confirm new 这里是我的研究主张')),
-    CommandHelp('研究与讨论', '/method [new 已有想法|detail|history|修改意见]', '从当前 Idea 继续构思技术方案。',
+    CommandHelp('研究与讨论', '/method [new 已有想法|clarify|detail|history|修改意见]', '从当前 Idea 继续构思技术方案。',
         '完成研究主张后输入 /method 自动确认并保存当前 Idea。首次构思或中断后恢复会调用模型，已有定稿直接查看。\n'
         '在新对话用 /method new 后接已有想法，可直接设计。用 /method 加意见修订方法，原 Idea 不变。\n'
+        '/method clarify 可先看目标、时点和可见信息，加意见能修正解释。/method 会沿用已澄清的概念。\n'
         '/method detail 查看论文、技术推演与评阅，/method history 查看各版改动，这两项不调用模型。',
         ('/method', '/method new 从旧任务学习未来的执行模式', '/method 推理阶段无法读取中间状态', '/method detail', '/method history')),
     CommandHelp('记录与结果', '/score [run|compare]', '查看评分、补评，或匿名比较多组原案。',

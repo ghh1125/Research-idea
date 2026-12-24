@@ -290,6 +290,7 @@ MOTIVATION_REFERENCES = {
 
 
 METHOD_REFERENCES = {
+    'method_concept': 'concept.md',
     'method_scope': 'diagnosis.md', 'method_transfer': 'transfer.md',
     'method_minimal': 'transfer.md', 'method_alternative': 'transfer.md',
     'method_walk': 'walk.md', 'method_compare': 'walk.md',

@@ -142,6 +142,7 @@ function statusLabel(p) {
   if (p.busy) return ({chat:'正在讨论',method:'技术构思中',score:'正在评阅 Idea',compare:'正在匿名比较各组原案'})[p.mode] || '研究进行中';
   if (p.method?.pending) return '可恢复技术构思';
   if (p.method?.revision) return '方案 · 第 '+p.method.revision+' 版';
+  if (p.method?.concept) return '概念已澄清';
   if (p.interrupted) return '可以恢复';
   if (p.pending_message) return '待重试';
   if (p.can_continue) return '等待讨论';
@@ -289,24 +290,27 @@ function methodButton(p) {
 function methodPanel(p, draft='') {
   const m=p.method, direct=!p.can_design && isNew(p);
   const key=esc(p.idea_key || '');
-  const label=direct ? '已有的研究主张' : '想追问或调整哪一步？';
+  const label=direct ? '已有的研究主张' : m?.card ? '想追问或调整哪一步？' : '补充或纠正对课题的理解（选填）';
   const preview=p.saved_idea || p.brief?.research_claim || '';
   const context=p.confirmed_version ? '已保存 Idea · 第 '+p.confirmed_version+' 版' : '将确认并保存这版 Idea';
   const previous=m?.card ? '<div class="prose">'+markdown(m.card)+'</div>'+
     '<details><summary>算法、论文依据与质询记录</summary><div class="prose">'+markdown(m.detail)+'</div></details>'+
     (m.history?'<details><summary>修订历史</summary><div class="prose">'+markdown(m.history)+'</div></details>':'') : '';
   const seed=preview?'<details '+(!m?.card?'open':'')+'><summary>'+esc(context)+'</summary><div class="prose">'+markdown(preview)+'</div></details>':'';
-  const input=m?.pending || (!direct && !m?.card) ? '' :
+  const concept=m?.concept ? '<details '+(!m.card?'open':'')+'><summary>目标与概念 · 第 '+Number(m.concept_version)+' 版</summary><div class="prose">'+markdown(m.concept)+'</div></details>' : '';
+  const input=m?.pending || (!direct && !m?.concept && !m?.card) ? '' :
     '<label class="field-label">'+label+'<textarea rows="4" id="method-input" maxlength="31980" placeholder="'+
     (direct?'粘贴你的 Idea，可同时写下研究条件。':'写下具体疑问，保留其他已经确认的设计。')+'">'+esc(direct?draft:'')+'</textarea></label>';
   const hint=m?.pending ? '上次中断，恢复会沿用已完成的步骤。' :
     m?.card ? '这里只修订方法。要改研究问题，请回主对话讨论。' :
-    '可只保存 Idea，随时回来继续。构思将沿用当前课题组、文献设置和预算，按需补读论文。';
+    m?.concept ? '确认这里的目标和可见信息，或先提交纠正。继续时会带上这份解释。' :
+    '可以先澄清技术概念，也可以直接构思。系统会先保存 Idea，再澄清目标、推导难点，按需阅读近半年顶会顶刊论文。';
   const mode=m?.pending?'resume':m?.card?'edit':direct?'direct':'start';
   const title=m?.pending?'恢复构思':m?.card?'提交意见并修订':p.confirmed_version?'开始构思技术方案':'确认并构思技术方案';
   const save=p.confirmed_version?'':'<button class="button secondary" data-method-submit="'+(direct?'save-direct':'save')+'">只保存 Idea</button>';
-  return '<section class="method-panel" data-owner="'+esc(p.id)+'" data-key="'+key+'" data-revision="'+(Number(m?.revision)||0)+'">'+
-    previous+seed+'<p class="muted small">'+hint+'</p>'+input+'<div class="actions">'+save+
+  const clarify=m?.pending ? '' : '<button class="button secondary" data-method-submit="'+(direct?'clarify-direct':'clarify')+'">'+(m?.concept?'修正概念':'先澄清概念')+'</button>';
+  return '<section class="method-panel" data-owner="'+esc(p.id)+'" data-key="'+key+'" data-concept="'+Number(m?.concept_version||0)+'" data-revision="'+(Number(m?.revision)||0)+'">'+
+    previous+seed+concept+'<p class="muted small">'+hint+'</p>'+input+'<div class="actions">'+save+clarify+
     '<button class="button primary" data-method-submit="'+mode+'">'+title+'</button></div></section>';
 }
 function showMethod() {
@@ -318,13 +322,17 @@ async function submitMethod(button) {
   const mode=button.dataset.methodSubmit, p=state.project, panel=button.closest('.method-panel');
   if (state.busy || p?.busy) return;
   if (!p || panel.dataset.owner!==p.id || panel.dataset.key!==(p.idea_key || '') ||
+      Number(panel.dataset.concept)!==(p.method?.concept_version || 0) ||
       Number(panel.dataset.revision)!==(p.method?.revision || 0)) {
     return notify('研究内容有更新，请重新打开技术方案。',true);
   }
   const text=$('method-input')?.value.trim() || '';
-  const direct=mode==='direct' || mode==='save-direct', save=mode.startsWith('save');
+  const direct=mode==='direct' || mode.endsWith('-direct'), save=mode.startsWith('save'), clarify=mode.startsWith('clarify');
+  if (clarify && p.method?.concept && !text) return notify('请先写下需要修正的地方。',true);
+  if (mode==='start' && text) return notify('请先点“修正概念”，再开始构思，避免遗漏你的纠正。',true);
   if ((direct || mode==='edit') && !text) return notify(direct?'请先写下已有的 Idea。':'请先写下想讨论的技术问题。',true);
-  const input=direct?'new '+text:mode==='edit'?text:'';
+  const raw=direct?'new '+text:mode==='edit' || clarify?text:'';
+  const input=clarify?('clarify '+raw).trim():raw;
   button.disabled=true;
   try {
     await action(save?'chat':'method',save?('/confirm '+input).trim():input);
@@ -334,7 +342,7 @@ async function submitMethod(button) {
     if (!save) {
       $('result-dialog').close();
       if ($('library-dialog').open) $('library-dialog').close();
-      notify('正在按这版 Idea 构思，进展可在研讨日志查看。');
+      notify(clarify?'正在澄清研究概念，完成后可继续构思。':'正在按这版 Idea 构思，进展可在研讨日志查看。');
     }
   } finally { button.disabled=false; }
 }
@@ -697,7 +705,7 @@ function renderContent(force=false) {
   const discussion = state.tab==='discussion';
   const region = $('scroll-region'), content = $('content');
   const signature = JSON.stringify([viewKey,p.busy,p.status,p.stage,p.can_continue,p.checkpoint_time,
-    p.method?.time,p.method?.pending,p.confirmed_version,
+    p.method?.time,p.method?.pending,p.method?.concept_version,p.confirmed_version,
     discussion ? [p.messages,p.events,p.discussion,p.brief,p.review_notes] :
     state.tab==='papers' ? [p.papers,p.evidence,p.literature_landscape] :
     state.tab==='report' ? [p.report,p.problem,p.brief,p.review_notes] : p.memory]);

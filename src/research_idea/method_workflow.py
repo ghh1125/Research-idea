@@ -9,18 +9,19 @@ from .agent_models import for_stage, model_info
 from .discussion_sources import research_requests, validate_requests
 from .idea_archive import confirm_idea, method_key
 from .landscape import reference_papers
+from .method_memory import active_version, clarify_concept, earlier_decisions, updated_commitments
 from .method_trace import affected_challenges, flow_issues, integrate, reading_plan
 from .store import digest, now
 
 
 def current_method(store):
     row = store.get('method_current')
-    return row if row and row['key'] == method_key(store) else None
+    return row if active_version(store, row) else None
 
 
 def pending_method(store):
     row = store.get('method_pending')
-    return row if row and row['key'] == method_key(store) else None
+    return row if active_version(store, row) else None
 
 
 def prepare_input(store, message, *, initialize=False):
@@ -106,11 +107,8 @@ def _check(stage, payload, result):
         existing = {c['challenge_id'] for c in previous.get('challenges', [])}
         if not set(result['revision_targets']) <= existing:
             raise ValueError('Use existing challenge IDs for a local edit, or [] for a new design')
-        known = {item['source'] for item in previous.get('commitments', [])}
-        if payload['feedback']:
-            known.add(payload['feedback_id'])
-        if any(item['source'] not in known or not item['requirement'].strip() for item in result['commitments']):
-            raise ValueError('Keep only documented requirements with their original feedback IDs')
+        updated_commitments(previous.get('commitments', []), result['commitments'], result['withdrawals'],
+                            payload['feedback'], payload['feedback_id'])
     for row in result.get('transfers', []):
         if not row['evidence_ids'] or any(refs[eid]['paper_id'] != row['paper_id'] or
                 refs[eid].get('source_kind') != 'full_text' for eid in row['evidence_ids']):
@@ -141,23 +139,28 @@ def _evidence_ids(data):
             yield from _evidence_ids(child)
 
 
-def _begin(controller, feedback, snapshot):
+def _begin(controller, feedback, snapshot, concept):
     store = controller.store
     key = method_key(store)
     previous = current_method(store)
     pending = pending_method(store)
     if pending and (not feedback or pending['feedback'] == feedback):
         return pending
-    prior = {}
+    rows = [r for r in store.get('method_history', []) if r['key'] == key]
+    prior = {'commitments': rows[-1].get('commitments', [])} if rows else {}
     if previous:
         prior = {'challenges': previous['challenges'], 'design': previous['design'],
                  'assessment': previous.get('assessment'), 'commitments': previous.get('commitments', [])}
     brief = store.get('research_brief') or {}
-    inputs = {'anchor': snapshot['anchor'], 'feedback': feedback, 'previous': prior}
+    active = [r for r in rows if r.get('concept_version') == concept['version']]
+    inputs = {'anchor': snapshot['anchor'], 'feedback': feedback, 'previous': prior,
+              'concept': concept['definition'], 'concept_version': concept['version'],
+              'concept_correction': concept['correction'],
+              'decision_memory': earlier_decisions(active, feedback)}
     sources = _sources(store, [*_evidence_ids(prior), *brief.get('evidence_ids', [])],
                        [*store.get('method_materials', []), *brief.get('closest_work_ids', [])])
     pending = {'key': key, **inputs, 'initial_sources': sources, 'started': now(),
-               'revision': previous['revision'] + 1 if previous else 1}
+               'revision': rows[-1]['revision'] + 1 if rows else 1}
     store.set('method_pending', pending)
     return pending
 
@@ -171,14 +174,20 @@ def develop_method(controller, message=''):
         return current
     snapshot, path = confirm_idea(store, controller.config)
     controller.progress(f"[saved] 已保存 Idea 第 {snapshot['version']} 版 · {path}")
-    pending = _begin(controller, feedback, snapshot)
+    concept = clarify_concept(controller)
+    controller.progress('[design] ' + concept['definition']['deliverable']
+                        + ' · ' + concept['definition']['role'])
+    pending = _begin(controller, feedback, snapshot, concept)
     key = pending['key']
     team = bool(controller.config.get('multi_agent', True))
-    core = {k: pending[k] for k in ('anchor', 'feedback', 'previous')}
+    core = {k: pending[k] for k in ('anchor', 'feedback', 'previous', 'concept',
+                                     'concept_correction', 'decision_memory')}
     core['feedback_id'] = f"R{pending['revision']}"
     sources = pending['initial_sources']
     record = {k: pending[k] for k in ('key', 'anchor', 'feedback', 'revision', 'started')}
-    record.update(models={}, readings=[], feedback_id=core['feedback_id'])
+    record.update(models={'method_concept': concept['model']}, readings=[], feedback_id=core['feedback_id'],
+                  concept_version=concept['version'], concept=concept['definition'],
+                  concept_correction=concept['correction'])
 
     def call(stage, **data):
         payload = {**core, **sources, **data}
@@ -199,7 +208,8 @@ def develop_method(controller, message=''):
             return
         context = {'user_goal': core['anchor']['research_claim'],
                    'method_anchor': {'goal': core['anchor']['research_claim'],
-                                     'challenges': core['challenges']}}
+                                     'challenges': core['challenges'], 'concept': core['concept'],
+                                     'commitments': core['commitments'], 'feedback': core['feedback']}}
         entry = research_requests(controller, requests, key=['method', key],
                                   reading_context=context)
         record['readings'].append({k: entry.get(k) for k in
@@ -212,15 +222,18 @@ def develop_method(controller, message=''):
     supplied = [pid for pid in store.get('method_materials', [])
                 if any(p['id'] == pid for p in sources['paper_index'])]
     scope = call('method_scope', search_available=search, supplied_paper_ids=supplied)
+    commitments = updated_commitments(core['previous'].get('commitments', []), scope['commitments'],
+                                      scope['withdrawals'], feedback, core['feedback_id'])
+    record['withdrawals'] = scope['withdrawals']
     targets = scope['revision_targets']
     active = affected_challenges(scope, pending['previous'])
     challenges = current['challenges'] if targets else active
     preserved = [part for part in current['design']['parts']
                  if part['challenge_id'] not in targets] if targets else []
     core.update(challenges=active, bottleneck=scope['bottleneck'], revision_focus=scope['revision_focus'],
-                commitments=scope['commitments'], preserved_parts=preserved)
+                commitments=commitments, preserved_parts=preserved)
     record.update(challenges=challenges, bottleneck=scope['bottleneck'], revision_focus=scope['revision_focus'],
-                  revision_targets=targets, commitments=scope['commitments'])
+                  revision_targets=targets, commitments=commitments)
     requests = reading_plan(scope, active, enabled=search, revising=bool(targets))
     if supplied and not targets and not any(r['paper_ids'] for r in requests):
         named = {'question': '指定论文的关键操作及其可用信息与本课题有什么实质差异？',
@@ -285,7 +298,8 @@ def develop_method(controller, message=''):
     if team:
         context = core
         core = {'anchor': pending['anchor'], 'challenges': challenges,
-                'feedback': pending['feedback'], 'commitments': scope['commitments']}
+                'feedback': pending['feedback'], 'commitments': commitments,
+                'concept': pending['concept'], 'concept_correction': pending['concept_correction']}
         verdict = assess(design)
         if verdict['alignment'] == 'different_goal':
             record['realignment'] = {'fit': verdict['fit'], 'thesis': design['thesis']}
@@ -301,7 +315,7 @@ def develop_method(controller, message=''):
     if record.get('verification'):
         findings = integrate(findings, record['verification']['findings'])
     record['findings'] = integrate(current['findings'], findings) if targets else findings
-    if method_key(store) != key:
+    if not active_version(store, record):
         raise ValueError('研究主张已更改，请对新版主张重新构思。')
     record['completed'] = now()
     history = store.get('method_history', [])

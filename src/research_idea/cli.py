@@ -453,7 +453,9 @@ def build_parser():
     p.add_argument('--papers', nargs='+', type=Path, action='extend',
                    help='指定给方法阶段阅读的论文文件或目录，不改动问题阶段的证据')
     p.add_argument('--no-search', action='store_true', help='本次不自动检索，只在已有材料里定向选读')
-    p.add_argument('--save-only', action='store_true', help='只确认并保存 Idea，不调用模型')
+    stop_at = p.add_mutually_exclusive_group()
+    stop_at.add_argument('--save-only', action='store_true', help='只确认并保存 Idea，不调用模型')
+    stop_at.add_argument('--clarify-only', action='store_true', help='先解释研究目标与技术概念，暂停在设计前')
     p.add_argument('--detail', action='store_true', help='显示推演、论文和独立评阅详情')
     p = command("init", "创建或配置研究项目，只保存主题和设置，不调用模型。",
                 'research-idea init "研究方向" --project ./research-projects/my-idea')

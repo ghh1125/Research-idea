@@ -20,7 +20,10 @@ def schemas(obj, array, string):
     judgment = obj(challenge_id=text, replay=text, weak_link=text, question=text,
                    correction=text, action=string(['keep', 'repair', 'rebuild']), evidence_ids=ids)
     return {
+        'method_concept': obj(goal_quote=text, definition=text, deliverable=text, at_use=text,
+                              visible=text, unknown=text, role=text, added_value=text, assumption=text),
         'method_scope': obj(bottleneck=text, challenges=array(challenge),
+                            withdrawals=array(obj(source=text, requirement=text, correction=text)),
                             requests=array(request), revision_focus=text, revision_targets=ids,
                             commitments=array(obj(source=text, requirement=text))),
         'method_transfer': obj(transfers=array(transfer), implication=text),
@@ -44,6 +47,7 @@ def schemas(obj, array, string):
 
 
 LABELS = {
+    'method_concept': '澄清目标、核心概念和使用时点',
     'method_scope': '从研究动机推导技术难点',
     'method_transfer': '比较跨领域技术的适用条件',
     'method_minimal': '构思最简可行路线',
@@ -58,13 +62,15 @@ LABELS = {
 
 # Keep the seven existing seats, including their per-role settings. No new
 # mandatory agents or changes to the stages used for question discovery.
-ROLES = {'method_scope': 'value', 'method_alternative': 'brainstorm',
+ROLES = {'method_concept': 'main', 'method_scope': 'value', 'method_alternative': 'brainstorm',
          'method_transfer': 'prior', 'method_compare': 'alternative',
          'method_walk': 'evidence', 'method_verify': 'evidence',
          'method_rebuild': 'brainstorm', 'method_assess': 'score'}
 
 COMMON = """
 这是用户主动选择的技术构思。anchor 是本版研究目标、已有回应、问题、动机和约束，必须贯穿所有方案。
+concept 是对当前主张的操作性定义。按它核对交付物、使用时点、可见信息和相对简单路线的价值。
+先前方法意见中仍有效的约束在 commitments，decision_memory 摘录曾被质询的设计和实际调整，不能代替论文证据。
 不能为方便实现改题。feedback 是本轮方法意见，previous 是上版；保留仍成立的判断，优先修正受影响部分。
 只把 evidence 内提供的原文当论文依据，paper_index 是选文线索。evidence_ids 只填本次提供的 ID。
 新的构思允许大胆推断。用自己的话说明依赖的事实与猜想，不能把推演写成实测。正文不用内部编号。
@@ -94,6 +100,14 @@ thesis 用一句话交代核心原理。assumption 写最可能失效的前提�
 """
 
 TASKS = {
+    'method_concept': """
+先澄清概念，暂不提出算法、挑选论文或改变问题。goal_quote 从 anchor.research_claim 原文逐字摘一句关键目标。
+definition 用通俗话说明这个课题里的技术概念具体指什么，不能只展开缩写。deliverable 写最终要交付或预测什么，
+包括必要的单位与范围。at_use 写何时必须给出结果，visible 和 unknown 分清此刻可取得的信号与尚未发生或不能读取的信息。
+role 说清中间过程如何服务最终目标，哪些内容只是可选载体。added_value 写它相对于直接做原任务应提供的独特能力。
+assumption 写最影响方案但需要推断的一个前提。用户未指定的细节明确标为工作假设。用户提供 correction 后，
+只据其修正先前的解释。保留核心目标和未受影响的含义。各项简短具体，整张卡约 200 到 350 字。
+""",
     'method_scope': """
 premise 必须逐字摘取 anchor.problem、anchor.motivation 或 anchor.research_claim 中能引出难点的短句，不要改写。
 general_problem 写去掉领域术语后仍成立的技术难题，adjacent_field 给出研究相同结构的相邻领域，search_query 写该领域具体英文检索词。
@@ -103,11 +117,13 @@ supplied_paper_ids 由用户选定。初次设计应查其关键操作与适用�
 辨别信息不可见、表示丢失、目标奖励捷径、可用信息无法组合等原因。若有上一版，先说明修订影响哪一步；
 局部修订在 revision_targets 只列受影响的旧 challenge_id，系统会保留原挑战。改变输出接口时也纳入依赖它的环节。
 首轮、重新拆分困难、整体换路线用空数组。revision_focus 首轮可为空。最多两个阅读请求。已有充分资料时不必重复检索。
-commitments 记录后续要继续遵守的方法约束，每项 source 引用本轮 feedback_id 或上版 commitments 的 source。
-保留有效的旧约束，撤回或覆盖已纠正的条件。单轮问题不记为长期偏好。没有时给空数组。
+commitments 只新增用户明确要求后续沿用的约束，source 填本次 feedback_id，requirement 逐字摘自反馈中的原话。
+程序会自动保留既有要求。只有用户明确撤销或替换了旧要求，才在 withdrawals 逐项复制之前的 source 和 requirement，
+并把当前 feedback 的撤回原话逐字摘入 correction。除非明确撤回，不要删改旧要求。临时要求和单轮提问都不记。没有时给空数组。
 """ + REQUEST,
     'method_transfer': """
-从已核对的论文正文中提炼最多三项可迁移的操作。每项只能绑定同一篇全文的 evidence_ids。
+从已核对的论文正文中提炼最多三项可迁移的操作。每项只能绑定同一篇全文的 evidence_ids，且只能从 transfer_paper_ids 中选择。
+其他论文只供理解原问题、直接对比，不能称为符合日期和会议期刊要求的技术来源。
 对齐原方法的输入、假设、计算和当前任务的共性，说明迁移时哪一步必须改变，哪些只是直接复用。
 缺少能支撑操作的原文就不归因给该论文，transfers 可空。implication 点明这些技术怎样改变选路。
 """,
@@ -122,6 +138,7 @@ commitments 记录后续要继续遵守的方法约束，每项 source 引用本
 不根据文风、长度和复杂度选方案。匿名路线 A 与 B 共享同一目标。对照最接近的已有工作及它合理调优后的表现，
 比较关键操作、所需信息与预期能力。讲清独特增量与可删部分。优先选择足以解释变化的简单路线。
 只有各自解决不可互换的困难才 combine。证据不足以归因时直接比较最强朴素路线，避免声称文献空白。
+重点比较哪一步实际增加了有用信息或改变了计算。若拿掉拟议过程、保留相同输入和计算预算，直接完成原任务会少什么？
 """,
     'method_walk': """
 作为未参与设计的技术质询者，只有 anchor、可用资料和候选路线。沿推荐路线从原始输入独立走到输出。

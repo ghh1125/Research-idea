@@ -271,6 +271,11 @@ def export_report(store: Store, output_dir: Path | None = None):
     if snapshot := confirmed_idea(store):
         data['confirmed_idea'] = {'version': snapshot['version'], 'key': snapshot['key'],
                                   'file': export_idea(snapshot, target).name}
+    from .method_memory import current_concept, concept_markdown
+    concept = current_concept(store)
+    if concept:
+        data['method_concept'] = concept
+        data['method_concepts'] = store.get('method_concepts', {})[concept['key']]
     method = current_method(store)
     if method:
         data['method'] = method
@@ -319,6 +324,8 @@ def export_report(store: Store, output_dir: Path | None = None):
         lines.extend([data['no_candidate_reason'] or "方案正在形成中，可从已保存的进度继续运行。", ""])
     if method:
         lines.extend([method_markdown(method, citations, detail=True), ''])
+    elif concept:
+        lines.extend([concept_markdown(concept), ''])
     lines.extend(["<details>", "<summary>详细分析与原文依据</summary>", "", f"项目状态：{data['status']}；模型任务调用：{data['calls_used']}", "", "以下保留文献分析、讨论版本和原文依据。", ""])
     if data['literature_landscape']:
         landscape = data['literature_landscape']

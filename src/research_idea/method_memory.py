@@ -1,0 +1,120 @@
+"""Persist the user's endpoint separately from fallible design summaries."""
+from __future__ import annotations
+
+from .agent_models import for_stage, model_info
+from .idea_archive import confirm_idea, method_key
+from .store import now
+
+
+def current_concept(store):
+    versions = store.get('method_concepts', {}).get(method_key(store), [])
+    return versions[-1] if versions else None
+
+
+def request_parts(text):
+    """Use the same optional clarification command in chat and the web worker."""
+    parts = text.strip().split(maxsplit=1)
+    if parts[:1] == ['clarify']:
+        return True, parts[1] if len(parts) == 2 else ''
+    return False, text
+
+
+def concept_markdown(concept):
+    info = concept['definition']
+    return '\n\n'.join([
+        f"### 先说清要解决什么 · 第 {concept['version']} 版",
+        '**原始目标**  ' + info['goal_quote'], '**概念**  ' + info['definition'],
+        '**要得到什么**  ' + info['deliverable'], '**什么时候需要**  ' + info['at_use'],
+        '**手里有什么**  ' + info['visible'], '**还不知道什么**  ' + info['unknown'],
+        '**中间过程起什么作用**  ' + info['role'], '**为什么值得多做这一步**  ' + info['added_value'],
+        '**工作假设**  ' + info['assumption'],
+    ])
+
+
+def clarify_concept(controller, message=''):
+    """One definition per idea. Only explicit corrections create new versions."""
+    from .method_workflow import prepare_input
+    store = controller.store
+    correction = prepare_input(store, message, initialize=True)
+    snapshot, _ = confirm_idea(store, controller.config)
+    key = snapshot['key']
+    versions = store.get('method_concepts', {})
+    history = versions.get(key, [])
+    former = history[-1] if history else None
+    if former and (not correction or correction == former['correction']):
+        return former
+    anchor = snapshot['anchor']
+    payload = {'anchor': anchor, 'prior_definition': former['definition'] if former else None,
+               'correction': correction}
+
+    def verify(value):
+        if not all(isinstance(v, str) and v.strip() for v in value.values()):
+            raise ValueError('Explain the goal and each part of the concept concisely')
+        if value['goal_quote'] not in anchor['research_claim']:
+            raise ValueError('Copy a short goal_quote verbatim from anchor.research_claim')
+
+    definition = controller.task('method_concept', payload, verify, publish=False)
+    if method_key(store) != key:
+        raise ValueError('研究主张已变更，请对新版主张重新澄清。')
+    version = len(history) + 1
+    note = {'key': key, 'version': version, 'idea_version': snapshot['version'],
+            'definition': definition, 'correction': correction, 'time': now(),
+            'model': model_info(for_stage(controller.config, 'method_concept'))}
+    store.set('method_concepts', {**versions, key: [*history, note]})
+    store.event('method_concept', {'key': key, 'version': version})
+    return note
+
+
+def active_version(store, row):
+    if not row or not row.get('key') or row['key'] != method_key(store):
+        return False
+    return row.get('concept_version', 0) == (current_concept(store) or {}).get('version', 0)
+
+
+def updated_commitments(previous, additions, withdrawals, feedback, turn):
+    """An omission never revokes a standing request. Keep the exact wording."""
+    active = list(previous)
+    for change in withdrawals:
+        old = {k: change[k] for k in ('source', 'requirement')}
+        quote = change['correction']
+        if old not in active or not quote.strip() or quote not in feedback:
+            raise ValueError('Withdraw only an existing requirement with an exact quote from this correction')
+        active.remove(old)
+    for change in additions:
+        if change in active:
+            continue
+        quote = change['requirement']
+        if change['source'] != turn or not quote.strip() or quote not in feedback:
+            raise ValueError('New requirements must quote this user message and cite feedback_id')
+        active.append(change)
+    return active
+
+
+def earlier_decisions(rows, feedback, limit=4):
+    """Keep the latest decision and retrieve older design decisions by topic.
+
+    This is a bounded index of the record, not the storage for standing constraints.
+    Exact messages, claims and decisions remain in the versioned project.
+    """
+    import re
+
+    def terms(text):
+        lower = text.casefold()
+        words = set(re.findall(r'[a-z0-9_]{3,}', lower))
+        for block in re.findall(r'[\u3400-\u9fff]+', lower):
+            words.update(block[i:i+2] for i in range(len(block)-1))
+        return words
+
+    if not rows:
+        return []
+    query = terms(feedback)
+    choices = []
+    for row in reversed(rows):
+        notes = [f['question'] for f in row['findings']]
+        match = terms(' '.join([row['feedback'], *notes, row['design']['changes']]))
+        score = len(match & query)
+        choices.append((score, {'source': row['feedback_id'], 'question': row['feedback'][:350],
+                                 'challenges': [v[:180] for v in notes],
+                                 'change': row['design']['changes'][:450]}))
+    best = sorted((x for x in choices[1:] if x[0]), key=lambda v: -v[0])
+    return [choices[0][1], *(r for _, r in best[:limit - 1])]

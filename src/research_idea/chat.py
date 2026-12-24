@@ -656,6 +656,7 @@ class Chat:
                     store.close()
             self.show('saved', f"已保存 Idea 第 {snapshot['version']} 版 · {saved}\n用 /method 继续构思技术方案。")
         elif command == '/method':
+            from .method_memory import request_parts, current_concept, concept_markdown
             from .method_view import history_text as method_history_text, method_markdown
             from .method_workflow import current_method, pending_method, prepare_input
             store = Store(self.project, readonly=True)
@@ -669,7 +670,11 @@ class Chat:
                     self.show('method', method_markdown(row, citations, detail=value == 'detail')
                               if row else '还没有本版方案。完成 Idea 后用 /method 继续构思。', full=True)
                     return True
-                prepare_input(store, value)
+                clarify, raw = request_parts(value)
+                if clarify and not raw and (note := current_concept(store)):
+                    self.show('method', concept_markdown(note), full=True)
+                    return True
+                prepare_input(store, raw)
             finally:
                 store.close()
             await self.start('method', value)

@@ -1,6 +1,7 @@
 """Reader-facing views shared by terminal, Web and report export."""
 from __future__ import annotations
 
+from .method_memory import concept_markdown, current_concept
 from .method_workflow import current_method, pending_method
 
 RATINGS = {'promising': '值得推进', 'revise': '建议调整', 'rethink': '重新考虑这条路线'}
@@ -17,6 +18,17 @@ def method_markdown(record, citations, *, detail=False):
              design['transition'], '**核心思路**', design['thesis']]
     if shifted:
         lines += ['**需调整的目标**  ' + record['assessment']['fit']]
+
+    if detail and record.get('concept'):
+        lines.append(concept_markdown({'version': record['concept_version'], 'definition': record['concept']}))
+        if record.get('concept_correction'):
+            lines.append('**用户澄清**  ' + record['concept_correction'])
+        if record.get('commitments'):
+            lines.append('### 持续遵守的要求')
+            for item in record['commitments']:
+                lines.append(f"- {item['source']} · {item['requirement']}")
+        for item in record.get('withdrawals', []):
+            lines.append(f"**用户更新了 {item['source']}**  " + item['correction'])
 
     def sources(item):
         links = list(dict.fromkeys(citations.reference(key) for key in item.get('evidence_ids', [])))
@@ -109,10 +121,14 @@ def history_text(store):
 def method_view(store, citations):
     row = current_method(store)
     pending = pending_method(store)
-    if not (row or pending):
+    concept = current_concept(store)
+    if not (row or pending or concept):
         return None
     view = {'pending': bool(pending), 'revision': 0, 'standalone': bool(
         store.get('method_seed') and not store.get('research_brief'))}
+    if concept:
+        view.update(concept=concept_markdown(concept), concept_version=concept['version'],
+                    time=concept['time'])
     if row:
         view.update(revision=row['revision'], time=row['completed'], thesis=row['design']['thesis'],
                     aligned=(row.get('assessment') or {}).get('alignment') != 'different_goal',

@@ -538,7 +538,8 @@ class WebWorkspace:
                         raise ValueError('合成演示项目不能调用真实模型，请新建研究')
                     if mode == 'method':
                         from .method_workflow import prepare_input
-                        prepare_input(store, message)
+                        from .method_memory import request_parts
+                        prepare_input(store, request_parts(message)[1])
                     elif mode != 'chat' and not store.get('topic'):
                         raise ValueError('请先发送研究方向，再开始调研')
                     checkpoint = store.get('problem_checkpoint') or {}

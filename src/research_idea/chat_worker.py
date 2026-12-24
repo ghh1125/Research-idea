@@ -354,17 +354,25 @@ def research(project, *, continue_problem=False):
 
 
 def method(project, message=''):
+    from .method_memory import request_parts, clarify_concept, concept_markdown
     from .method_view import method_markdown
     from .method_workflow import develop_method, prepare_input
     with project_lock(project):
         store = Store(project)
         try:
+            clarify, message = request_parts(message)
             prepare_input(store, message)
             cfg = load_config(project)
             store.interrupt_running_tasks()
             controller = Controller(store, make_backend(cfg, project), cfg,
                                     progress=lambda note: progress(note, 'design'))
             try:
+                if clarify:
+                    concept = clarify_concept(controller, message)
+                    export_report(store)
+                    event('method', concept_markdown(concept))
+                    event('saved', '/method 继续构思技术方案 · /method clarify 加意见修正概念')
+                    return
                 result = develop_method(controller, message)
             finally:
                 controller.checkpoint_time()

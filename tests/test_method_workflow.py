@@ -67,15 +67,23 @@ class Scripted:
 
     def answer(self, stage, data):
         ids = [c['challenge_id'] for c in data.get('challenges', [])]
+        if stage == 'method_concept':
+            return dict(goal_quote=CLAIM[:7], definition='从历史估计离线需求',
+                        deliverable='需求数量', at_use='设备离线时', visible='过去工况',
+                        unknown='未来传感器', role='根据工况估计', added_value='表达不确定性',
+                        assumption=data['correction'] or '历史机制能复用')
         if stage == 'method_scope':
             feedback = data['feedback']
-            commitments = list(data['previous'].get('commitments', []))
+            commitments = []
+            withdraw = [{**i, 'correction': feedback} for i in data['previous'].get('commitments', [])
+                        if feedback.startswith('撤回')]
             if feedback.startswith('长期'):
                 commitments.append(dict(source=data['feedback_id'], requirement=feedback))
             requests = [dict(question='核对索引如何构造', query='', paper_ids=['index'],
                              relation='shared_obstacle')] if self.paper else []
             return dict(bottleneck='无法提前读取结果', challenges=[challenge(), challenge(2)],
-                        revision_targets=['C2'] if feedback else [], requests=requests,
+                        revision_targets=['C2'] if feedback and data['previous'].get('challenges') else [],
+                        requests=requests, withdrawals=withdraw,
                         revision_focus=feedback, commitments=commitments)
         if stage == 'inspect_source':
             return {'observations': [dict(statement='Stores an empirical distribution', quote=QUOTE,
@@ -202,7 +210,7 @@ class MethodWorkflowTests(unittest.TestCase):
     def test_cancel_and_resume_after_budget_boundary_without_replaying_successful_author(self):
         backend = Scripted()
         with self.assertRaises(BudgetExhausted):
-            develop_method(self.controller(backend, max_calls=2), 'new ' + CLAIM)
+            develop_method(self.controller(backend, max_calls=3), 'new ' + CLAIM)
         self.assertEqual(confirmed_idea(self.store)['version'], 1)
         self.assertTrue(pending_method(self.store))
         self.assertFalse(current_method(self.store))
@@ -221,7 +229,7 @@ class MethodWorkflowTests(unittest.TestCase):
         backend = Scripted(paper=True)
         with patch.object(Controller, 'search_once', side_effect=AssertionError('offline')):
             record = develop_method(self.controller(backend, multi_agent=False))
-        self.assertEqual(backend.stages, ['method_scope','inspect_source','method_transfer',
+        self.assertEqual(backend.stages, ['method_concept','method_scope','inspect_source','method_transfer',
                                           'method_minimal','method_walk','method_write'])
         self.assertEqual(self.store.get('question_source_evidence'), ['keep'])
         self.assertTrue(self.store.get('method_reading_ledger'))
@@ -250,6 +258,47 @@ class MethodWorkflowTests(unittest.TestCase):
                    dict(parts=[{'challenge_id': 'C2'}]))
         self.assertFalse(self.store.get('method_seed'))
 
+    def test_clarification_precedes_design_and_is_pinned_during_critique(self):
+        from research_idea.method_memory import clarify_concept, current_concept
+        backend = Scripted(leak=True)
+        flow = self.controller(backend)
+        initial = clarify_concept(flow, 'new ' + CLAIM)
+        self.assertEqual(backend.stages, ['method_concept'])
+        self.assertIsNone(current_method(self.store))
+        self.assertEqual(initial, clarify_concept(flow))
+        self.assertIn('设备离线时', method_view(self.store, Citations.from_store(self.store))['concept'])
+        first = develop_method(flow)
+        self.assertEqual(backend.stages.count('method_concept'), 1)
+        for stage in backend.stages[1:]:
+            self.assertEqual(backend.data[stage][0]['concept'], initial['definition'])
+        second = clarify_concept(flow, '明确只有过去的工况可用')
+        self.assertEqual(second['version'], 2)
+        self.assertEqual(current_concept(self.store), second)
+        self.assertIsNone(current_method(self.store))
+        version = develop_method(flow)
+        self.assertEqual(version['revision'], 2)
+        self.assertEqual(first['anchor'], version['anchor'])
+        self.assertEqual(backend.data['method_scope'][-1]['concept_correction'], second['correction'])
+        self.assertEqual(version['concept']['assumption'], '明确只有过去的工况可用')
+        self.assertEqual(self.store.get('method_history')[0], first)
+
+    def test_user_request_survives_omission_and_requires_sourced_withdrawal(self):
+        from research_idea.method_memory import earlier_decisions, updated_commitments
+        backend = Scripted()
+        flow = self.controller(backend)
+        develop_method(flow, 'new ' + CLAIM)
+        kept = develop_method(flow, '长期保留工况限制')['commitments']
+        develop_method(flow, '仅这次少写一点')
+        result = develop_method(flow, '只讨论代价')
+        self.assertEqual(result['commitments'], kept)
+        self.assertEqual(backend.data['method_assess'][-1]['commitments'], kept)
+        recalled = earlier_decisions(self.store.get('method_history'), '工况限制')
+        self.assertIn('R2', [item['source'] for item in recalled])
+        with self.assertRaises(ValueError):
+            updated_commitments(kept, [], [dict(kept[0], correction='编造的撤回')], '另一个问题', 'R5')
+        self.assertFalse(develop_method(flow, '撤回之前的工况限制')['commitments'])
+        self.assertEqual(self.store.get('method_history')[1]['commitments'], kept)
+
     def test_branching_inputs_do_not_pretend_to_be_available(self):
         c = [dict(challenge(), challenge_id='C1')]
         invalid = part('C1')
@@ -273,6 +322,9 @@ class MethodWorkflowTests(unittest.TestCase):
             self.assertEqual(main(args + ['--idea', CLAIM, '--save-only']), 0)
             factory.assert_not_called()
             self.assertTrue(Path(json.loads(buf.getvalue())['idea']).exists())
+            self.assertEqual(main(args + ['--clarify-only']), 0)
+            self.assertIsNone(current_method(self.store))
+            self.assertEqual(self.store.get('calls_used'), 1)
             self.assertEqual(main(args + ['--no-search']), 0)
             calls = self.store.get('calls_used')
             self.assertGreater(calls, 0)
