@@ -108,6 +108,13 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(answer.usage['input_tokens'], 12)
         self.assertFalse(workspaces[0].exists())
 
+    def test_interrupted_success_never_commits_partial_output(self):
+        for answer in ('', '{"ok":1}'):
+            with self.assertRaises(ProviderError) as failure:
+                _read_turn(json.dumps({'event': 'result', 'result': {
+                    'status': 'SUCCESS', 'response': answer, 'finished_reason': 'print_timeout'}}))
+            self.assertEqual(failure.exception.category, 'timeout')
+
     def test_malformed_extra_or_failed_results_are_not_read_as_success(self):
         envelope = json.dumps({'event':'result','result':{'status':'SUCCESS','response':'{"ok":1}'}})
         self.assertEqual(_read_turn(envelope).output, {'ok':1})

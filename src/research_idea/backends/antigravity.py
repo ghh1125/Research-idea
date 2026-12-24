@@ -41,6 +41,10 @@ def _read_turn(raw: str) -> BackendResult:
                 raise BackendError('Antigravity CLI returned a malformed result')
     if result is None:
         raise BackendError('Antigravity CLI did not return a result event')
+    # agy 1.6 can label a time-limited, partial stream SUCCESS and exit 0.
+    # Even a syntactically complete JSON object is not a finished turn.
+    if result.get('finished_reason') == 'print_timeout':
+        raise ProviderError('timeout')
     if result.get('status') != 'SUCCESS' or result.get('error'):
         raise ProviderError(classify_provider_error(result.get('error') or 'Antigravity CLI failed'))
     output = result.get('structured_output')
