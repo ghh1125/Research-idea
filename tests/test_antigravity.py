@@ -1,0 +1,98 @@
+"""Provider contract checks. These tests never use local CLI credentials."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from research_idea.agent_models import (connection_checks, for_stage, model_key, parse_assignment,
+                                         validate_choice)
+from research_idea.backend_errors import ProviderError
+from research_idea.backend_types import BackendError, TaskSpec
+from research_idea.backends import AntigravityBackend, make_backend
+from research_idea.backends.antigravity import _read_turn
+from research_idea.config import DEFAULTS
+from research_idea.model_discovery import antigravity_status, provider_catalog
+
+
+class ProviderTests(unittest.TestCase):
+    def test_catalog_returns_real_slugs_and_effort_without_a_model_turn(self):
+        output = ('Model  Display name\n\033[1mgemini-4-carbon-high\033[0m\tGemini Carbon (High)\n'
+                  'gemini-4-carbon-low   Gemini Carbon (Low)\n'
+                  'other-model  Other\n<unsafe>  Ignored\n')
+        with patch('research_idea.model_discovery.shutil.which', return_value='/local/agy'), \
+                patch('research_idea.backends.common.run_cli', return_value=output) as run:
+            reply = provider_catalog(DEFAULTS, 'antigravity')
+        self.assertFalse(reply['error'])
+        self.assertEqual(run.call_args.args[:2], (['agy', 'models'], ''))
+        self.assertEqual([m['id'] for m in reply['models']],
+                         ['gemini-4-carbon-high','gemini-4-carbon-low','other-model'])
+        self.assertEqual(reply['models'][0]['levels'], ['high'])
+        with patch('research_idea.model_discovery.shutil.which', return_value=None):
+            reply = provider_catalog(DEFAULTS, 'antigravity')
+        self.assertFalse(reply['models'])
+        self.assertIn('agy', reply['error'])
+
+    def test_sign_in_checks_discard_identity_and_use_only_exit_code(self):
+        with patch('research_idea.model_discovery.shutil.which', return_value='/local/agy'), \
+                patch('research_idea.model_discovery.subprocess.run') as run:
+            run.return_value = subprocess.CompletedProcess([], 0, stdout='private@example.org')
+            self.assertEqual(antigravity_status(), '本机已登录')
+            self.assertEqual(run.call_args.args[0], ['agy', 'login', '--status'])
+            self.assertEqual(run.call_args.kwargs['stdout'], subprocess.DEVNULL)
+            run.return_value = subprocess.CompletedProcess([], 1)
+            self.assertIn('agy login', antigravity_status())
+
+    def test_separate_reviewers_and_one_turn_structured_stdin(self):
+        cfg = dict(DEFAULTS, backend='antigravity', model='gemini-4-carbon-high', reasoning_effort='high')
+        cfg.update(parse_assignment(cfg, 'evidence=codex:gpt-6.3-astra@ultra'))
+        self.assertEqual(for_stage(cfg, 'method_walk')['reasoning_effort'], 'ultra')
+        self.assertEqual(for_stage(cfg, 'method_verify')['backend'], 'codex')
+        self.assertEqual(for_stage(cfg, 'method_minimal')['backend'], 'antigravity')
+        self.assertNotEqual(model_key(cfg), model_key(for_stage(cfg, 'method_walk')))
+        self.assertIs(for_stage(dict_off := dict(cfg, multi_agent=False), 'method_walk'), dict_off)
+        self.assertFalse(validate_choice({'backend':'antigravity'})['model'])
+        with self.assertRaises(ValueError):
+            validate_choice({'backend':'antigravity', 'reasoning_effort':'ultra'})
+        with patch('research_idea.agent_models.shutil.which', return_value='/bin/agy'):
+            self.assertEqual(connection_checks(cfg)['main']['requirement'], 'agy')
+        workspaces = []
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            backend = make_backend(cfg, root)
+            self.assertIsInstance(backend, AntigravityBackend)
+            task = TaskSpec('run','method_minimal','论文第一行\nsecond line',{'type':'object'},root,40)
+            def run(argv, packet, cwd, timeout):
+                self.assertEqual(argv[0], 'agy')
+                self.assertNotIn('--dangerously-skip-permissions', argv)
+                self.assertNotIn('-p', argv)
+                self.assertEqual(argv[argv.index('--model')+1], cfg['model'])
+                self.assertEqual(argv[argv.index('--effort')+1], 'high')
+                self.assertNotIn(task.prompt, argv)
+                self.assertEqual(json.loads(packet)['message']['content'], task.prompt)
+                self.assertEqual(len(packet.splitlines()), 1)
+                self.assertEqual(json.loads(Path(argv[argv.index('--json-schema')+1]).read_text()), task.output_schema)
+                self.assertNotEqual(root, cwd)
+                self.assertIn('tools: []', (cwd/'.agents/agents/research-idea.md').read_text())
+                workspaces.append(cwd)
+                return '{"event":"init"}\n' + json.dumps({'event':'result','result':{
+                    'status':'SUCCESS','structured_output':{'ok':1},'usage':{'input_tokens':12}}})
+            with patch('research_idea.backends.antigravity.run_cli', side_effect=run):
+                answer = backend.generate(task)
+            self.assertEqual(answer.output, {'ok':1})
+            self.assertEqual(answer.usage['input_tokens'], 12)
+        self.assertFalse(workspaces[0].exists())
+
+    def test_malformed_extra_or_failed_results_are_not_read_as_success(self):
+        envelope = json.dumps({'event':'result','result':{'status':'SUCCESS','response':'{"ok":1}'}})
+        self.assertEqual(_read_turn(envelope).output, {'ok':1})
+        for bad in ('invalid', '{}', envelope+'\n'+envelope,
+                    '{"event":"result","result":{"status":"SUCCESS","structured_output":[]}}'):
+            with self.assertRaises(BackendError):
+                _read_turn(bad)
+        with self.assertRaises(ProviderError) as failure:
+            _read_turn('{"event":"result","result":{"status":"ERROR","error":"authentication required"}}')
+        self.assertEqual(failure.exception.category, 'auth')

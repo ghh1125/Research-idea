@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
-from .agent_models import (GROUPS_PAUSED, GROUP_ROLES, PROVIDERS, ROLE_LABELS,
+from .agent_models import (CLI_BINARIES, GROUPS_PAUSED, GROUP_ROLES, PROVIDERS, ROLE_LABELS,
                            assignment_summary, effort_levels, role_update)
 from .model_discovery import provider_catalog
 
@@ -44,7 +44,7 @@ async def choose_assignment(chat, value):
         catalog = await asyncio.to_thread(provider_catalog, chat.cfg, backend)
         chat.show('system', catalog['error'] or catalog['note'])
         options = [m['id'] for m in catalog['models']]
-        if backend in {'codex', 'claude'}:
+        if backend in CLI_BINARIES:
             options.append('default')
         model = await chat.pick(f'{PROVIDERS[backend]} · 选择模型或输入模型 ID', options)
         if not model:

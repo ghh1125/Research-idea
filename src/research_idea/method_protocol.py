@@ -97,6 +97,7 @@ TASKS = {
     'method_scope': """
 premise 必须逐字摘取 anchor.problem、anchor.motivation 或 anchor.research_claim 中能引出难点的短句，不要改写。
 general_problem 写去掉领域术语后仍成立的技术难题，adjacent_field 给出研究相同结构的相邻领域，search_query 写该领域具体英文检索词。
+supplied_paper_ids 由用户选定。初次设计应查其关键操作与适用条件，和相邻领域的检索分别提出问题。
 由原始动机倒推：现有最强回应正常发挥时还缺什么，为什么这个能力决定原目标？
 先找出最重要的一个或两个互补困难，再找技术。不要先选模块。对每个困难写出必要变化和能区分两种原因的情形。
 辨别信息不可见、表示丢失、目标奖励捷径、可用信息无法组合等原因。若有上一版，先说明修订影响哪一步；

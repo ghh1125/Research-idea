@@ -262,6 +262,24 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertTrue(all(r['relation']=='shared_obstacle' for r in plan))
         self.assertEqual(reading_plan({'requests': []}, c, enabled=True, revising=True), [])
 
+    def test_batch_method_save_only_then_resume_same_idea_and_read_back(self):
+        from contextlib import redirect_stdout, redirect_stderr
+        from io import StringIO
+        from research_idea.cli import main
+        args = ['method', '--project', str(self.root)]
+        buf = StringIO()
+        with patch('research_idea.method_command.make_backend', return_value=Scripted()) as factory, \
+                redirect_stdout(buf), redirect_stderr(StringIO()):
+            self.assertEqual(main(args + ['--idea', CLAIM, '--save-only']), 0)
+            factory.assert_not_called()
+            self.assertTrue(Path(json.loads(buf.getvalue())['idea']).exists())
+            self.assertEqual(main(args + ['--no-search']), 0)
+            calls = self.store.get('calls_used')
+            self.assertGreater(calls, 0)
+            self.assertEqual(main(args + ['--detail']), 0)
+            self.assertEqual(self.store.get('calls_used'), calls)
+        self.assertEqual(current_method(self.store)['anchor']['research_claim'], CLAIM)
+
     def test_worker_direct_entry_uses_same_output_and_never_calls_a_provider(self):
         from research_idea import chat_worker
         backend = Scripted()

@@ -82,20 +82,22 @@ def configure_launch(args):
             catalog = provider_catalog(cfg, args.backend)
             print(catalog['error'] or catalog['note'])
             options.extend(item['id'] for item in catalog['models'] if item['id'] != preferred)
-        if args.backend in {'codex', 'claude', 'demo'}:
+        if args.backend in {'codex', 'claude', 'antigravity', 'demo'}:
             options.append('沿用后端配置')
         options.append('手动输入模型 ID')
         selected = options[choose('模型', options)]
         args.model = '' if selected == '沿用后端配置' else ask('模型 ID') if selected == '手动输入模型 ID' else selected
         if selected == '手动输入模型 ID' and not args.model:
             raise ValueError('Model ID cannot be empty; choose 沿用后端配置 to inherit')
-    if args.reasoning_effort is None and args.backend in {'codex', 'deepseek'}:
+    if args.reasoning_effort is None and args.backend in {'codex', 'antigravity', 'deepseek'}:
         levels = ['inherit', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'minimal', 'none']
         if args.model == 'gpt-6.1-sol':
             levels = [level for level in levels if level not in {'minimal', 'none'}]
-        if args.backend == 'deepseek':
+        if args.backend in {'antigravity', 'deepseek'}:
             from .agent_models import effort_levels
-            levels = ['inherit', *effort_levels('deepseek')]
+            levels = ['inherit', *effort_levels(args.backend)]
+            if args.backend == 'antigravity' and args.model.rsplit('-', 1)[-1] in levels[1:]:
+                levels = ['inherit', args.model.rsplit('-', 1)[-1]]
         print('可用档位取决于所选模型，inherit 沿用后端配置。')
         default = (cfg['reasoning_effort'] if cfg['backend'] == args.backend else '') or ('inherit' if existing else 'medium')
         if default not in levels:

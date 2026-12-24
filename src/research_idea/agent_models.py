@@ -12,10 +12,11 @@ from .store import digest
 
 
 PROVIDERS = {
-    'codex': 'Codex CLI', 'claude': 'Claude Code',
+    'codex': 'Codex CLI', 'claude': 'Claude Code', 'antigravity': 'Antigravity CLI',
     'openai': 'OpenAI API', 'anthropic': 'Anthropic API',
     'deepseek': 'DeepSeek API', 'api': '项目 API',
 }
+CLI_BINARIES = {'codex': 'codex', 'claude': 'claude', 'antigravity': 'agy'}
 API_PRESETS = {
     'openai': ('openai-compatible', 'https://api.openai.com/v1', 'OPENAI_API_KEY', 'max_completion_tokens'),
     'anthropic': ('anthropic', 'https://api.anthropic.com/v1', 'ANTHROPIC_API_KEY', 'max_tokens'),
@@ -81,7 +82,8 @@ DEEPSEEK_EFFORTS = ('none', 'low', 'high', 'max')
 
 
 def effort_levels(provider):
-    return {'codex': REASONING_EFFORTS, 'deepseek': DEEPSEEK_EFFORTS}.get(provider, ())
+    return {'codex': REASONING_EFFORTS, 'deepseek': DEEPSEEK_EFFORTS,
+            'antigravity': ('low', 'medium', 'high', 'xhigh', 'max')}.get(provider, ())
 
 
 def api_settings(config):
@@ -103,7 +105,7 @@ def validate_choice(choice):
     model, effort = choice.get('model', ''), choice.get('reasoning_effort', '')
     if not isinstance(model, str) or (model and not MODEL_ID.fullmatch(model)):
         raise ValueError('无效的模型名称。')
-    if provider not in ('codex', 'claude') and not model:
+    if provider not in CLI_BINARIES and not model:
         raise ValueError('使用 API 需要指定模型。')
     if effort not in ('', *effort_levels(provider)):
         raise ValueError('所选连接方式不支持该思考强度。')
@@ -207,9 +209,9 @@ def connection_checks(config):
         if backend == 'demo':
             continue
         row = {**model_info(choice), 'ready': True}
-        if backend in ('codex', 'claude'):
-            binary = os.path.expanduser(config['codex_bin']) if backend == 'codex' else 'claude'
-            row.update(requirement=backend, ready=bool(shutil.which(binary)))
+        if backend in CLI_BINARIES:
+            binary = os.path.expanduser(config['codex_bin']) if backend == 'codex' else CLI_BINARIES[backend]
+            row.update(requirement=CLI_BINARIES[backend], ready=bool(shutil.which(binary)))
         else:
             from .backends.api import APIBackend
             from .backend_types import BackendError

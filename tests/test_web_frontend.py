@@ -46,6 +46,16 @@ class ControlTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('node'), 'Node is optional for renderer checks')
 class FrontendTests(unittest.TestCase):
+    def test_antigravity_menu_inherits_defaults_and_displays_discovered_ids(self):
+        self.run_ui(r"""
+state.providers=[{id:'antigravity',label:'Antigravity CLI',levels:['medium','high']}];
+state.project={id:'p1',config:{backend:'antigravity',model:'',reasoning_effort:'',multi_agent:true}};
+state.catalogs.set('p1/antigravity',{models:[{id:'gemini-4-carbon-high',levels:['high']}]});
+assert(usesCLI('antigravity'));
+assert.equal(modelOptions(state.project.config).join(';'),';gemini-4-carbon-high');
+assert.deepEqual([...levelsFor({...state.project.config,model:'gemini-4-carbon-high'})],['high']);
+""")
+
     def test_optional_method_panel_separates_editing_from_the_main_chat(self):
         self.run_ui(r"""
 const p={id:'study',status:'initialized',busy:false,has_topic:false,stage:0,messages:[],events:[]};

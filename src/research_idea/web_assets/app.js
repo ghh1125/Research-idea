@@ -732,7 +732,7 @@ function renderContent(force=false) {
 const catalogKey = backend => state.project.id + '/' + backend;
 const catalogFor = backend => state.catalogs.get(catalogKey(backend));
 const provider = backend => state.providers.find(p=>p.id===backend);
-const usesCLI = backend => ['codex','claude'].includes(backend);
+const usesCLI = backend => ['codex','claude','antigravity'].includes(backend);
 function fetchCatalog(backend, refresh=false) {
   const p=state.project, key=catalogKey(backend);
   if (state.loading.has(key)) return state.loading.get(key);
@@ -1031,7 +1031,7 @@ function renderAgents() {
   $('agent-notices').innerHTML=providers.map(backend=>{
     const data=catalogFor(backend);
     const note=state.loading.has(catalogKey(backend)) ? provider(backend)?.label+' · 正在读取…' :
-      backend==='claude' ? data?.note : '';
+      ['claude','antigravity'].includes(backend) ? data?.note : '';
     return note ? `<p>${esc(note)}</p>` : '';
   }).join('');
 }

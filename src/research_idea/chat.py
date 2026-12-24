@@ -24,7 +24,7 @@ from .conversation import memory_text, history_text
 from .citations import Citations, EVIDENCE_ID
 from .output_paths import output_parent, saved_report
 from .command_help import BUDGET_LABELS, COMMANDS, COMMAND_SUMMARIES, help_text
-from .agent_models import (API_PRESETS, GROUPS_PAUSED, GROUP_ROLES, TEAM_LABELS, ROLE_LABELS, assignment_summary, connection_checks, effort_levels,
+from .agent_models import (API_PRESETS, CLI_BINARIES, GROUPS_PAUSED, GROUP_ROLES, TEAM_LABELS, ROLE_LABELS, assignment_summary, connection_checks, effort_levels,
                            model_label, validate_choice)
 from .model_discovery import provider_catalog
 
@@ -426,6 +426,9 @@ class Chat:
             else:
                 details += '\n登录方式：' + await self.codex_login(_codex_command(cfg))
                 details += '\nCodex 路径：' + cfg['codex_bin']
+        elif cfg['backend'] == 'antigravity':
+            from .model_discovery import antigravity_status
+            details += '\nAntigravity · ' + await asyncio.to_thread(antigravity_status)
         elif cfg['backend'] in (*API_PRESETS, 'api'):
             check = checks['main']
             if check.get('invalid'):
@@ -441,7 +444,7 @@ class Chat:
             for role, check in checks.items():
                 if role == 'main':
                     continue
-                if check['backend'] in ('claude', 'codex'):
+                if check['backend'] in CLI_BINARIES:
                     note = '已找到命令，请确认本机登录' if check['ready'] else '未找到命令'
                 elif check.get('invalid'):
                     note = '请检查项目 API 地址和认证变量名'
@@ -535,7 +538,7 @@ class Chat:
                 if not value:
                     self.show('system', note)
                     items = [self.cfg['model']] + [m['id'] for m in models]
-                    if backend in {'codex', 'claude'}:
+                    if backend in CLI_BINARIES:
                         items.append('inherit')
                     value = await self.pick('选择模型（也可以直接输入 ID）', list(dict.fromkeys(filter(None, items))))
                 if value:

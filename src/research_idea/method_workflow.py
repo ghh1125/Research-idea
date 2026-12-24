@@ -155,7 +155,7 @@ def _begin(controller, feedback, snapshot):
     brief = store.get('research_brief') or {}
     inputs = {'anchor': snapshot['anchor'], 'feedback': feedback, 'previous': prior}
     sources = _sources(store, [*_evidence_ids(prior), *brief.get('evidence_ids', [])],
-                       brief.get('closest_work_ids', []))
+                       [*store.get('method_materials', []), *brief.get('closest_work_ids', [])])
     pending = {'key': key, **inputs, 'initial_sources': sources, 'started': now(),
                'revision': previous['revision'] + 1 if previous else 1}
     store.set('method_pending', pending)
@@ -209,7 +209,9 @@ def develop_method(controller, message=''):
         sources = _sources(store, [*fresh, *(e['id'] for e in sources['evidence'])], selected)
 
     search = bool(controller.config.get('auto_search') and controller.config.get('backend') != 'demo')
-    scope = call('method_scope', search_available=search)
+    supplied = [pid for pid in store.get('method_materials', [])
+                if any(p['id'] == pid for p in sources['paper_index'])]
+    scope = call('method_scope', search_available=search, supplied_paper_ids=supplied)
     targets = scope['revision_targets']
     active = affected_challenges(scope, pending['previous'])
     challenges = current['challenges'] if targets else active
@@ -220,6 +222,10 @@ def develop_method(controller, message=''):
     record.update(challenges=challenges, bottleneck=scope['bottleneck'], revision_focus=scope['revision_focus'],
                   revision_targets=targets, commitments=scope['commitments'])
     requests = reading_plan(scope, active, enabled=search, revising=bool(targets))
+    if supplied and not targets and not any(r['paper_ids'] for r in requests):
+        named = {'question': '指定论文的关键操作及其可用信息与本课题有什么实质差异？',
+                 'query': '', 'paper_ids': supplied[:2 if not requests else 1], 'relation': 'closest_work'}
+        requests = [named, *requests[:1]]
     read(requests)
     if targets and not requests and current.get('transfer'):
         core['transfer'] = record['transfer'] = current['transfer']

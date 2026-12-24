@@ -214,7 +214,7 @@ def execution_config(args, project):
         changed = True
     # A full literature comparison can exceed the short transport default.
     # Give a new Codex batch project the same allowance as chat and Web.
-    if (cfg["backend"] == "codex" and getattr(args, "timeout_s", None) is None
+    if (cfg["backend"] in {"codex", "antigravity"} and getattr(args, "timeout_s", None) is None
             and not (project / "research.toml").exists()):
         cfg["timeout_s"] = RESEARCH_TIMEOUT_S
         changed = True
@@ -413,7 +413,7 @@ def build_parser():
         p.add_argument('--output', dest='output_dir', type=Path,
                        help='结果父目录；程序自动创建 idea-时间戳 文件夹')
         p.add_argument("--reasoning-effort", choices=["inherit", *REASONING_EFFORTS], default=None,
-                       help="Codex 或 DeepSeek 思考强度。inherit 沿用后端配置，可用档位依模型而定")
+                       help="Codex、Antigravity 或 DeepSeek 思考强度。inherit 沿用后端配置，可用档位依模型而定")
         p.add_argument("--constraints", default=None, help="设备、时间、数据等研究资源条件；包含空格时加引号")
         p.add_argument("--multi-agent", action=argparse.BooleanOptionalAction, default=None,
                        help="独立构思、四位评审和最终评分。默认开启，--no-multi-agent 可关闭")
@@ -442,6 +442,19 @@ def build_parser():
     p.add_argument('--output', type=Path, help='新研究的报告输出根目录')
     p.add_argument('--codex-bin', default='codex', help='Codex 可执行文件名称或路径')
     p.add_argument('--codex-profile', help='读取模型目录时使用的 Codex 配置档')
+    p = command('method', '从已完成的研究主张或已有 Idea 构思技术方案，保留各版研究目标。',
+                'research-idea method --project ./research-projects/my-idea\n'
+                '  research-idea method --project ./research-projects/new --idea "我的研究主张"')
+    project_arg(p)
+    backend_args(p)
+    method_input = p.add_mutually_exclusive_group()
+    method_input.add_argument('--idea', help='在空白项目中直接提供并保存已有 Idea')
+    method_input.add_argument('--feedback', help='只修订技术方案，保留已确认的研究主张')
+    p.add_argument('--papers', nargs='+', type=Path, action='extend',
+                   help='指定给方法阶段阅读的论文文件或目录，不改动问题阶段的证据')
+    p.add_argument('--no-search', action='store_true', help='本次不自动检索，只在已有材料里定向选读')
+    p.add_argument('--save-only', action='store_true', help='只确认并保存 Idea，不调用模型')
+    p.add_argument('--detail', action='store_true', help='显示推演、论文和独立评阅详情')
     p = command("init", "创建或配置研究项目，只保存主题和设置，不调用模型。",
                 'research-idea init "研究方向" --project ./research-projects/my-idea')
     p.add_argument("topic", nargs="?", help="研究方向；也可用 --topic-file 导入，二选一")
@@ -573,7 +586,7 @@ def execute(args):
         connections = connection_checks(cfg)
         primary = connections.get('main', {})
         key_name = (primary.get('requirement') if not primary.get('invalid')
-                    and cfg['backend'] not in {'codex', 'claude', 'demo'} else None)
+                    and cfg['backend'] not in {'codex', 'claude', 'antigravity', 'demo'} else None)
         codex_path = shutil.which(os.path.expanduser(cfg["codex_bin"]))
         warnings = []
         if cfg["backend"] == "codex" and not codex_path:
@@ -595,7 +608,7 @@ def execute(args):
         except (ValueError, RuntimeError, OSError) as exc:
             warnings.append(f"Selected skill cannot be loaded: {exc}")
         emit({"python": sys.version.split()[0], "backend": cfg["backend"], "model": cfg["model"],
-              "executables": {x: shutil.which(x) is not None for x in ("codex", "claude", "pdftotext")},
+              "executables": {x: shutil.which(x) is not None for x in ("codex", "claude", "agy", "pdftotext")},
               "codex_bin": cfg["codex_bin"], "codex_resolved_path": str(Path(codex_path).resolve()) if codex_path else None,
               "codex_profile": cfg["codex_profile"], "reasoning_effort": cfg["reasoning_effort"],
               "selected_skills": skill_metadata(selected), "connections": connections,
@@ -605,6 +618,9 @@ def execute(args):
               "note": "Local inspection only; no authentication, network, or model connection was tested."})
         return 1 if warnings else 0
     project = args.project.expanduser().resolve()
+    if command == 'method':
+        from .method_command import run_method
+        return run_method(args, project)
     if command == "start" and not args.topic:
         if not sys.stdin.isatty():
             raise ValueError("Non-interactive start requires TOPIC: research-idea start '研究主题' --project PATH; use resume for an existing project")

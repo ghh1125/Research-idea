@@ -117,7 +117,7 @@ def _validated_settings(supplied: dict) -> dict:
     if data["reasoning_effort"] not in ("", *REASONING_EFFORTS):
         raise ValueError("reasoning_effort must be empty (inherit) or one of: " + ", ".join(REASONING_EFFORTS))
     if data["reasoning_effort"] and data["reasoning_effort"] not in effort_levels(data["backend"]):
-        raise ValueError("reasoning_effort requires backend=codex or a supported DeepSeek effort; use --reasoning-effort inherit when switching backends")
+        raise ValueError("reasoning_effort requires backend=codex or a supported Antigravity or DeepSeek effort; use --reasoning-effort inherit when switching backends")
     for key in ("timeout_s", "max_calls", "max_seconds", "max_candidates", "max_rounds",
                 "max_papers", "search_results_per_query", "source_chars", "max_output_tokens", "skill_max_chars", "max_paper_read_chunks"):
         if isinstance(data[key], bool) or not isinstance(data[key], int) or data[key] <= 0:

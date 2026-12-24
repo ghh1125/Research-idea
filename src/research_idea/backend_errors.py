@@ -28,7 +28,7 @@ def classify_provider_error(details='', status=None):
         return 'quota'
     if re.search(r'model[_ -]not[_ -]found|invalid[_ -]model|unsupported[_ -]model|model[^\n]{0,100}(?:does not exist|not supported|not available|unavailable|not found)|(?:access|permission)[^\n]{0,80}(?:to|for) (?:this |the )?model', text):
         return 'model'
-    if re.search(r'invalid[_ -](?:api[_ -]?key|authentication)|authentication[_ -]error|unauthorized|not logged in|token[_ ]expired|expired.*token|incorrect api key', text) or status == 401:
+    if re.search(r'invalid[_ -](?:api[_ -]?key|authentication)|authentication[_ -](?:error|required)|unauthorized|not logged in|token[_ ]expired|expired.*token|incorrect api key', text) or status == 401:
         return 'auth'
     if re.search(r'rate[_ -]?limit|too many requests', text) or status == 429:
         return 'rate_limit'

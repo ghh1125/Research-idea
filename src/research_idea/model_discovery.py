@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -166,6 +167,49 @@ def _api_choices(backend, rows):
     return sorted(models.values(), key=lambda m: (m['id'].casefold(), m['id']))
 
 
+def antigravity_status():
+    """Keep identity, tokens and diagnostics in the CLI, return only its exit status."""
+    if not shutil.which('agy'):
+        return '未找到 agy，请安装 Antigravity CLI 并检查 PATH。'
+    try:
+        status = subprocess.run(['agy', 'login', '--status'], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return '未能检查登录状态，可在终端运行 agy login --status。'
+    if status.returncode == 0:
+        return '本机已登录'
+    return '未检测到有效登录，请在终端运行 agy login。'
+
+
+def antigravity_catalog():
+    """Parse agy models' slug / display-name columns, without a billable prompt."""
+    error = '无法读取模型，请检查 agy models 和 agy login --status。'
+    if not shutil.which('agy'):
+        return [], '未找到 agy，请安装 Antigravity CLI 并检查 PATH。'
+    try:
+        from .backends.common import cli_workspace, run_cli
+        with cli_workspace(prefix='research-agy-models-') as directory:
+            data = run_cli(['agy', 'models'], '', Path(directory), 20)
+    except (BackendError, OSError):
+        return [], error
+    models = {}
+    for line in data.splitlines():
+        row = re.sub(r'\x1b\[[0-9;]*m', '', line).strip()
+        pair = re.split(r'\s{2,}|\t', row, maxsplit=1)
+        slug = pair[0]
+        if (not MODEL_ID.fullmatch(slug) or slug.casefold() in {'slug', 'id', 'model', 'name'}
+                or (len(pair) == 1 and '-' not in slug)):
+            continue
+        label = pair[1].strip() if len(pair) > 1 else slug
+        # An explicit effort suffix is part of the actual selectable model ID.
+        level = slug.rsplit('-', 1)[-1]
+        levels = list(effort_levels('antigravity'))
+        pinned = level if level in levels else ''
+        models[slug] = dict(id=slug, name=label, default_effort=pinned,
+                            levels=[pinned] if pinned else levels)
+    return list(models.values()), '' if models else error
+
+
 def provider_catalog(config, backend, *, refresh=False):
     """Fetch only the selected provider. No prompts, project text or secrets in the response."""
     if not isinstance(backend, str) or backend not in PROVIDERS:
@@ -174,7 +218,12 @@ def provider_catalog(config, backend, *, refresh=False):
         return discover_models(refresh=refresh, codex_bin=config.get('codex_bin') or 'codex',
                                profile=config.get('codex_profile') or None)
     source, error, models = backend, '', []
-    if backend == 'claude':
+    if backend == 'antigravity':
+        models, error = antigravity_catalog()
+        note = '从本机 agy models 读取。模型 ID 自带思考档位时，可直接选择对应版本。'
+        if error:
+            source, note = 'unavailable', ''
+    elif backend == 'claude':
         models = [{'id': name, 'name': name, 'levels': [], 'default_effort': ''}
                   for name in ('sonnet', 'opus', 'haiku')]
         note = 'Claude Code 常用别名，实际可用性取决于本机登录与权限。'
