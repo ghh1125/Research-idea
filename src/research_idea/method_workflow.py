@@ -5,7 +5,7 @@ packet; the controller's validated task cache handles individual stages.
 """
 from __future__ import annotations
 
-from .agent_models import for_stage, method_model_info
+from .agent_models import for_stage, method_model_info, model_key
 from .discussion_sources import research_requests, validate_requests
 from .idea_archive import confirm_idea, method_key
 from .landscape import reference_papers
@@ -24,6 +24,23 @@ def current_method(store):
 def pending_method(store):
     row = store.get('method_pending')
     return row if active_version(store, row) else None
+
+
+def keep_completed_steps(store, previous_config):
+    """Remember only public role choices and hashes for this interrupted revision."""
+    from .method_protocol import ROLES
+
+    pending = pending_method(store)
+    if not pending:
+        return
+    saved = pending.setdefault('resume_models', {})
+    for stage in ROLES:
+        cfg = for_stage(previous_config, stage)
+        choices = saved.setdefault(stage, [])
+        key = model_key(cfg)
+        if not any(item['key'] == key for item in choices):
+            choices.append({'key': key, 'model': method_model_info(cfg)})
+    store.set('method_pending', pending)
 
 
 def prepare_input(store, message, *, initialize=False):
@@ -230,8 +247,18 @@ def develop_method(controller, message=''):
     def call(stage, **data):
         payload = {**core, **sources, **data}
         model = for_stage(controller.config, stage)
-        record['models'][stage] = method_model_info(model)
-        result = controller.task(stage, payload, lambda row: _check(stage, payload, row), publish=False)
+
+        def check(row):
+            _check(stage, payload, row)
+
+        for earlier in pending.get('resume_models', {}).get(stage, []):
+            result = controller.completed_method_step(stage, payload, check, earlier['key'])
+            if result is not None:
+                record['models'][stage] = earlier['model']
+                break
+        else:
+            record['models'][stage] = method_model_info(model)
+            result = controller.task(stage, payload, check, publish=False)
         # Publish a short, validated explanation rather than reasoning traces.
         line = (result.get('bottleneck') or result.get('implication') or result.get('thesis')
                 or result.get('rationale') or result.get('strongest_rival') or result.get('fit')

@@ -5,13 +5,13 @@ import sys
 
 from .backends import make_backend
 from .citations import Citations
-from .config import write_config
+from .config import load_config, write_config
 from .controller import Controller
 from .idea_archive import confirm_idea
 from .literature import deduplicate, normalize_paper
 from .locking import project_lock
 from .method_view import method_markdown
-from .method_workflow import develop_method, prepare_input
+from .method_workflow import develop_method, keep_completed_steps, prepare_input
 from .report import export_report
 from .store import Store
 
@@ -68,6 +68,8 @@ def run_method(args, project):
         store = Store(project)
         try:
             prepare_input(store, message)
+            if getattr(args, 'keep_completed', False):
+                keep_completed_steps(store, load_config(project))
             write_config(project, cfg)
             prepare_input(store, message, initialize=True)
             if records:

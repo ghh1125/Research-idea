@@ -456,6 +456,8 @@ def build_parser():
                    help='指定给方法阶段阅读的论文文件或目录，不改动问题阶段的证据')
     p.add_argument('--no-search', action='store_true', help='本次不自动检索，只在已有材料里定向选读')
     p.add_argument('--save-only', action='store_true', help='只确认并保存 Idea，不调用模型')
+    p.add_argument('--keep-completed', action='store_true',
+                   help='中途切换模型时复用本轮已完成且输入未变的方法步骤，按原模型署名')
     p.add_argument('--detail', action='store_true', help='显示推演、论文和独立评阅详情')
     p = command("init", "创建或配置研究项目，只保存主题和设置，不调用模型。",
                 'research-idea init "研究方向" --project ./research-projects/my-idea')

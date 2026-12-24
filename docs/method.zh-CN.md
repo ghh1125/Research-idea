@@ -32,6 +32,12 @@ research-idea method --project ./research-projects/my-method --feedback "第二�
 
 `--save-only` 只保存，不调用模型。直接在 `--feedback` 或方法讨论里纠正理解。系统会更新相关定义，保留其余内容。`--papers` 支持补充论文文件或目录。已有方案时，新材料会启动方法修订，保留原来的 Idea。补上已有摘要对应的全文后会重新阅读，重复导入同一篇正文不会增加调用。`--no-search` 跳过新检索，`--no-fetch-full-text` 关闭正文下载。用 `research-idea status --project ./research-projects/my-method` 查看 Idea 版本、方法修订号和进度。`--detail` 还会列出各个设计步骤使用的模型设置、思考强度和是否请求 Fast。进展写到标准错误流，标准输出返回带文件路径的 JSON。
 
+额度用完后，可以让另一个模型接着做。中断后首次更换模型时加上 `--keep-completed`，系统会按输入、提示版本和 skill 匹配已完成步骤，再校验结构和引用。详情保留原模型署名。已单独指定模型的角色仍沿用自己的设置。下方命令让独立构思者也跟随新的主模型，请把 `YOUR_MODEL_ID` 换成账号可用的模型。
+
+```sh
+research-idea method --project ./research-projects/my-method --backend codex --model YOUR_MODEL_ID --agent-model brainstorm=inherit --keep-completed
+```
+
 ## 怎样从动机推到方法
 
 1. **说清最终目标。** 保存研究主张、动机、资源限制和用户要点。先定义关键概念，区分使用时已有的信息和未来才知道的结果。明确中间步骤怎样帮助完成原任务。

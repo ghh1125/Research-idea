@@ -32,6 +32,12 @@ research-idea method --project ./research-projects/my-method --feedback "Check h
 
 `--save-only` skips all model turns. Give corrections through `--feedback` or ordinary method discussion. The system updates the affected definitions and preserves the rest. `--papers` accepts files and directories for this stage. New material triggers a method revision and preserves the saved idea. An original supplied after an abstract gets a fresh reading. Reimporting the same full text costs no additional calls. Use `--no-search` to skip new metadata searches and `--no-fetch-full-text` to disable body downloads. Check the saved idea version, method revision and pending work with `research-idea status --project ./research-projects/my-method`. The detailed view also lists the requested model, effort and Fast setting at each design step. Pass `--detail` for the expanded view. The command writes progress to stderr and a JSON result with file paths to stdout.
 
+If a provider runs out of quota during a design, you can switch models for the remaining work. Use `--keep-completed` on the first command that changes the model for an interrupted revision. The controller rechecks the same inputs, prompt version, skills, schema and references before reusing each result. The detailed view credits the original model. Explicit role assignments still take priority. To have the independent author follow the new main model too, include `--agent-model brainstorm=inherit`.
+
+```sh
+research-idea method --project ./research-projects/my-method --backend codex --model YOUR_MODEL_ID --agent-model brainstorm=inherit --keep-completed
+```
+
 ## How the design is developed
 
 1. **Keep the endpoint in view.** The saved claim, motivation, constraints and user notes travel with a short definition of the technical concept. It records which information would exist when an answer is required. The research question determines what counts as an improvement.

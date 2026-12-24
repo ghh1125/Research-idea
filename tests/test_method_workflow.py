@@ -335,6 +335,55 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertIsNone(pending_method(self.store))
         self.assertEqual(done['revision'], 1)
 
+    def test_method_switch_keeps_completed_work_and_real_role_attribution(self):
+        from contextlib import redirect_stdout, redirect_stderr
+        from io import StringIO
+        from research_idea.cli import main
+
+        old = dict(backend='antigravity', model='original', reasoning_effort='high')
+        write_config(self.root, {**self.cfg, **old})
+        first = Scripted()
+        with self.assertRaises(BudgetExhausted):
+            develop_method(self.controller(first, max_calls=3, **old), 'new ' + CLAIM)
+        self.assertEqual(first.stages, ['method_concept', 'method_scope', 'method_minimal'])
+        replacement = Scripted()
+        args = ['method', '--project', str(self.root), '--backend', 'codex', '--model', 'second',
+                '--reasoning-effort', 'high', '--keep-completed', '--codex-fast', '--no-search']
+        with patch('research_idea.method_command.make_backend', return_value=replacement), \
+                redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(main(args), 0)
+        self.assertEqual(replacement.stages[0], 'method_alternative')
+        self.assertTrue(set(first.stages).isdisjoint(replacement.stages))
+        saved = current_method(self.store)
+        for stage in first.stages:
+            self.assertEqual(saved['models'][stage]['model'], 'original')
+            self.assertNotIn('requested_service_tier', saved['models'][stage])
+        self.assertEqual(saved['models']['method_write']['model'], 'second')
+        self.assertEqual(saved['models']['method_write']['requested_service_tier'], 'fast')
+        self.assertIsNone(pending_method(self.store))
+        self.assertNotIn('resume_models', saved)
+
+    def test_method_resume_invalidates_changed_inputs(self):
+        from research_idea.method_workflow import keep_completed_steps
+        with self.assertRaises(BudgetExhausted):
+            develop_method(self.controller(Scripted(), max_calls=3), 'new ' + CLAIM)
+        keep_completed_steps(self.store, self.cfg)
+        pending = pending_method(self.store)
+        pending['feedback'] = '只讨论新的前提'
+        self.store.set('method_pending', pending)
+        second = Scripted()
+        result = develop_method(self.controller(second, model='another'))
+        self.assertEqual(second.stages[:2], ['method_scope', 'method_minimal'])
+        self.assertEqual(result['models']['method_scope']['model'], 'another')
+        self.assertIsNone(pending_method(self.store))
+
+    def test_method_model_switch_recomputes_by_default(self):
+        with self.assertRaises(BudgetExhausted):
+            develop_method(self.controller(Scripted(), max_calls=3), 'new ' + CLAIM)
+        second = Scripted()
+        develop_method(self.controller(second, model='another'))
+        self.assertEqual(second.stages[:2], ['method_scope', 'method_minimal'])
+
     def test_single_author_offline_reading_export_and_question_evidence_isolation(self):
         self.idea()
         from datetime import date

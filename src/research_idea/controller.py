@@ -326,7 +326,14 @@ class Controller:
     def task(self, stage, payload, checker=None, *, publish=True):
         return inline(self.task_steps(stage, payload, checker, publish=publish))
 
-    def task_steps(self, stage, payload, checker=None, *, publish=True):
+    def completed_method_step(self, stage, payload, checker, connection):
+        """Look up an earlier role's exact request, without calling that provider."""
+        from .method_protocol import ROLES
+        if stage not in ROLES or not connection:
+            raise ValueError('Expected a method role and a saved connection fingerprint')
+        return inline(self.task_steps(stage, payload, checker, publish=False, _lookup_only=connection))
+
+    def task_steps(self, stage, payload, checker=None, *, publish=True, _lookup_only=None):
         from .local_skills import task_guidance
         from .classroom_mail import with_messages
         if self.stopping is not None and self.stopping.is_set():
@@ -338,7 +345,7 @@ class Controller:
         manifest = [{k: s[k] for k in ("path", "sha256", "stages")} for s in guidance]
         cfg = for_stage(self.config, stage, self.active_group)
         if stage_role(stage, self.active_group):
-            fingerprint = [stage_version(stage), stage, payload, model_key(cfg), manifest]
+            fingerprint = [stage_version(stage), stage, payload, _lookup_only or model_key(cfg), manifest]
         else:
             # Preserve prior non-agent task IDs, including expensive paper readings.
             fingerprint = [stage_version(stage), stage, payload, cfg["backend"], cfg.get("model"),
@@ -360,6 +367,8 @@ class Controller:
             if publish:
                 self.activity(stage, result, True)
             return result
+        if _lookup_only is not None:
+            return None
         if guidance:
             self.progress('[skill] ' + stage + ' · ' + ', '.join(s['name'] for s in guidance))
         if payload.get('paper_id'):
