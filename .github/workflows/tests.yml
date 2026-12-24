@@ -18,6 +18,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e .
       - run: python -m pip check
+      - name: Exercise real two-column PDF quotation extraction
+        if: matrix.python-version == '3.12'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
       - run: python -m unittest discover -s tests -v
       - run: research-idea demo --project research-projects/ci-demo
       - run: research-idea resume --project research-projects/ci-demo
@@ -39,4 +44,4 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e .
-      - run: python -m unittest tests.test_cli_workspace tests.test_backends tests.test_problem_dialogue tests.test_question_dialogue tests.test_research_reasoning tests.test_research_teams tests.test_parallel_research tests.test_startup_update -v
+      - run: python -m unittest tests.test_cli_workspace tests.test_backends tests.test_antigravity tests.test_method_workflow tests.test_method_sources tests.test_problem_dialogue tests.test_question_dialogue tests.test_research_reasoning tests.test_research_teams tests.test_parallel_research tests.test_startup_update -v
