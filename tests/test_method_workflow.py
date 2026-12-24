@@ -265,6 +265,35 @@ class MethodWorkflowTests(unittest.TestCase):
         self.assertEqual(report['confirmed_idea']['version'], 1)
         self.assertNotIn('assessment', record)
 
+    def test_late_full_text_reopens_only_the_method_and_identical_import_is_free(self):
+        from datetime import date
+        from research_idea.method_command import add_method_materials
+        self.idea()
+        source = dict(id='index', title='Reusable index', venue='ICML',
+                      venue_evidence='fixture', publication_date=date.today().isoformat(),
+                      aliases=['another-version'], abstract='Insufficient for a transfer')
+        add_method_materials(self.store, [source])
+        backend = Scripted()
+        first = develop_method(self.controller(backend, multi_agent=False))
+        self.assertNotIn('method_transfer', backend.stages)
+        self.assertEqual(first['revision'], 1)
+        version = confirmed_idea(self.store)
+        original = dict(id='another-version', title=source['title'], text='Algorithm 1\n' + QUOTE,
+                        content_kind='full_text')
+        add_method_materials(self.store, [original])
+        revised = develop_method(self.controller(backend, multi_agent=False))
+        self.assertEqual(revised['revision'], 2)
+        self.assertEqual(revised['new_materials'], ['index'])
+        self.assertEqual(confirmed_idea(self.store), version)
+        self.assertEqual([p['id'] for p in self.store.rows('papers')], ['index'])
+        self.assertEqual(backend.stages.count('method_concept'), 1)
+        self.assertEqual(backend.stages.count('inspect_source'), 1)
+        self.assertEqual(backend.data['method_transfer'][0]['evidence'][0]['quote'], QUOTE)
+        calls = self.store.get('calls_used')
+        add_method_materials(self.store, [original, source])
+        self.assertEqual(develop_method(self.controller(backend, multi_agent=False)), revised)
+        self.assertEqual(self.store.get('calls_used'), calls)
+
     def test_no_new_topic_over_active_project_or_invalid_transfer(self):
         self.idea()
         with self.assertRaises(ValueError):

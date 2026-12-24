@@ -30,7 +30,7 @@ research-idea method --project ./research-projects/my-method --idea "我的研�
 research-idea method --project ./research-projects/my-method --feedback "第二步的输入是怎么得到的" --detail
 ```
 
-`--save-only` 只保存，不调用模型。直接在 `--feedback` 或方法讨论里纠正理解。系统会更新相关定义，保留其余内容。`--papers` 支持补充论文文件或目录。`--no-search` 跳过新检索，`--no-fetch-full-text` 关闭正文下载。`--detail` 展示详细方案。进展写到标准错误流，标准输出返回带文件路径的 JSON。
+`--save-only` 只保存，不调用模型。直接在 `--feedback` 或方法讨论里纠正理解。系统会更新相关定义，保留其余内容。`--papers` 支持补充论文文件或目录。已有方案时，新材料会启动方法修订，保留原来的 Idea。补上已有摘要对应的全文后会重新阅读，重复导入同一篇正文不会增加调用。`--no-search` 跳过新检索，`--no-fetch-full-text` 关闭正文下载。`--detail` 展示详细方案。进展写到标准错误流，标准输出返回带文件路径的 JSON。
 
 ## 怎样从动机推到方法
 

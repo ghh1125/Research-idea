@@ -30,7 +30,7 @@ research-idea method --project ./research-projects/my-method --idea "My research
 research-idea method --project ./research-projects/my-method --feedback "Check how the second step obtains its inputs" --detail
 ```
 
-`--save-only` skips all model turns. Give corrections through `--feedback` or ordinary method discussion. The system updates the affected definitions and preserves the rest. `--papers` accepts files and directories for this stage. Use `--no-search` to skip new metadata searches and `--no-fetch-full-text` to disable body downloads. Pass `--detail` for the expanded view. The command writes progress to stderr and a JSON result with file paths to stdout.
+`--save-only` skips all model turns. Give corrections through `--feedback` or ordinary method discussion. The system updates the affected definitions and preserves the rest. `--papers` accepts files and directories for this stage. New material triggers a method revision and preserves the saved idea. An original supplied after an abstract gets a fresh reading. Reimporting the same full text costs no additional calls. Use `--no-search` to skip new metadata searches and `--no-fetch-full-text` to disable body downloads. Pass `--detail` for the expanded view. The command writes progress to stderr and a JSON result with file paths to stdout.
 
 ## How the design is developed
 

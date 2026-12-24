@@ -157,8 +157,11 @@ def _begin(controller, feedback, snapshot, concept):
     key = method_key(store)
     previous = current_method(store)
     pending = pending_method(store)
+    materials = store.get('method_material_revision', 0)
     if pending and (not feedback or pending['feedback'] == feedback):
-        return pending
+        if pending.get('material_revision', 0) == materials:
+            return pending
+        feedback = pending['feedback']
     rows = [r for r in store.get('method_history', []) if r['key'] == key]
     prior = {'commitments': rows[-1].get('commitments', [])} if rows else {}
     if previous:
@@ -174,6 +177,7 @@ def _begin(controller, feedback, snapshot, concept):
                        [*store.get('method_materials', []), *brief.get('closest_work_ids', [])],
                        window=publication_window())
     pending = {'key': key, **inputs, 'initial_sources': sources, 'started': now(),
+               'material_revision': materials,
                'revision': rows[-1]['revision'] + 1 if rows else 1}
     store.set('method_pending', pending)
     return pending
@@ -184,7 +188,8 @@ def develop_method(controller, message=''):
     store = controller.store
     feedback = prepare_input(store, message, initialize=True)
     current = current_method(store)
-    if current and not feedback and not pending_method(store):
+    additions = store.get('method_new_materials', [])
+    if current and not feedback and not pending_method(store) and not additions:
         return current
     snapshot, path = confirm_idea(store, controller.config)
     controller.progress(f"[saved] 已保存 Idea 第 {snapshot['version']} 版 · {path}")
@@ -200,6 +205,7 @@ def develop_method(controller, message=''):
     sources = pending['initial_sources']
     window = sources['publication_window']
     record = {k: pending[k] for k in ('key', 'anchor', 'feedback', 'revision', 'started')}
+    record.update(material_revision=pending.get('material_revision', 0), new_materials=additions)
     record.update(models={'method_concept': concept['model']}, readings=[], feedback_id=core['feedback_id'],
                   concept_version=concept['version'], concept=concept['definition'],
                   concept_correction=concept['correction'], publication_window=window)
@@ -228,7 +234,11 @@ def develop_method(controller, message=''):
                    'method_anchor': {'goal': core['anchor']['research_claim'],
                                      'challenges': core['challenges'], 'concept': core['concept'], 'window': window,
                                      'commitments': core['commitments'], 'feedback': core['feedback']}}
-        entry = research_requests(controller, requests, key=['method', key],
+        # Do not reuse a cached 'unavailable' reading after the full text arrives.
+        read_key = ['method', key]
+        if any(r['paper_ids'] for r in requests) and pending.get('material_revision'):
+            read_key.append(pending['material_revision'])
+        entry = research_requests(controller, requests, key=read_key,
                                   reading_context=context)
         record['readings'].append({k: entry.get(k) for k in
             ('requests', 'selected_ids', 'search_status', 'reading_status', 'question_coverage')})
@@ -262,9 +272,13 @@ def develop_method(controller, message=''):
     record.update(challenges=challenges, bottleneck=scope['bottleneck'], revision_focus=scope['revision_focus'],
                   revision_targets=targets, commitments=commitments)
     requests = reading_plan(scope, active, enabled=search, revising=bool(targets))
-    if supplied and not targets and not any(r['paper_ids'] for r in requests):
+    requested = {pid for request in requests for pid in request['paper_ids']}
+    to_read = [pid for pid in supplied if pid in additions and pid not in requested]
+    if not additions and not targets and not requested and not current:
+        to_read = supplied
+    if to_read:
         named = {'question': '已导入论文的关键操作及其可用信息与本课题有什么实质差异？',
-                 'query': '', 'paper_ids': supplied[:2], 'relation': 'closest_work'}
+                 'query': '', 'paper_ids': to_read[:2], 'relation': 'closest_work'}
         requests = [named, *requests]
     # One independent screen per design question. Shared papers are reused from
     # the store, so one popular route cannot consume every full-text slot.
@@ -365,7 +379,8 @@ def develop_method(controller, message=''):
         raise ValueError('研究主张已更改，请对新版主张重新构思。')
     record['completed'] = now()
     history = store.get('method_history', [])
-    updates = {'method_current': record, 'method_pending': None, 'method_history': [*history, record]}
+    updates = {'method_current': record, 'method_pending': None, 'method_history': [*history, record],
+               'method_new_materials': []}
     if corrected:
         definitions = store.get('method_concepts', {})
         updates['method_concepts'] = {**definitions, key: [*definitions[key], corrected]}

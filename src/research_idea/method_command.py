@@ -8,7 +8,7 @@ from .citations import Citations
 from .config import write_config
 from .controller import Controller
 from .idea_archive import confirm_idea
-from .literature import normalize_paper
+from .literature import deduplicate, normalize_paper
 from .locking import project_lock
 from .method_view import method_markdown
 from .method_workflow import develop_method, prepare_input
@@ -17,22 +17,40 @@ from .store import Store
 
 
 def add_method_materials(store, records):
-    """Attach additional methods, keeping the discovery corpus and quote IDs intact."""
+    """Track explicit additions separately from papers found during discovery."""
     papers = store.rows('papers')
     known = {key: p for p in papers for key in (p['id'], *p.get('aliases', []))}
-    ids = []
+    supplied = store.get('method_materials', [])
+    changed = []
     for record in records:
         paper = normalize_paper(record)
         aliases = [paper['id'], *paper.get('aliases', [])]
         existing = next((known[a] for a in aliases if a in known), None)
         if existing:
-            paper = existing
+            # A downloaded or supplied original can now answer a question that
+            # title/abstract screening could not. Keep all existing citation IDs.
+            upgrade = (paper['content_kind'] == 'full_text' and (paper.get('text') or '').strip()
+                       and not (existing.get('content_kind') == 'full_text'
+                                and (existing.get('text') or '').strip()))
+            if not upgrade:
+                if existing['id'] not in supplied:
+                    changed.append(existing['id'])
+                continue
+            merged = deduplicate([existing, paper])[0]
+            paper = {**existing, **merged, 'id': existing['id']}
+            if existing.get('selection'):
+                paper['selection'] = existing['selection']
         else:
             paper['selection'] = {**paper.get('selection', {}), 'phase': 'design'}
-            store.put('papers', paper)
-            known.update({a: paper for a in aliases})
-        ids.append(paper['id'])
-    store.set('method_materials', list(dict.fromkeys([*ids, *store.get('method_materials', [])])))
+        store.put('papers', paper)
+        known.update({a: paper for a in [paper['id'], *paper.get('aliases', [])]})
+        changed.append(paper['id'])
+    if changed:
+        store.set_many({
+            'method_materials': list(dict.fromkeys([*changed, *supplied])),
+            'method_material_revision': store.get('method_material_revision', 0) + 1,
+            'method_new_materials': list(dict.fromkeys([*changed, *store.get('method_new_materials', [])])),
+        })
 
 
 def run_method(args, project):
