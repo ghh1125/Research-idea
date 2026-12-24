@@ -11,18 +11,10 @@ def current_concept(store):
     return versions[-1] if versions else None
 
 
-def request_parts(text):
-    """Use the same optional clarification command in chat and the web worker."""
-    parts = text.strip().split(maxsplit=1)
-    if parts[:1] == ['clarify']:
-        return True, parts[1] if len(parts) == 2 else ''
-    return False, text
-
-
 def concept_markdown(concept):
     info = concept['definition']
     return '\n\n'.join([
-        f"### 先说清要解决什么 · 第 {concept['version']} 版",
+        f"### 研究目标和信息边界 · 第 {concept['version']} 版",
         '**原始目标**  ' + info['goal_quote'], '**概念**  ' + info['definition'],
         '**要得到什么**  ' + info['deliverable'], '**什么时候需要**  ' + info['at_use'],
         '**手里有什么**  ' + info['visible'], '**还不知道什么**  ' + info['unknown'],
@@ -31,21 +23,16 @@ def concept_markdown(concept):
     ])
 
 
-def clarify_concept(controller, message=''):
-    """One definition per idea. Only explicit corrections create new versions."""
-    from .method_workflow import prepare_input
+def clarify_concept(controller):
+    """Establish the internal concept once, without a separate user action."""
     store = controller.store
-    correction = prepare_input(store, message, initialize=True)
+    if prior := current_concept(store):
+        return prior
     snapshot, _ = confirm_idea(store, controller.config)
     key = snapshot['key']
     versions = store.get('method_concepts', {})
-    history = versions.get(key, [])
-    former = history[-1] if history else None
-    if former and (not correction or correction == former['correction']):
-        return former
     anchor = snapshot['anchor']
-    payload = {'anchor': anchor, 'prior_definition': former['definition'] if former else None,
-               'correction': correction}
+    payload = {'anchor': anchor}
 
     def verify(value):
         if not all(isinstance(v, str) and v.strip() for v in value.values()):
@@ -56,13 +43,29 @@ def clarify_concept(controller, message=''):
     definition = controller.task('method_concept', payload, verify, publish=False)
     if method_key(store) != key:
         raise ValueError('研究主张已变更，请对新版主张重新澄清。')
-    version = len(history) + 1
+    version = 1
     note = {'key': key, 'version': version, 'idea_version': snapshot['version'],
-            'definition': definition, 'correction': correction, 'time': now(),
+            'definition': definition, 'correction': '', 'time': now(),
             'model': model_info(for_stage(controller.config, 'method_concept'))}
-    store.set('method_concepts', {**versions, key: [*history, note]})
+    store.set('method_concepts', {**versions, key: [note]})
     store.event('method_concept', {'key': key, 'version': version})
     return note
+
+
+def update_definition(original, updates, feedback):
+    """Only apply a field explicitly grounded in a current user correction."""
+    from .method_protocol import CONCEPT_FIELDS
+    fields = set()
+    revised = dict(original)
+    for item in updates:
+        field, value, quote = item['field'], item['value'], item['quote']
+        if field not in CONCEPT_FIELDS or field in fields or not value.strip():
+            raise ValueError('Change each concept field at most once, preserving the verbatim goal')
+        if not quote.strip() or quote not in feedback:
+            raise ValueError('A concept correction must cite the exact wording of current feedback')
+        fields.add(field)
+        revised[field] = value
+    return revised
 
 
 def active_version(store, row):

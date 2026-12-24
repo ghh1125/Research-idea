@@ -1,8 +1,8 @@
-# Research problem and motivation workflow · v2.0.0
+# Research problem and motivation workflow · v3.0.0
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](workflow.zh-CN.md)
 
-The product has one focus: derive meaningful, insightful research problems from literature; explain the background, existing approaches, problem, and motivation; and summarize the research idea in one sentence. The workflow ends there, without generating solutions, technical routes, experiment plans, or papers.
+The two discussion points focus on direction and problem. The short idea card covers background, existing work, problem, motivation and the proposed claim. Choose **继续构思技术方案** or enter `/method` to explore a method. The [optional workflow](method.md) automatically checks the goal, available information and technical contribution.
 
 ## Understand what the user is trying to advance
 
@@ -40,7 +40,7 @@ The lead and independent author propose directions before the first discussion. 
 
 The reading planner sees only the findings for its question. A concrete disagreement can guide the existing reading slots. Direct comparisons use the novelty window. Work on a shared obstacle elsewhere or on acquiring the critical signal uses the strategy window. The shortlist interleaves queries before screening. The model can choose either source, both or neither.
 
-After reading, the main researcher explains the disagreement, the judgment and what would change it. A risky question with a high payoff can still come first. The final claim spells out a condition under which two explanations predict different outcomes, when the evidence supports that distinction. The workflow ends at a research claim without a technical or experimental plan.
+After reading, the main researcher explains the disagreement, the judgment and what would change it. A risky question with a high payoff can still come first. The final claim spells out a condition under which two explanations predict different outcomes, when the evidence supports that distinction. The research claim is the default endpoint. Method design starts on request.
 
 For each question, identify what the closest work achieved and what still needs explaining. Ask when a simpler explanation would lead to a different conclusion, or which meaningful boundary of an existing result is at stake. Then suppose the question has an answer. A second question might remain important in its own right, become a consequence of the first, or turn out to describe the same difficulty. The comparison informs the choice to select, reframe, or combine directions. It adds no separate approval step.
 
@@ -145,7 +145,7 @@ The interactive interface pauses twice. For new projects, batch `start/run/resum
 
 Successful model tasks are cached by relevant inputs and backend configuration. Source or scope changes reopen direction discussion; completed reading remains reusable. Budget exhaustion, interruption, and model errors retain completed work. Research, discussion, output repair, and service retries share the budget; waiting for user input does not count as runtime.
 
-Reports are Markdown and JSON in an `idea-TIMESTAMP` folder; `/output` changes its parent directory. Older technical proposals remain readable but are neither regenerated nor included in new reports.
+Reports are Markdown and JSON in an `idea-TIMESTAMP` folder; `/output` changes its parent directory. Legacy proposals stay readable. Each new design belongs to a specific saved idea version.
 
 ## Form a coherent problem from different analyses
 

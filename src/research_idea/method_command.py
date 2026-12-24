@@ -10,7 +10,6 @@ from .controller import Controller
 from .idea_archive import confirm_idea
 from .literature import normalize_paper
 from .locking import project_lock
-from .method_memory import clarify_concept, concept_markdown
 from .method_view import method_markdown
 from .method_workflow import develop_method, prepare_input
 from .report import export_report
@@ -65,13 +64,6 @@ def run_method(args, project):
             controller = Controller(store, make_backend(cfg, project), cfg,
                                     progress=lambda msg: print(msg, file=sys.stderr, flush=True))
             try:
-                if args.clarify_only:
-                    concept = clarify_concept(controller, message)
-                    print(concept_markdown(concept), file=sys.stderr)
-                    report, machine = export_report(store)
-                    emit({'project': str(project), 'idea': str(path), 'concept_version': concept['version'],
-                          'report': str(report), 'json': str(machine)})
-                    return 0
                 result = develop_method(controller, message)
             finally:
                 controller.checkpoint_time()

@@ -1,4 +1,4 @@
-# Research-idea · v2.0.0 [![Human-in-the-loop](docs/assets/human-in-the-loop.svg)](#怎样通过多轮对话打磨同一个问题)
+# Research-idea · v3.0.0 [![Human-in-the-loop](docs/assets/human-in-the-loop.svg)](#怎样通过多轮对话打磨同一个问题)
 
 [![English](https://img.shields.io/badge/Language-English-blue)](README.md) | **简体中文**
 
@@ -10,7 +10,9 @@
 
 你输入研究方向，也可以补充初步想法、参考论文和资源条件。系统完成多来源检索、摘要泛读、方法综合和按需正文分析，保留作者主张、适用条件与原文出处。你可以围绕论文和研究问题反复讨论、纠正方向，阅读记录与关键判断持续保存，最终形成一条连贯的研究论证。
 
-先看一张简短的 Idea 卡片。**背景 → 现有方法 → 还可能遇到的问题 → 动机 → 核心想法**，最后用一句话点出最值得追问的判断。想看依据和讨论过程，再点「查看完整报告」或输入 `/report`。研究到主张为止，不展开技术方案和实验计划。
+先看一张简短的 Idea 卡片。**背景 → 现有方法 → 还可能遇到的问题 → 动机 → 核心想法**，最后用一句话点出最值得追问的判断。想看依据和讨论过程，再点「查看完整报告」或输入 `/report`。到这里可以结束。想继续想技术，点击 **「继续构思技术方案」** 或输入 `/method`。
+
+**[Idea → Method](docs/method.zh-CN.md)** 会先保存原始 Idea，讲清最终想得到什么、使用时能看到什么，再从动机推出一到两个技术难点。每个难点都要解释原理、信息从哪来、怎样算和为什么有用。新技术参考限定在近半年发表的顶会、顶刊。质询员从输入推演到输出，发现断点就重做对应步骤。
 
 **本地 Web 工作台**支持直接对话、查文献和比较候选问题。网页与 CLI 共用项目记录和检查点，详见 [Web 使用说明](docs/web-workbench.zh-CN.md)。
 
@@ -40,11 +42,16 @@ flowchart TD
     G --> J["综合比较问题的重要性、新意、依据和可行性"]
     J --> K["第二次讨论 · 确认问题与研究动机"]
     K -->|继续| L["简短 Idea 卡片，独立评分"]
+    L -->|可选| N["保存 Idea · 澄清目标和概念"]
+    N --> O["从动机提炼难点 · 跨领域精读"]
+    O --> P["独立设计 · 技术质询 · 按需重构"]
+    P --> Q["逐项说明怎么做、为什么有效、贡献是什么"]
+    Q -.-> M
     L -.-> M["按需查看完整报告"]
     classDef discuss fill:#e6f4ed,stroke:#6caa90,color:#174936
     classDef work fill:#eff6ff,stroke:#93b4d6,color:#243c55
     class F,K discuss
-    class B,C,D,E,G,J,L work
+    class B,C,D,E,G,J,L,N,O,P,Q work
 ```
 
 | 协作设置 | 参与成员 | 默认项目预算 |
@@ -108,7 +115,7 @@ flowchart TD
 
 ## 4. 安装与启动：CLI / Web
 
-需要 **Python 3.11+ 和 Git**。使用 Codex 或 Claude 后端时，先在同一个系统环境中安装并登录对应 CLI。
+需要 **Python 3.11+ 和 Git**。使用 Codex、Antigravity 或 Claude Code 时，先在同一个系统环境中安装并登录对应 CLI。
 
 下面按系统选择一套步骤，安装一次，以后直接输入 `research-idea`。使用 [pipx](https://pipx.pypa.io/latest/how-to/install-pipx.html) 为命令管理独立环境，无需每次激活虚拟环境或进入仓库目录。
 
@@ -174,7 +181,7 @@ research-idea doctor
 
 ### 启动时自动更新
 
-按上面的方式安装后，在任意目录输入 `research-idea` 或 `research-idea web`，程序都会先核对 [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) 的最新提交。即使版本都叫 `2.0.0`，也能收到新的修复。官方仓库的 `main` 分支干净、能直接向前更新时，程序会自动同步，带着原参数启动新版。
+按上面的方式安装后，在任意目录输入 `research-idea` 或 `research-idea web`，程序都会先核对 [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) 的最新提交。即使版本都叫 `3.0.0`，也能收到新的修复。官方仓库的 `main` 分支干净、能直接向前更新时，程序会自动同步，带着原参数启动新版。
 
 Git 查询超时时，程序会通过 [GitHub 官方分支查询接口](https://docs.github.com/en/rest/git/refs#get-a-reference) 再查一次，无需配置 API 密钥。代码仍由 Git 从官方仓库下载，提交号一致才会更新。
 
@@ -200,7 +207,7 @@ py -3 -m pipx reinstall research-idea
 research-idea --version
 ```
 
-版本应显示 `2.0.0`。如果使用虚拟环境安装，激活环境后，将 pipx 那一行替换为 `python -m pip install -e .`。重新输入 `research-idea` 启动，用 `/open 项目目录` 继续原来的讨论；对话、研究要点和进度保存在项目里。
+版本应显示 `3.0.0`。如果使用虚拟环境安装，激活环境后，将 pipx 那一行替换为 `python -m pip install -e .`。重新输入 `research-idea` 启动，用 `/open 项目目录` 继续原来的讨论；对话、研究要点和进度保存在项目里。
 
 ### 启动 CLI：终端中进行真实研究
 
@@ -310,6 +317,10 @@ research-idea web
 | `/agents [on\|off]` | 查看设置、启用单组协作或仅使用主研究者。 | `/agents`<br>`/agents on`<br>`/agents off` |
 | `/agent [角色 [连接方式 模型 [强度]]]` | 逐步选择或直接指定各角色的模型。用 `inherit` 恢复跟随主研究者。 | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
 | `/why [角色]` | 查看当前取舍、两份构思、评审意见或评分依据。 | `/why`<br>`/why brainstorm`<br>`/why prior`<br>`/why score` |
+| `/confirm [new 已有想法]` | 保存当前 Idea。空白对话可直接存入已有想法，不调用模型。 | `/confirm`<br>`/confirm new 我的研究主张` |
+| `/method [new 已有想法]` | 继续技术构思或从已有主张开始。中断可恢复，完成后再输入只查看。 | `/method`<br>`/method new 我的研究主张` |
+| `/method 意见` | 只讨论或修改方法。 | `/method 第二步无法取得标签，改用已有信息` |
+| `/method detail`、`/method history` | 查看算法、论文、质询与修订历史，不调用模型。 | `/method detail` |
 | `/score [run\|compare]` | 免费查看已保存的评分，或主动请求评估。`compare` 仅用于已有多个小组原案的旧项目。 | `/score`<br>`/score run`<br>`/score compare` |
 | `/run [研究方向]` | 开始调研，或从已保存的进度继续。 | `/run`<br>`/run 多智能体如何持续改进协作` |
 | `/continue` | 结束当前讨论，进入底部提示的下一步。 | `/continue` |
@@ -471,6 +482,7 @@ Windows 也可以直接输入 `/output D:\ResearchResults`；带空格的路径�
 | `launch` | 逐项询问设置，完成后开始研究；加 --setup-only 只保存。 | `research-idea launch` |
 | `init` | 只初始化项目和主题，不调用模型。 | `research-idea init "TOPIC" --project ./research-projects/my-idea` |
 | `start` | 配置主题和材料后直接运行；需要暂停讨论时使用 chat。 | `research-idea start "TOPIC" --project ./research-projects/my-idea` |
+| `method` | [从已有主张出发](docs/method.zh-CN.md)，支持只保存、澄清概念、阅读材料、构思和修订。 | `research-idea method --project ./research-projects/new --idea "我的研究主张"` |
 | `web` | 启动本地研究工作台，与 CLI 共用对话、论文和检查点。 | `research-idea web`<br>`research-idea web --projects ./research-projects --port 8770` |
 | `run` | 按项目设置开始或继续研究；--replan 用当前材料重新探索方向。 | `research-idea run --project ./research-projects/my-idea` |
 | `resume` | 恢复已有项目并复用成功步骤；交互暂停仍需回窗口 /continue。 | `research-idea resume --project ./research-projects/my-idea` |
@@ -578,6 +590,7 @@ research-idea status --project ./research-projects/my-idea
 | 后端 | 如何选择模型 | 认证与适用范围 |
 | --- | --- | --- |
 | **Codex CLI**：`--backend codex` | `--model MODEL_ID` 或窗口中的 `/model`；留空则继承 Codex 配置 | 沿用本地 Codex 登录；支持项目内设置思考强度 |
+| **Antigravity CLI** · `--backend antigravity` | `/models antigravity` 从 `agy models` 获取账号可用模型。按模型设置思考强度。 | 使用本机 `agy` 登录和结构化输出。详见[角色分配](docs/method.zh-CN.md)。 |
 | **Claude Code CLI**：`--backend claude` | `--model MODEL_ID`；留空则继承 Claude CLI 配置 | 沿用本地 Claude 登录；需要支持适配器参数的 CLI 版本 |
 | **OpenAI API**（`openai`） | 选择支持严格结构化输出的对话模型 | `OPENAI_API_KEY` |
 | **Anthropic API**（`anthropic`） | 选择支持原生结构化输出的模型 | `ANTHROPIC_API_KEY` |
@@ -595,7 +608,7 @@ research-idea chat --project ./research-projects/my-idea \
 
 进入窗口后随时通过 `/model` 和 `/reasoning` 调整。程序接受 `none/minimal/low/medium/high/xhigh/max/ultra`，具体可用档位以所选模型和 CLI 为准；`inherit` 表示继承。设置只覆盖本项目的调用，不修改 Codex 全局配置。
 
-`/models` 读取当前连接的模型目录。Codex 读取本机目录，Claude Code 提供常用别名，API 查询对应厂商的模型列表。实际权限和结构化输出能力取决于账号和模型。`/account` 可检查主研究者的登录方式和单独分配的连接是否有相应命令或环境变量。
+`/models` 读取当前连接的模型目录。Codex 读取本机目录，Antigravity 读取 `agy models`，Claude Code 提供常用别名，API 查询对应厂商的模型列表。实际权限和结构化输出能力取决于账号和模型。`/account` 可检查主研究者的登录方式和单独分配的连接是否有相应命令或环境变量。
 
 需要已有 Codex profile 时，启动命令附加 `--codex-profile research`；需要指定可执行文件时附加 `--codex-bin /path/to/codex`。认证由 Codex 管理，Research-idea 不复制登录文件或显示密钥。
 

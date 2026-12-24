@@ -1,4 +1,4 @@
-# Research-idea · v2.0.0 [![Human-in-the-loop](docs/assets/human-in-the-loop.svg)](#refine-the-same-question-through-multiple-discussion-rounds)
+# Research-idea · v3.0.0 [![Human-in-the-loop](docs/assets/human-in-the-loop.svg)](#refine-the-same-question-through-multiple-discussion-rounds)
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](README.zh-CN.md)
 
@@ -10,7 +10,9 @@
 
 Start with a research direction. You can also provide initial ideas, reference papers, and resource constraints. The system searches multiple sources, reads abstracts broadly, synthesizes approach families, and examines relevant full-text passages. Author claims, conditions, and source evidence remain traceable. Discuss papers and research questions, correct the direction, and carry reading records and decisions forward into a coherent research argument.
 
-You first see a short card covering **background → existing approaches → a possible problem → motivation → idea**, with one sentence about what would change if the idea holds. Open **查看完整报告** or use `/report` for the supporting papers, decisions and discussion. The workflow ends at the research claim. It does not generate an implementation or experimental plan.
+You first see a short card covering **background → existing approaches → a possible problem → motivation → idea**, with one sentence about what would change if the idea holds. Open **查看完整报告** or use `/report` for the supporting papers, decisions and discussion. You can finish here. To explore a method, choose **继续构思技术方案** or enter `/method`.
+
+**[Idea → Method](docs/method.md)** saves the original idea, clarifies the intended result and the information available at use time, then derives one or two challenges from the motivation. It looks for relevant techniques published in leading conferences and journals in the past six months. A reviewer follows each proposed operation from input to output and requests a redesign where a step breaks.
 
 **Language:** all public user and developer guides are available in English and Simplified Chinese. Use the language switch at the top of each page. The CLI, Web interface, and generated research reports primarily use Chinese; documentation language does not change the application language.
 
@@ -42,11 +44,16 @@ flowchart TD
     G --> J["Compare importance, novelty, evidence and feasibility"]
     J --> K["2 · Problem discussion"]
     K -->|Continue| L["Short idea card and independent assessment"]
+    L -->|Optional| N["Save idea and clarify the goal"]
+    N --> O["Derive challenges and read across fields"]
+    O --> P["Design independently, challenge and revise"]
+    P --> Q["Method and technical contribution"]
+    Q -.-> M
     L -.-> M["Full report on request"]
     classDef discuss fill:#e6f4ed,stroke:#6caa90,color:#174936
     classDef work fill:#eff6ff,stroke:#93b4d6,color:#243c55
     class F,K discuss
-    class B,C,D,E,G,J,L work
+    class B,C,D,E,G,J,L,N,O,P,Q work
 ```
 
 | Collaboration | Who participates | Project defaults |
@@ -110,7 +117,7 @@ The controller coordinates search, reading, and staged analysis. Research skills
 
 ## 4. Installation and launch: CLI / Web
 
-Requires **Python 3.11+ and Git**. For a Codex or Claude backend, install and sign in to the corresponding CLI in the same system environment first.
+Requires **Python 3.11+ and Git**. For Codex, Antigravity or Claude Code, install and sign in to the corresponding CLI in the same system environment first.
 
 Follow the instructions for your operating system once, then launch with `research-idea`. [pipx](https://pipx.pypa.io/latest/how-to/install-pipx.html) manages an isolated environment for the command, so you do not need to activate a virtual environment or enter the repository each time.
 
@@ -176,7 +183,7 @@ This is an editable installation from the local repository, so keep the reposito
 
 ### Automatic updates at launch
 
-With the editable installation above, `research-idea` and `research-idea web` check [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) before opening. They compare commits, so a fix can arrive even when the version still says `2.0.0`. A clean official checkout on `main` fast-forwards and restarts once with the same arguments. You can start from any directory.
+With the editable installation above, `research-idea` and `research-idea web` check [GitHub main](https://github.com/ghh1125/Research-idea/tree/main) before opening. They compare commits, so a fix can arrive even when the version still says `3.0.0`. A clean official checkout on `main` fast-forwards and restarts once with the same arguments. You can start from any directory.
 
 If the Git query stalls, the launcher checks the [public GitHub branch reference](https://docs.github.com/en/rest/git/refs#get-a-reference) without an API token. Only a matching commit fetched by Git from the official repository can be applied.
 
@@ -202,7 +209,7 @@ py -3 -m pipx reinstall research-idea
 research-idea --version
 ```
 
-The version should show `2.0.0`. If you installed into a virtual environment, activate it and replace the pipx command with `python -m pip install -e .`. Launch `research-idea` again and use `/open PROJECT_DIR` to continue an existing discussion; your project stores its conversation, notes, and progress.
+The version should show `3.0.0`. If you installed into a virtual environment, activate it and replace the pipx command with `python -m pip install -e .`. Launch `research-idea` again and use `/open PROJECT_DIR` to continue an existing discussion; your project stores its conversation, notes, and progress.
 
 ### Launch the CLI: run real research in your terminal
 
@@ -310,6 +317,10 @@ Every command supports `/help COMMAND`, `/COMMAND --help`, and `/COMMAND -h`. Ta
 | `/agents [on\|off]` | Show settings, enable single-team collaboration or work with the lead alone. | `/agents`<br>`/agents on`<br>`/agents off` |
 | `/agent [role [backend model [effort]]]` | Choose a role and model interactively or set one directly. `inherit` restores the link to the lead. | `/agent`<br>`/agent score claude sonnet`<br>`/agent score inherit` |
 | `/why [role]` | Inspect the decision, independent proposals, reviews or score rationale. | `/why`<br>`/why brainstorm`<br>`/why prior`<br>`/why score` |
+| `/confirm [new IDEA]` | Save the current claim or supply an idea in an empty chat. No model call. | `/confirm`<br>`/confirm new My research claim` |
+| `/method [new IDEA]` | Start or resume design. A finished design opens without a new call. | `/method`<br>`/method new My research claim` |
+| `/method FEEDBACK` | Revise the method while preserving the original idea. | `/method Step two cannot access labels at inference` |
+| `/method detail`, `/method history` | Read the algorithms, sources, review and revision history without model calls. | `/method detail` |
 | `/score [run\|compare]` | Read a saved score for free or request an assessment. `compare` is for archived projects with multiple teams. | `/score`<br>`/score run`<br>`/score compare` |
 | `/run [direction]` | Start research or resume saved progress. An optional direction sets the topic for a new project. | `/run`<br>`/run Multi-agent collaboration` |
 | `/continue` | Advance from direction discussion to deeper comparison, or from problem discussion to the final proposition. | `/continue` |
@@ -471,6 +482,7 @@ Every subcommand has a description, argument help, and examples. Use `research-i
 | `launch` | Run the guided setup, then start research; --setup-only saves without running. | `research-idea launch` |
 | `init` | Initialize the project and topic without calling a model. | `research-idea init "TOPIC" --project ./research-projects/my-idea` |
 | `start` | Configure a topic and materials, then run; use chat for interactive discussion pauses. | `research-idea start "TOPIC" --project ./research-projects/my-idea` |
+| `method` | [Save, clarify, design or revise](docs/method.md) from an idea. | `research-idea method --project ./research-projects/new --idea "My research claim"` |
 | `web` | Open the local research workbench, sharing conversations, papers and checkpoints with the CLI. | `research-idea web`<br>`research-idea web --projects ./research-projects --port 8770` |
 | `run` | Start or continue using project settings; --replan reconsiders directions from current materials. | `research-idea run --project ./research-projects/my-idea` |
 | `resume` | Resume from successful checkpoints; interactive pauses still require /continue in chat. | `research-idea resume --project ./research-projects/my-idea` |
@@ -578,6 +590,7 @@ Select a member in **设置 → 成员与模型** or the `/agent` menu. Use mode
 | Backend | Model selection | Authentication and requirements |
 | --- | --- | --- |
 | **Codex CLI**: `--backend codex` | `--model MODEL_ID` or `/model`; omitted values inherit the Codex configuration | Uses the local Codex sign-in and supports project-specific reasoning effort |
+| **Antigravity CLI** · `--backend antigravity` | `/models antigravity` reads `agy models`. Select an effort supported by that model. | Uses local `agy` sign-in and structured output. See [role assignments](docs/method.md). |
 | **Claude Code CLI**: `--backend claude` | `--model MODEL_ID`; omitted values inherit the Claude CLI configuration | Uses the local Claude sign-in; requires a CLI version supporting the adapter's arguments |
 | **OpenAI API** (`openai`) | Choose a chat model with strict structured output | `OPENAI_API_KEY` |
 | **Anthropic API** (`anthropic`) | Choose a model with native structured output | `ANTHROPIC_API_KEY` |
@@ -595,7 +608,7 @@ research-idea chat --project ./research-projects/my-idea \
 
 Use `/model` and `/reasoning` inside the window to change these settings. Accepted values are `none/minimal/low/medium/high/xhigh/max/ultra`; actual support depends on the selected model and CLI. `inherit` uses the existing setting. These overrides affect only calls from the current project, not the global Codex configuration.
 
-`/models` reads the current provider's directory. Codex uses its local catalog, Claude Code offers common aliases, and API connections request their models endpoint. Availability and structured-output support depend on the account and model. `/account` checks the lead connection and the local prerequisites for assigned roles.
+`/models` reads the current provider's directory. Codex uses its local catalog, Antigravity reads `agy models`, Claude Code offers common aliases, and API connections request their models endpoint. Availability and structured-output support depend on the account and model. `/account` checks the lead connection and the local prerequisites for assigned roles.
 
 Add `--codex-profile research` to use an existing Codex profile, or `--codex-bin /path/to/codex` to choose the executable. Codex manages authentication; Research-idea does not copy sign-in files or display secret keys.
 

@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 
+CONCEPT_FIELDS = ('definition', 'deliverable', 'at_use', 'visible', 'unknown', 'role',
+                  'added_value', 'assumption')
+
+
 def schemas(obj, array, string):
     text = string()
     ids = array(text)
@@ -24,6 +28,7 @@ def schemas(obj, array, string):
         'method_concept': obj(goal_quote=text, definition=text, deliverable=text, at_use=text,
                               visible=text, unknown=text, role=text, added_value=text, assumption=text),
         'method_scope': obj(bottleneck=text, challenges=array(challenge),
+                            concept_updates=array(obj(field=string(list(CONCEPT_FIELDS)), value=text, quote=text)),
                             withdrawals=array(obj(source=text, requirement=text, correction=text)),
                             requests=array(request), revision_focus=text, revision_targets=ids,
                             commitments=array(obj(source=text, requirement=text))),
@@ -108,8 +113,7 @@ TASKS = {
 definition 用通俗话说明这个课题里的技术概念具体指什么，不能只展开缩写。deliverable 写最终要交付或预测什么，
 包括必要的单位与范围。at_use 写何时必须给出结果，visible 和 unknown 分清此刻可取得的信号与尚未发生或不能读取的信息。
 role 说清中间过程如何服务最终目标，哪些内容只是可选载体。added_value 写它相对于直接做原任务应提供的独特能力。
-assumption 写最影响方案但需要推断的一个前提。用户未指定的细节明确标为工作假设。用户提供 correction 后，
-只据其修正先前的解释。保留核心目标和未受影响的含义。各项简短具体，整张卡约 200 到 350 字。
+assumption 写最影响方案但需要推断的一个前提。用户未指定的细节明确标为工作假设。各项简短具体，整体约 200 到 350 字。
 """,
     'method_scope': """
 premise 必须逐字摘取 anchor.problem、anchor.motivation 或 anchor.research_claim 中能引出难点的短句，不要改写。
@@ -121,6 +125,9 @@ general_problem 写去掉领域术语后仍成立的技术难题，adjacent_fiel
 辨别信息不可见、表示丢失、目标奖励捷径、可用信息无法组合等原因。若有上一版，先说明修订影响哪一步；
 局部修订在 revision_targets 只列受影响的旧 challenge_id，系统会保留原挑战。改变输出接口时也纳入依赖它的环节。
 首轮、重新拆分困难、整体换路线用空数组。revision_focus 首轮可为空。最多两个阅读请求。已有充分资料时不必重复检索。
+若 feedback 明确纠正概念、输出口径、信息可见性或使用条件，先用新理解推导难点。
+在 concept_updates 中只给受影响的字段，value 是修正后的完整含义，quote 逐字摘自本轮反馈。
+用户只是在提问、临时限制或质疑备选路线时不要重定义概念，返回空数组。不能把用户原始目标替换为更容易的子任务。
 commitments 只新增用户明确要求后续沿用的约束，source 填本次 feedback_id，requirement 逐字摘自反馈中的原话。
 程序会自动保留既有要求。只有用户明确撤销或替换了旧要求，才在 withdrawals 逐项复制之前的 source 和 requirement，
 并把当前 feedback 的撤回原话逐字摘入 correction。除非明确撤回，不要删改旧要求。临时要求和单轮提问都不记。没有时给空数组。

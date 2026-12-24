@@ -1,14 +1,18 @@
-# Architecture and current scope · v2.0.0
+# Architecture and current scope · v3.0.0
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](architecture.zh-CN.md)
 
-The Python CLI coordinates search, reading, problem analysis, and discussion. SQLite stores project and conversation state; models perform bounded, structured tasks. The product ends with the background, existing approaches, problem, and motivation, rather than automatically developing a solution.
+The Python CLI and web workbench share search, reading, discussions and checkpoints in SQLite. The research claim remains the default result. [Optional method design](method.md) has separate state and runs on request.
 
 ## Modules
 
 | Module | Responsibility |
 | --- | --- |
 | `cli.py` / `chat.py` / `chat_worker.py` | Batch and interactive interfaces, isolated workers, commands, and event presentation |
+| `idea_archive.py`, `method_memory.py` | Immutable ideas, internal definitions and source-linked corrections |
+| `method_workflow.py`, `method_protocol.py`, `method_trace.py` | Independent designs, signal checks, challenges, revisions and blind assessment |
+| `method_sources.py`, `method_reading.py` | Six-month publication window and focused reading of operations and assumptions |
+| `method_command.py`, `method_view.py` | Batch entry, interactive cards and full reports |
 | `question_workflow.py` | Main workflow, two discussion checkpoints, confirmation, recovery, and final research proposition |
 | `problem_discovery.py` | Direction exploration, independent analysis, and comparison handoffs |
 | `problem_dialogue.py` | Direction/problem discussion, incremental revision, atomic conversation and research-version commits |
@@ -27,7 +31,7 @@ The Python CLI coordinates search, reading, problem analysis, and discussion. SQ
 | `literature.py` / `venues.py` / `fulltext.py` | Academic indexes, conference sources, public full-text retrieval, and deduplication |
 | `schema.py` / `prompts.py` / `local_skills.py` | Task schemas, research guidance, and task-specific skill loading |
 | `store.py` / `report.py` / `presentation.py` | Persistence, Markdown/JSON export, and readable presentation |
-| `agent_models.py` and `backends/` | Role mapping and Codex, Claude Code, OpenAI, Anthropic, DeepSeek and custom API connections |
+| `agent_models.py` and `backends/` | Role mapping and Codex, Antigravity, Claude Code, OpenAI, Anthropic, DeepSeek and custom API connections |
 
 ## Main workflow
 

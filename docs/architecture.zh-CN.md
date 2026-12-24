@@ -1,14 +1,18 @@
-# 架构与当前范围 · v2.0.0
+# 架构与当前范围 · v3.0.0
 
 [![English](https://img.shields.io/badge/Language-English-blue)](architecture.md) | **简体中文**
 
-Python CLI 组织检索、阅读、问题分析和讨论。SQLite 保存项目及会话状态；模型只完成有界的结构化任务。产品以背景、现有方法、问题和动机为终点，不自动生成解决方案。
+Python CLI 和网页共用检索、阅读、讨论和检查点。SQLite 保存项目状态。默认交付研究主张，[方法阶段](method.zh-CN.md)由用户主动开启，与问题阶段分开保存。
 
 ## 模块
 
 | 模块 | 职责 |
 | --- | --- |
 | `cli.py` / `chat.py` / `chat_worker.py` | 批处理与交互窗口、独立任务进程、命令及事件显示 |
+| `idea_archive.py`、`method_memory.py` | 保存原始 Idea，内部澄清概念，按用户原话更新约束与定义 |
+| `method_workflow.py`、`method_protocol.py`、`method_trace.py` | 独立设计、信息流检查、质询重构、盲评和局部修订 |
+| `method_sources.py`、`method_reading.py` | 近半年正式出版来源筛选和算法、条件定向精读 |
+| `method_command.py`、`method_view.py` | 批处理入口、交互卡片和详细报告 |
 | `question_workflow.py` | 当前主流程、两处讨论暂停、确认与恢复、最终研究主张 |
 | `problem_discovery.py` | 方向探索、独立深入与比较交接 |
 | `problem_dialogue.py` | 方向/问题讨论、增量修订、原子保存对话与研究版本 |
@@ -27,7 +31,7 @@ Python CLI 组织检索、阅读、问题分析和讨论。SQLite 保存项目�
 | `literature.py` / `venues.py` / `fulltext.py` | 学术索引、会议来源、公开全文获取及去重 |
 | `schema.py` / `prompts.py` / `local_skills.py` | 任务输出结构、研究规范及按任务加载的 skill |
 | `store.py` / `report.py` / `presentation.py` | 持久化、Markdown/JSON 和可读显示 |
-| `agent_models.py` 和 `backends/` | 角色分配与 Codex、Claude Code、OpenAI、Anthropic、DeepSeek 和项目 API 连接 |
+| `agent_models.py` 和 `backends/` | 角色分配与 Codex、Antigravity、Claude Code、OpenAI、Anthropic、DeepSeek 和项目 API 连接 |
 
 ## 当前主流程
 

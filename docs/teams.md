@@ -69,3 +69,7 @@ New projects default to **200 calls and 300 minutes**. Model calls for discussio
 Set positive limits. Stop from the Web app or press Ctrl+C during a CLI run. Completed tasks can be reused. Individual timeouts and retry limits still apply.
 
 See [Web controls](web-workbench.md), [model and budget examples](advanced-usage.md), [implementation](architecture.md) and [how to compare effectiveness](discussion-evaluation.md).
+
+## Roles during method design
+
+When you choose **继续构思技术方案**, the lead checks the goal internally. Existing role settings carry over to challenge discovery, transfer, independent design, critical review and assessment. [See the mapping and commands](method.md). Different local CLIs such as Antigravity and Codex can handle design and review.

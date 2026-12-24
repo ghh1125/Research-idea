@@ -38,7 +38,7 @@ Saved projects with a roundtable still show the original questions, replies and 
 3. Choose a connection, model and supported effort. Click **保存设置** to apply changes or **取消** to discard. A new connection clears that row's former model and effort.
 4. Expand **个人上限** to cap this member's calls or model time in minutes. Leave it blank for the project budget alone. Changes affect future calls. Existing statements retain the model originally used.
 
-The browser requests model lists for selected connections. Codex reads the local catalog and Claude Code offers common aliases. API choices need the corresponding environment variable in the process that launched the Web service. After changing it, restart the service and use **刷新所选模型列表**. Only choose providers you want to receive that role’s research material. [See the connection options](advanced-usage.md#backend-configuration).
+The browser requests model lists for selected connections. Codex reads the local catalog, Antigravity uses `agy models` and Claude Code offers common aliases. API choices need the corresponding environment variable in the process that launched the Web service. After changing it, restart the service and use **刷新所选模型列表**. Only choose providers you want to receive that role’s research material. [See the connection options](advanced-usage.md#backend-configuration).
 
 ## Where to find each feature
 
@@ -96,3 +96,7 @@ The Web interface does not accept arbitrary local paths. Import through the atta
 The Web service reuses CLI command handling, configuration validation, paper import, and the research worker. Problem discovery, literature analysis, and discussion memory use the same workflow. The service binds only to loopback and validates request origins and session tokens. Attachments are written into the current project; raw model output and paper HTML are not executed.
 
 Regression tests cover settings, stage transitions, stopping, concurrency, attachments, invalid input, saving, and recovery. Interface checks use explicitly synthetic materials and simulated tasks to inspect buttons, dialogs, and refresh behavior without consuming research model calls.
+
+## Continue from a saved idea
+
+Choose **继续构思技术方案** or **我已有 Idea** in a blank chat. Save the claim or begin design immediately. The system checks the goal internally before looking for methods. Open the design card to correct an assumption, revisit a step, or read the calculations and papers. The original claim is preserved. [See the method guide](method.md).

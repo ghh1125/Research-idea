@@ -4,7 +4,7 @@
 
 [Back to README](../README.md). Start with installation, startup, and CLI usage there. This page covers literature sources, skills, backend protocols, budgets, and reports in more detail.
 
-> For the current v2.0.0 research flow, see [Workflow](workflow.md). This page also preserves early implementation details: references to a second technical-design stage, the two-thirds initial reading allocation, and report schema 14 describe historical compatibility. The current workflow uses broad reading and two discussions, ends with problems and motivation, and uses report schema 21. It no longer reserves initial reading capacity for technical design.
+> See the v3.0.0 [research workflow](workflow.md) and [optional method stage](method.md). The current workflow uses broad reading, two discussions and report schema 22. References below to the original technical loop, the two-thirds reading allocation and schema 14 describe historical compatibility.
 
 ## Virtual environment installation
 

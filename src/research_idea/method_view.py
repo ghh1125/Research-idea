@@ -1,7 +1,7 @@
 """Reader-facing views shared by terminal, Web and report export."""
 from __future__ import annotations
 
-from .method_memory import concept_markdown, current_concept
+from .method_memory import concept_markdown
 from .method_workflow import current_method, pending_method
 
 RATINGS = {'promising': '值得推进', 'revise': '建议调整', 'rethink': '重新考虑这条路线'}
@@ -132,14 +132,10 @@ def history_text(store):
 def method_view(store, citations):
     row = current_method(store)
     pending = pending_method(store)
-    concept = current_concept(store)
-    if not (row or pending or concept):
+    if not (row or pending):
         return None
     view = {'pending': bool(pending), 'revision': 0, 'standalone': bool(
         store.get('method_seed') and not store.get('research_brief'))}
-    if concept:
-        view.update(concept=concept_markdown(concept), concept_version=concept['version'],
-                    time=concept['time'])
     if row:
         view.update(revision=row['revision'], time=row['completed'], thesis=row['design']['thesis'],
                     aligned=(row.get('assessment') or {}).get('alignment') != 'different_goal',

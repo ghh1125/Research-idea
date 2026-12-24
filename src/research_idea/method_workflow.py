@@ -9,7 +9,8 @@ from .agent_models import for_stage, model_info
 from .discussion_sources import research_requests, validate_requests
 from .idea_archive import confirm_idea, method_key
 from .landscape import reference_papers
-from .method_memory import active_version, clarify_concept, earlier_decisions, updated_commitments
+from .method_memory import (active_version, clarify_concept, earlier_decisions, update_definition,
+                            updated_commitments)
 from .method_sources import eligible, publication_window
 from .method_trace import affected_challenges, flow_issues, integrate, reading_plan
 from .store import digest, now
@@ -113,6 +114,7 @@ def _check(stage, payload, result):
         existing = {c['challenge_id'] for c in previous.get('challenges', [])}
         if not set(result['revision_targets']) <= existing:
             raise ValueError('Use existing challenge IDs for a local edit, or [] for a new design')
+        update_definition(payload['concept'], result['concept_updates'], payload['feedback'])
         updated_commitments(previous.get('commitments', []), result['commitments'], result['withdrawals'],
                             payload['feedback'], payload['feedback_id'])
     for row in result.get('transfers', []):
@@ -235,6 +237,15 @@ def develop_method(controller, message=''):
     commitments = updated_commitments(core['previous'].get('commitments', []), scope['commitments'],
                                       scope['withdrawals'], feedback, core['feedback_id'])
     record['withdrawals'] = scope['withdrawals']
+    corrected = None
+    if scope['concept_updates']:
+        revised = update_definition(core['concept'], scope['concept_updates'], feedback)
+        corrected = {**concept, 'definition': revised, 'correction': feedback,
+                     'updates': scope['concept_updates'], 'source': core['feedback_id'],
+                     'version': concept['version'] + 1, 'time': now(),
+                     'model': record['models']['method_scope']}
+        core.update(concept=revised, concept_correction=feedback)
+        record.update(concept=revised, concept_version=corrected['version'], concept_correction=feedback)
     targets = scope['revision_targets']
     active = affected_challenges(scope, pending['previous'])
     challenges = current['challenges'] if targets else active
@@ -321,7 +332,7 @@ def develop_method(controller, message=''):
         context = core
         core = {'anchor': pending['anchor'], 'challenges': challenges,
                 'feedback': pending['feedback'], 'commitments': commitments,
-                'concept': pending['concept'], 'concept_correction': pending['concept_correction']}
+                'concept': context['concept'], 'concept_correction': context['concept_correction']}
         verdict = assess(design)
         if verdict['alignment'] == 'different_goal':
             record['realignment'] = {'fit': verdict['fit'], 'thesis': design['thesis']}
@@ -340,11 +351,14 @@ def develop_method(controller, message=''):
     if record.get('verification'):
         findings = integrate(findings, record['verification']['findings'])
     record['findings'] = integrate(current['findings'], findings) if targets else findings
-    if not active_version(store, record):
+    if not active_version(store, pending):
         raise ValueError('研究主张已更改，请对新版主张重新构思。')
     record['completed'] = now()
     history = store.get('method_history', [])
-    store.set_many({'method_current': record, 'method_pending': None,
-                    'method_history': [*history, record]})
+    updates = {'method_current': record, 'method_pending': None, 'method_history': [*history, record]}
+    if corrected:
+        definitions = store.get('method_concepts', {})
+        updates['method_concepts'] = {**definitions, key: [*definitions[key], corrected]}
+    store.set_many(updates)
     store.event('method_completed', {'revision': record['revision'], 'key': key})
     return record

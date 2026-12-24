@@ -71,7 +71,7 @@ class Scripted:
             return dict(goal_quote=CLAIM[:7], definition='从历史估计离线需求',
                         deliverable='需求数量', at_use='设备离线时', visible='过去工况',
                         unknown='未来传感器', role='根据工况估计', added_value='表达不确定性',
-                        assumption=data['correction'] or '历史机制能复用')
+                        assumption='历史机制能复用')
         if stage == 'method_scope':
             feedback = data['feedback']
             commitments = []
@@ -84,6 +84,8 @@ class Scripted:
             return dict(bottleneck='无法提前读取结果', challenges=[challenge(), challenge(2)],
                         revision_targets=['C2'] if feedback and data['previous'].get('challenges') else [],
                         requests=requests, withdrawals=withdraw,
+                        concept_updates=[dict(field='visible', value=feedback, quote=feedback)]
+                        if feedback.startswith('明确') else [],
                         revision_focus=feedback, commitments=commitments)
         if stage == 'inspect_source':
             return {'observations': [dict(statement='Stores an empirical distribution', quote=QUOTE,
@@ -265,25 +267,26 @@ class MethodWorkflowTests(unittest.TestCase):
         from research_idea.method_memory import clarify_concept, current_concept
         backend = Scripted(leak=True)
         flow = self.controller(backend)
-        initial = clarify_concept(flow, 'new ' + CLAIM)
-        self.assertEqual(backend.stages, ['method_concept'])
-        self.assertIsNone(current_method(self.store))
+        first = develop_method(flow, 'new ' + CLAIM)
+        self.assertEqual(backend.stages[0], 'method_concept')
+        initial = current_concept(self.store)
         self.assertEqual(initial, clarify_concept(flow))
-        self.assertIn('设备离线时', method_view(self.store, Citations.from_store(self.store))['concept'])
-        first = develop_method(flow)
         self.assertEqual(backend.stages.count('method_concept'), 1)
         for stage in backend.stages[1:]:
             self.assertEqual(backend.data[stage][0]['concept'], initial['definition'])
-        second = clarify_concept(flow, '明确只有过去的工况可用')
+        version = develop_method(flow, '明确只有过去的工况可用')
+        second = current_concept(self.store)
         self.assertEqual(second['version'], 2)
-        self.assertEqual(current_concept(self.store), second)
-        self.assertIsNone(current_method(self.store))
-        version = develop_method(flow)
+        self.assertEqual(current_method(self.store), version)
         self.assertEqual(version['revision'], 2)
         self.assertEqual(first['anchor'], version['anchor'])
-        self.assertEqual(backend.data['method_scope'][-1]['concept_correction'], second['correction'])
-        self.assertEqual(version['concept']['assumption'], '明确只有过去的工况可用')
+        self.assertEqual(backend.data['method_assess'][-1]['concept_correction'], second['correction'])
+        self.assertEqual(version['concept']['visible'], '明确只有过去的工况可用')
         self.assertEqual(self.store.get('method_history')[0], first)
+        third = develop_method(flow, '请补充解释')
+        self.assertEqual(third['concept'], version['concept'])
+        self.assertEqual(third['concept_version'], 2)
+        self.assertEqual(backend.stages.count('method_concept'), 1)
 
     def test_user_request_survives_omission_and_requires_sourced_withdrawal(self):
         from research_idea.method_memory import earlier_decisions, updated_commitments
@@ -325,9 +328,6 @@ class MethodWorkflowTests(unittest.TestCase):
             self.assertEqual(main(args + ['--idea', CLAIM, '--save-only']), 0)
             factory.assert_not_called()
             self.assertTrue(Path(json.loads(buf.getvalue())['idea']).exists())
-            self.assertEqual(main(args + ['--clarify-only']), 0)
-            self.assertIsNone(current_method(self.store))
-            self.assertEqual(self.store.get('calls_used'), 1)
             self.assertEqual(main(args + ['--no-search']), 0)
             calls = self.store.get('calls_used')
             self.assertGreater(calls, 0)

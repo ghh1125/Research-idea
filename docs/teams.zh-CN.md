@@ -69,3 +69,7 @@
 上限需要填写正数。网页点「停止」，终端运行中按 Ctrl+C。成功任务可复用。单次请求仍然有超时，失败重试有次数限制。
 
 继续阅读 [Web 使用说明](web-workbench.zh-CN.md)、[模型与预算示例](advanced-usage.zh-CN.md)、[系统架构](architecture.zh-CN.md) 和[如何比较效果](discussion-evaluation.zh-CN.md)。
+
+## 方法阶段的分工
+
+选择「继续构思技术方案」后，主研究者自动澄清目标。从动机提炼难点、跨领域找原理、独立构思、技术质询和最终评阅会复用现有角色设置。[查看分工和命令](method.zh-CN.md)。可在设置中为设计和评阅选择不同的 CLI，包括 Antigravity 和 Codex。

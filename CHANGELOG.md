@@ -2,6 +2,13 @@
 
 **English** | [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue)](CHANGELOG.zh-CN.md)
 
+## v3.0.0 · From idea to method · 2026-12-24
+
+- Keep both discussions and the short idea card. Open [Idea → Method](docs/method.md) from a completed discussion or an idea you already have.
+- Save each idea version, clarify terms and available inputs, and carry user corrections forward with their original wording.
+- Derive challenges and read relevant methods from leading venues in the last six months. Independent designs get a step-by-step review with targeted reading and revision.
+- Use the local Antigravity CLI alongside other providers in the browser or terminal. Reports use schema 22.
+
 ## v2.0.0 · Seminar room and startup updates · 2026-12-16
 
 - The scorer now explains what either outcome would teach and when evidence cannot distinguish the alternatives. After a multi-group study, `/score compare` or **比较各组原案** requests a separate blind comparison. It leaves the roundtable decision intact.
