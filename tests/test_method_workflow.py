@@ -390,7 +390,7 @@ class MethodWorkflowTests(unittest.TestCase):
         confirm_idea(self.store, self.cfg)
         self.assertEqual(method_status(self.store)['state'], 'saved')
         cfg = dict(backend='codex', model='test-model', codex_fast=True, reasoning_effort='ultra')
-        develop_method(Controller(self.store, Scripted(), dict(self.cfg, **cfg)))
+        record = develop_method(Controller(self.store, Scripted(), dict(self.cfg, **cfg)))
         self.assertEqual(record['models']['method_concept']['requested_service_tier'], 'fast')
         with redirect_stdout(StringIO()) as output:
             self.assertEqual(main(['status', '--project', str(self.root)]), 0)
