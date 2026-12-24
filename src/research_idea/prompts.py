@@ -11,6 +11,9 @@ PROMPT_VERSION = "42"
 
 
 def stage_version(stage):
+    if stage.startswith('method_'):
+        from hashlib import sha256
+        return sha256(INSTRUCTIONS[stage].encode()).hexdigest()[:16]
     if stage in {'panel_brainstorm', 'panel_synthesis', 'group_contribution'}:
         return '4'
     if stage == 'brainstorm_ideas':
@@ -482,6 +485,10 @@ INSTRUCTIONS['panel_synthesis'] = """
 你是总组独立构思者。根据原始问答 exchange、双方独立贡献 contributions 及文献重构一个值得争取的研究问题。检查双方指出的反例和线索。reason 用两句人话说明吸收了谁的哪项修正，哪项分歧改变了决定。若仍只是在并列两个困难、添加模块或换一种说法，candidates 返回空数组。否则只给一个候选，用给定的 candidate_id，保留研究者的原始目标。
 opportunity 讲清背景需要、已有工作最强回应、仍留下或新带来的困难、原因及为何要追问。新解释按 research_hypothesis 写，明确依赖哪项已有进展。gain 说明在同一个真实决定上，相比两组各自最强的主张，新问题能改变什么认识。prediction 说出一个具体条件，在该条件下原解释与新解释预期有何不同。contrast 对照最近工作的实际作用范围、简单解释和关键分歧。entry 讲清可观察的线索由谁在何时记录、如何获得、何时会误导。只使用给出的文献和证据编号。不要写试验计划。
 """
+
+
+from .method_protocol import INSTRUCTIONS as METHOD_INSTRUCTIONS
+INSTRUCTIONS.update(METHOD_INSTRUCTIONS)
 
 
 def make_prompt(stage: str, payload: dict, local_guidance: list | None = None) -> str:

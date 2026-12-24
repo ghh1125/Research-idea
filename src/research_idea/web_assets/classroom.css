@@ -371,3 +371,20 @@
   #room-layout { grid-template-rows:minmax(0,1fr); }
   #progress { display:none; }
 }
+
+/* An optional next step beside the existing conversation, never another dashboard. */
+#method-open {
+  flex:none; padding:6px 12px; border:1px solid var(--border); border-radius:9px;
+  color:var(--forest); background:var(--tint); font-size:13px; font-weight:600;
+}
+#method-open:hover { border-color:var(--forest); }
+.method-panel { display:grid; gap:16px; min-width:0; overflow-wrap:anywhere; }
+.method-panel details { border-top:1px solid var(--line); padding-top:12px; min-width:0; }
+.method-panel summary { cursor:pointer; color:var(--forest); font-weight:600; }
+.method-panel details .prose { margin-top:14px; }
+.method-panel .actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+.method-panel textarea { width:100%; }
+@media (max-width:760px) {
+  #method-open { padding:5px 8px; font-size:12px; }
+  .dialogue-line:has(#method-open:not([hidden])) #session-usage { display:none; }
+}

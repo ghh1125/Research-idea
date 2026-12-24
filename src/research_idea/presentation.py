@@ -7,7 +7,10 @@ from .problem_reviews import REVIEW_ROLES
 from .judgments import SOURCE_SCOPE, assessment_lines
 
 
+from .method_protocol import LABELS as METHOD_LABELS
+
 STAGE_LABELS = {
+    **{stage: ('design', label) for stage, label in METHOD_LABELS.items()},
     'skim_papers': ('read', '摘要泛读 · 扩大文献视野'),
     'synthesize_landscape': ('analysis', '综合文献 · 梳理主要思路'),
     "read_problem_source": ("read", "读懂已有方法与当前问题的关系"),

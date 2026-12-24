@@ -1,0 +1,305 @@
+"""Optional method design on an immutable version of an idea.
+
+Only a complete design becomes current. A stopped job keeps its exact source
+packet; the controller's validated task cache handles individual stages.
+"""
+from __future__ import annotations
+
+from .agent_models import for_stage, model_info
+from .discussion_sources import research_requests, validate_requests
+from .idea_archive import confirm_idea, method_key
+from .landscape import reference_papers
+from .method_trace import affected_challenges, flow_issues, integrate, reading_plan
+from .store import digest, now
+
+
+def current_method(store):
+    row = store.get('method_current')
+    return row if row and row['key'] == method_key(store) else None
+
+
+def pending_method(store):
+    row = store.get('method_pending')
+    return row if row and row['key'] == method_key(store) else None
+
+
+def prepare_input(store, message, *, initialize=False):
+    """Validate without spending calls. Direct entry is confined to an empty project."""
+    text = message.strip()
+    if len(text) > 32000 or '\x00' in text:
+        raise ValueError('方法输入最多 32000 字，且不能包含空字符。')
+    if store.get('demo'):
+        raise ValueError('演示项目不调用真实模型，请新建研究。')
+    if text.split(maxsplit=1)[:1] == ['new']:
+        parts = text.split(maxsplit=1)
+        if len(parts) < 2:
+            raise ValueError('用 /method new 后接已有 Idea。')
+        seed = parts[1].strip()
+        if (store.get('topic') or store.get('research_brief') or store.get('question_cycle')
+                or store.get('pending_chat_message') or store.get('chat_messages')):
+            if store.get('method_seed') == seed and not store.get('research_brief') and method_key(store):
+                return ''
+            raise ValueError('用 /new 新建空白对话后再输入 /method new 和已有 Idea，当前研究不变。')
+        if initialize:
+            store.set_many({'topic': seed, 'method_seed': seed})
+        return ''
+    if not method_key(store):
+        raise ValueError('请先完成 Idea 讨论。已有 Idea 可在新对话用 /method new 直接构思。')
+    return text
+
+
+def _sources(store, preferred=(), selected=()):
+    """Keep quotations intact; prioritize current readings and the idea's own sources."""
+    papers = {p['id']: p for p in reference_papers(store)}
+    refs = {e['id']: e for e in store.rows('evidence')}
+    priority = list(dict.fromkeys(preferred))
+    ordered = list(dict.fromkeys([*priority, *[k for k, e in refs.items()
+        if e.get('source_kind') == 'full_text'], *refs]))
+    evidence, seen, size = [], {}, 0
+    # Check against the current source before reusing an older interpretation.
+    hashes = {}
+    for eid in ordered:
+        item = refs.get(eid)
+        if not item or item['paper_id'] not in papers:
+            continue
+        pid = item['paper_id']
+        if pid not in hashes:
+            paper = papers[pid]
+            hashes[pid] = digest(paper.get('text') or paper.get('abstract', ''))
+        if item.get('source_hash') and item['source_hash'] != hashes[pid]:
+            continue
+        if eid not in priority and seen.get(pid, 0) >= 2:
+            continue
+        row = {k: item[k] for k in ('id', 'paper_id', 'source_kind', 'kind', 'statement',
+                                    'conditions', 'quote', 'page', 'line') if k in item}
+        length = sum(len(str(v)) for v in row.values())
+        if size + length > 18000:
+            continue
+        evidence.append(row)
+        size += length
+        seen[pid] = seen.get(pid, 0) + 1
+    ids = list(dict.fromkeys([*selected, *seen, *papers]))
+    return {'paper_index': [{k: papers[pid].get(k) for k in ('id', 'title', 'year', 'venue')}
+                            for pid in ids if pid in papers][:80], 'evidence': evidence}
+
+
+def _check(stage, payload, result):
+    """Validate references and joins, never reject an idea for a low rating."""
+    from .controller import check_references
+    papers = {p['id'] for p in payload['paper_index']}
+    refs = {e['id']: e for e in payload['evidence']}
+    check_references(result, set(refs), papers)
+    if 'requests' in result:
+        validate_requests(result['requests'], papers)
+        if stage == 'method_walk' and len(result['requests']) > 1:
+            raise ValueError('Choose only the most consequential missing reading')
+    if stage == 'method_scope':
+        if not 1 <= len(result['challenges']) <= 2:
+            raise ValueError('Name one or two concrete, complementary challenges')
+        originals = [payload['anchor'].get(k, '') for k in ('problem', 'motivation', 'research_claim')]
+        for item in result['challenges']:
+            if not any(item['premise'] in s for s in originals):
+                raise ValueError('Copy premise verbatim from the confirmed problem, motivation or research_claim')
+            if len(item['search_query']) > 300:
+                raise ValueError('Use a focused search query of at most 300 characters')
+        previous = payload['previous']
+        existing = {c['challenge_id'] for c in previous.get('challenges', [])}
+        if not set(result['revision_targets']) <= existing:
+            raise ValueError('Use existing challenge IDs for a local edit, or [] for a new design')
+        known = {item['source'] for item in previous.get('commitments', [])}
+        if payload['feedback']:
+            known.add(payload['feedback_id'])
+        if any(item['source'] not in known or not item['requirement'].strip() for item in result['commitments']):
+            raise ValueError('Keep only documented requirements with their original feedback IDs')
+    for row in result.get('transfers', []):
+        if not row['evidence_ids'] or any(refs[eid]['paper_id'] != row['paper_id'] or
+                refs[eid].get('source_kind') != 'full_text' for eid in row['evidence_ids']):
+            raise ValueError('Technical transfers require full-text evidence from the same paper')
+    if len(result.get('transfers', [])) > 3:
+        raise ValueError('Select up to three relevant transfers')
+    for field in ('parts', 'findings', 'responses'):
+        if field in result:
+            ids = [row['challenge_id'] for row in result[field]]
+            if ids != [c['challenge_id'] for c in payload['challenges']]:
+                raise ValueError(f'{field} must address each supplied challenge in order, exactly once')
+    for field in ('parts', 'findings', 'challenges', 'responses', 'transfers'):
+        for item in result.get(field, []):
+            if any(isinstance(v, str) and not v.strip() for v in item.values()):
+                raise ValueError(f'Explain each step in {field} using the available information')
+    for field, value in result.items():
+        if isinstance(value, str) and field != 'revision_focus' and not value.strip():
+            raise ValueError(f'Provide a concrete {field}, including reasons for keeping a choice')
+
+
+def _evidence_ids(data):
+    if isinstance(data, dict):
+        yield from data.get('evidence_ids', [])
+        for child in data.values():
+            yield from _evidence_ids(child)
+    elif isinstance(data, list):
+        for child in data:
+            yield from _evidence_ids(child)
+
+
+def _begin(controller, feedback, snapshot):
+    store = controller.store
+    key = method_key(store)
+    previous = current_method(store)
+    pending = pending_method(store)
+    if pending and (not feedback or pending['feedback'] == feedback):
+        return pending
+    prior = {}
+    if previous:
+        prior = {'challenges': previous['challenges'], 'design': previous['design'],
+                 'assessment': previous.get('assessment'), 'commitments': previous.get('commitments', [])}
+    brief = store.get('research_brief') or {}
+    inputs = {'anchor': snapshot['anchor'], 'feedback': feedback, 'previous': prior}
+    sources = _sources(store, [*_evidence_ids(prior), *brief.get('evidence_ids', [])],
+                       brief.get('closest_work_ids', []))
+    pending = {'key': key, **inputs, 'initial_sources': sources, 'started': now(),
+               'revision': previous['revision'] + 1 if previous else 1}
+    store.set('method_pending', pending)
+    return pending
+
+
+def develop_method(controller, message=''):
+    """Run once, resume on interruption, or revise using explicit method feedback."""
+    store = controller.store
+    feedback = prepare_input(store, message, initialize=True)
+    current = current_method(store)
+    if current and not feedback and not pending_method(store):
+        return current
+    snapshot, path = confirm_idea(store, controller.config)
+    controller.progress(f"[saved] 已保存 Idea 第 {snapshot['version']} 版 · {path}")
+    pending = _begin(controller, feedback, snapshot)
+    key = pending['key']
+    team = bool(controller.config.get('multi_agent', True))
+    core = {k: pending[k] for k in ('anchor', 'feedback', 'previous')}
+    core['feedback_id'] = f"R{pending['revision']}"
+    sources = pending['initial_sources']
+    record = {k: pending[k] for k in ('key', 'anchor', 'feedback', 'revision', 'started')}
+    record.update(models={}, readings=[], feedback_id=core['feedback_id'])
+
+    def call(stage, **data):
+        payload = {**core, **sources, **data}
+        record['models'][stage] = model_info(for_stage(controller.config, stage))
+        result = controller.task(stage, payload, lambda row: _check(stage, payload, row), publish=False)
+        # Publish a short, validated explanation rather than reasoning traces.
+        line = (result.get('bottleneck') or result.get('implication') or result.get('thesis')
+                or result.get('rationale') or result.get('strongest_rival') or result.get('fit')
+                or result.get('change') or result.get('resolution'))
+        if line:
+            from .citations import Citations
+            controller.progress('[design] ' + Citations.from_store(store).text(line, compact=True))
+        return result
+
+    def read(requests):
+        nonlocal sources
+        if not requests:
+            return
+        context = {'user_goal': core['anchor']['research_claim'],
+                   'method_anchor': {'goal': core['anchor']['research_claim'],
+                                     'challenges': core['challenges']}}
+        entry = research_requests(controller, requests, key=['method', key],
+                                  reading_context=context)
+        record['readings'].append({k: entry.get(k) for k in
+            ('requests', 'selected_ids', 'search_status', 'reading_status', 'question_coverage')})
+        fresh = [eid for r in entry['readings'] for eid in r['evidence_ids']]
+        selected = list(dict.fromkeys([*entry['selected_ids'], *(p['id'] for p in sources['paper_index'])]))
+        sources = _sources(store, [*fresh, *(e['id'] for e in sources['evidence'])], selected)
+
+    search = bool(controller.config.get('auto_search') and controller.config.get('backend') != 'demo')
+    scope = call('method_scope', search_available=search)
+    targets = scope['revision_targets']
+    active = affected_challenges(scope, pending['previous'])
+    challenges = current['challenges'] if targets else active
+    preserved = [part for part in current['design']['parts']
+                 if part['challenge_id'] not in targets] if targets else []
+    core.update(challenges=active, bottleneck=scope['bottleneck'], revision_focus=scope['revision_focus'],
+                commitments=scope['commitments'], preserved_parts=preserved)
+    record.update(challenges=challenges, bottleneck=scope['bottleneck'], revision_focus=scope['revision_focus'],
+                  revision_targets=targets, commitments=scope['commitments'])
+    requests = reading_plan(scope, active, enabled=search, revising=bool(targets))
+    read(requests)
+    if targets and not requests and current.get('transfer'):
+        core['transfer'] = record['transfer'] = current['transfer']
+    elif any(e.get('source_kind') == 'full_text' for e in sources['evidence']):
+        core['transfer'] = record['transfer'] = call('method_transfer')
+
+    # Neither author receives the other author's draft. Do not reinvoke a second
+    # author and a route selector for a correction to a single established part.
+    primary = call('method_minimal')
+    routes = {'A': primary}
+    if team and not targets:
+        secondary = call('method_alternative')
+        if int(digest([key, pending['revision']])[0], 16) % 2:
+            primary, secondary = secondary, primary
+        routes = {'A': primary, 'B': secondary}
+        record['comparison'] = call('method_compare', routes=routes)
+    record['routes'] = routes
+    issues = {name: flow_issues(route['parts'], challenges) for name, route in routes.items()}
+    record['route_issues'] = issues
+    review = {'routes': routes, 'comparison': record.get('comparison'), 'flow_issues': issues}
+    walk = record['walk'] = call('method_walk', **review)
+    followup = [r for r in walk['requests'] if r not in requests]
+    if followup:
+        read(followup)
+    # One focused redesign and a new independent replay. The critic can prefer
+    # a simpler mechanism or explain why a concern does not apply.
+    challenged = {f['challenge_id'] for f in walk['findings'] if f['action'] != 'keep'}
+    choice = (record.get('comparison') or {}).get('choice', 'A')
+    chosen = [choice] if choice in routes else list(routes)
+    challenged.update(i['challenge_id'] for name in chosen for i in issues[name])
+    if followup:
+        challenged.update(c['challenge_id'] for c in active)
+    if challenged:
+        subset = [c for c in active if c['challenge_id'] in challenged]
+        rebuilt = record['rebuild'] = call('method_rebuild', **review, walk=walk, challenges=subset)
+        replay = record['verification'] = call(
+            'method_verify', challenges=subset, proposed=rebuilt,
+            questions=[f for f in walk['findings'] if f['challenge_id'] in challenged],
+            flow_issues=flow_issues(rebuilt['parts'], challenges))
+        review.update(rebuild=rebuilt, verification=replay)
+    review.update(walk=walk)
+
+    def compose(**extra):
+        result = call('method_write', **review, **extra)
+        if targets:
+            for field in ('parts', 'responses'):
+                result[field] = integrate(current['design'][field], result[field])
+        return result
+
+    def assess(result):
+        # The assessor sees no author names, votes, drafts or earlier scores.
+        blind = {k: result[k] for k in ('transition', 'thesis', 'parts', 'connection',
+                                        'contribution', 'prediction', 'evidence_ids')}
+        return call('method_assess', design=blind, flow_issues=flow_issues(result['parts'], challenges))
+
+    design = compose()
+    if team:
+        context = core
+        core = {'anchor': pending['anchor'], 'challenges': challenges,
+                'feedback': pending['feedback'], 'commitments': scope['commitments']}
+        verdict = assess(design)
+        if verdict['alignment'] == 'different_goal':
+            record['realignment'] = {'fit': verdict['fit'], 'thesis': design['thesis']}
+            blind_context = core
+            core = context
+            design = compose(realign=record['realignment'], draft=design)
+            core = blind_context
+            verdict = assess(design)
+        record['assessment'] = verdict
+    record['design'] = design
+    record['flow_issues'] = flow_issues(design['parts'], challenges)
+    findings = walk['findings']
+    if record.get('verification'):
+        findings = integrate(findings, record['verification']['findings'])
+    record['findings'] = integrate(current['findings'], findings) if targets else findings
+    if method_key(store) != key:
+        raise ValueError('研究主张已更改，请对新版主张重新构思。')
+    record['completed'] = now()
+    history = store.get('method_history', [])
+    store.set_many({'method_current': record, 'method_pending': None,
+                    'method_history': [*history, record]})
+    store.event('method_completed', {'revision': record['revision'], 'key': key})
+    return record

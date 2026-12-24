@@ -127,6 +127,14 @@ COMMAND_HELP = (
         '直接输入查看当前选择。prior、evidence、value、alternative 查看选题时各角色的意见。'
         'brainstorm 对照两份构思和取舍。g1 到 g5 查看各组如何回应质询。joint 查看共同构思、反例和最后取舍。score 查看本版评分理由。只读已有记录，不调用模型。',
         ('/why', '/why brainstorm', '/why g1', '/why joint', '/why evidence', '/why score')),
+    CommandHelp('研究与讨论', '/confirm [new 已有想法]', '确认并单独保存这版 Idea，不调用模型。',
+        '保留问题、动机、主张和研究约束，写入当前输出目录。重复确认同一版会沿用原文件。空白对话可直接保存已有想法。',
+        ('/confirm', '/confirm new 这里是我的研究主张')),
+    CommandHelp('研究与讨论', '/method [new 已有想法|detail|history|修改意见]', '从当前 Idea 继续构思技术方案。',
+        '完成研究主张后输入 /method 自动确认并保存当前 Idea。首次构思或中断后恢复会调用模型，已有定稿直接查看。\n'
+        '在新对话用 /method new 后接已有想法，可直接设计。用 /method 加意见修订方法，原 Idea 不变。\n'
+        '/method detail 查看论文、技术推演与评阅，/method history 查看各版改动，这两项不调用模型。',
+        ('/method', '/method new 从旧任务学习未来的执行模式', '/method 推理阶段无法读取中间状态', '/method detail', '/method history')),
     CommandHelp('记录与结果', '/score [run|compare]', '查看评分、补评，或匿名比较多组原案。',
         '/score 只读本版评分。缺少评分、标准更新或换模型后，/score run 可评最终主张。\n'
         '已有多组研究记录时，/score compare 比较答辩前的原案，解释优先选择和可能改变选择的事实。\n'

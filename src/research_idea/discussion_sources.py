@@ -120,7 +120,9 @@ def research_requests(controller, requests, *, key, reading_context=None):
     from .landscape import reference_papers
     available = {p['id']: p for p in reference_papers(store)}
     validate_requests(requests, set(available))
-    ledger = store.get('problem_research_ledger', {})
+    technical = bool((reading_context or {}).get('method_anchor'))
+    ledger_key = 'method_reading_ledger' if technical else 'problem_research_ledger'
+    ledger = store.get(ledger_key, {})
     fingerprint_parts = [key, requests, _reading_scope(controller)]
     if reading_context:
         fingerprint_parts.append(reading_context)
@@ -133,7 +135,7 @@ def research_requests(controller, requests, *, key, reading_context=None):
                 'performed': False, 'search_performed': False, 'reading_performed': False,
                 'search_status': 'not_requested', 'reading_status': 'not_requested'}
     previous_phase = controller.phase
-    controller.phase = 'problem'
+    controller.phase = 'design' if technical else 'problem'
     try:
         question = '\n'.join(r['question'] for r in requests)
         candidate = {'id': 'question_' + fingerprint[:12], 'proposal': {
@@ -142,6 +144,8 @@ def research_requests(controller, requests, *, key, reading_context=None):
                                   'questions': [{k: r[k] for k in ('question', 'query', 'paper_ids', 'relation')
                                                  if k in r} for r in requests]}},
             'retrieved_work_ids': []}
+        if technical:
+            candidate['design_search_plan'] = reading_context['method_anchor']
         if reading_context:
             candidate['reading_context'] = reading_context
             candidate['proposal']['comparison_search']['problem_arguments'] = reading_context.get('problem_arguments', [])
@@ -182,19 +186,22 @@ def research_requests(controller, requests, *, key, reading_context=None):
                      'search_status': _search_status(store, keys, enabled=enabled,
                         requested=any(r['query'].strip() for r in requests))}
             ledger[fingerprint] = entry
-            store.set('problem_research_ledger', ledger)
+            store.set(ledger_key, ledger)
         selected = entry['selected_ids']
         # Abstract-only references enter the body-reading corpus only when a
         # concrete question requests them. Skimming never spends this quota.
         stored = {p['id'] for p in store.rows('papers')}
         for paper_id in selected:
             if paper_id not in stored and paper_id in available:
-                store.put('papers', available[paper_id])
+                paper = available[paper_id]
+                if technical:
+                    paper = dict(paper, selection={**paper.get('selection', {}), 'phase': 'design'})
+                store.put('papers', paper)
         controller.retrieve_full_texts(selected)
         if 'unavailable_ids' not in entry:
             _use_available_original(controller, entry)
             if 'unavailable_ids' in entry:
-                store.set('problem_research_ledger', ledger)
+                store.set(ledger_key, ledger)
         candidate['retrieved_work_ids'] = selected
         coverage = entry['question_coverage']
         assignments = [{'information': r['question'], 'question': r['question'],
@@ -209,15 +216,16 @@ def research_requests(controller, requests, *, key, reading_context=None):
             item['read_ids'] = [pid for pid in item['selected_ids'] if pid in read_ids]
             if not item['read_ids']:
                 controller.progress('[read] 本次没有读到能核对这一点的正文 · ' + item['question'])
-        refs = set(store.get('question_source_evidence', []))
-        refs.update(eid for reading in readings for eid in reading['evidence_ids'])
-        store.set('question_source_evidence', sorted(refs))
+        if not technical:
+            refs = set(store.get('question_source_evidence', []))
+            refs.update(eid for reading in readings for eid in reading['evidence_ids'])
+            store.set('question_source_evidence', sorted(refs))
         entry.update(readings=readings, completed=True, performed=bool(entry['search_keys'] or readings),
             reading_performed=bool(readings),
             reading_status=('completed' if len(readings) == len(selected) else 'partial' if readings else 'unavailable')
                 if selected else 'not_requested')
         ledger[fingerprint] = entry
-        store.set('problem_research_ledger', ledger)
+        store.set(ledger_key, ledger)
         return entry
     finally:
         controller.phase = previous_phase

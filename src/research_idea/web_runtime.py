@@ -161,6 +161,7 @@ def reading_views(store, checkpoint, citations, completed, config=None):
 
 
 JOB_LABELS = {'chat': '正在回应你的想法', 'run': '开始调研文献', 'continue': '继续下一阶段',
+              'method': '正在构思技术方案',
               'score': '正在独立评阅这版研究主张', 'compare': '正在匿名比较各组原案'}
 
 
@@ -325,7 +326,7 @@ class WebWorkspace:
             last_job = store.get('web_job') or {}
             interrupted = not busy and not external and last_job.get('state') in {'running', 'stopping'}
             index = 0
-            if cycle or status == 'running' or (busy and mode != 'chat'):
+            if cycle or status == 'running' or (busy and mode not in ('chat', 'method')):
                 index = 1
             if checkpoint.get('kind') == 'direction':
                 index = 2 if checkpoint.get('state') == 'discussing' else 3
@@ -373,6 +374,14 @@ class WebWorkspace:
                      (not busy and result['can_continue'] and index == 2))):
                 result['classroom']['mailbox'] = mailbox(store, cfg)
             result.update(reading_views(store, checkpoint, citations, status == 'completed', cfg))
+            from .method_view import method_view
+            from .idea_archive import confirmed_idea, method_key
+            snapshot = confirmed_idea(store)
+            result['confirmed_version'] = snapshot['version'] if snapshot else None
+            result['saved_idea'] = snapshot['markdown'] if snapshot else ''
+            result['idea_key'] = method_key(store)
+            result['method'] = method_view(store, citations)
+            result['can_design'] = bool(result['idea_key']) and not result['demo']
             public = single_team_settings(cfg)
             result.update(config={k: public[k] for k in PUBLIC_SETTINGS}, path=str(project),
                           server_codex=(cfg['codex_bin'] == self.codex_bin and
@@ -527,7 +536,10 @@ class WebWorkspace:
                 try:
                     if store.get('demo'):
                         raise ValueError('合成演示项目不能调用真实模型，请新建研究')
-                    if mode != 'chat' and not store.get('topic'):
+                    if mode == 'method':
+                        from .method_workflow import prepare_input
+                        prepare_input(store, message)
+                    elif mode != 'chat' and not store.get('topic'):
                         raise ValueError('请先发送研究方向，再开始调研')
                     checkpoint = store.get('problem_checkpoint') or {}
                     if mode == 'continue' and (checkpoint.get('state') != 'discussing' or store.get('pending_chat_message')):

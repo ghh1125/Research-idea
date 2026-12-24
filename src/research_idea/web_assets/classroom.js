@@ -245,7 +245,7 @@ function fieldEntries(p) {
   const room=p.classroom || {};
   const messages=(p.messages || []).map(m=>({id:m.id,time:m.time,role:m.role==='user'?'user':'main',
     text:m.display_text || m.content,chat:true,label:m.role==='user'?'发言':'回复'}));
-  const status=(p.events || []).filter(e=>['error','budget','stopped','retry','search','skill','paper','recovered','gap','start'].includes(e.tag))
+  const status=(p.events || []).filter(e=>['error','budget','stopped','retry','search','skill','paper','recovered','gap','start','design'].includes(e.tag))
     .map(e=>({...e,label:headingFor(e.tag),role:'main',alert:isAlert(e)}));
   const entries=[...messages,...(room.log || []),...status].sort((a,b)=>String(a.time).localeCompare(String(b.time)));
   for(const s of speakersFor(p).slice().reverse()) entries.push({role:s.role,label:'正在进行',text:s.label,live:true});
@@ -306,7 +306,7 @@ function renderFeed(p) {
   const entries=fieldEntries(p);
   const last=entries.at(-1);
   const near=feed.scrollHeight-feed.scrollTop-feed.clientHeight<60, height=feed.scrollTop;
-  const signature=JSON.stringify([p.id,entries,p.status,p.stage,p.can_continue,p.brief?.title,p.discussion?.questions]);
+  const signature=JSON.stringify([p.id,entries,p.status,p.stage,p.can_continue,p.brief?.title,p.discussion?.questions,p.method?.time,p.method?.pending,p.busy]);
   if (signature!==state.feedKey) {
     state.logProject=p.id;
     state.entries=entries;
@@ -317,7 +317,9 @@ function renderFeed(p) {
       '<button data-show-stage class="log-result"><small>'+(p.stage===2?'方向讨论':'问题讨论')+' · 点击阅读</small>'+
       esc(p.discussion.questions.find(q=>q.priority)?.question || '已有 '+p.discussion.questions.length+' 个方向，一起看看。')+'</button>':'';
     const visible=entries.map(entryView).join('');
-    replaceIfChanged(feed,visible+milestone || welcomeNotes());
+    const plan=p.method?.card ? '<button data-method-open class="log-result" '+(p.busy?'disabled':'')+
+      '><small>技术方案 · 第 '+esc(p.method.revision)+' 版 · 点击查看</small>'+esc(p.method.thesis)+'</button>' : '';
+    replaceIfChanged(feed,visible+milestone+plan || welcomeNotes());
     if(fresh||near) latestFeed();
     else {feed.scrollTop=height; $('recent-feed').hidden=false;}
   }
@@ -331,6 +333,7 @@ function renderFeed(p) {
   let text='想研究什么？告诉我你观察到的现象，或者一个还没想清楚的问题。';
   if (p.busy) text=roomActivity(p);
   else if (last?.alert || last?.chat) text=last.text;
+  else if (p.method?.thesis) text=p.method.thesis;
   else if (p.status==='completed' && p.brief) text=p.brief.idea_card?.takeaway || p.brief.title;
   else if (p.can_continue) text=p.discussion?.questions?.find(q=>q.priority)?.question ||
     '整理了 '+(p.discussion?.questions?.length || 0)+' 个方向。可以在这里讨论，也可以点「继续」深入分析。';
@@ -394,6 +397,7 @@ function bindClassroom() {
     const p=state.project, last=state.entries?.at(-1);
     if(p.busy)return openClassroom(state.currentSeat);
     if(last?.chat || last?.alert)return showEntry(state.entries.length-1);
+    if(p.method?.card)return showMethod();
     if(p.brief && p.status==='completed')return openResult('研究主张',ideaCard(p));
     if(p.can_continue && p.discussion?.questions?.length)return openResult('当前讨论',discussionCard(p));
     if(!last)$('composer').focus();else showEntry(state.entries.length-1);

@@ -55,14 +55,14 @@ HELP = help_text()
 COLORS = {'system': 'ansicyan', 'assistant': 'ansigreen', 'skill': 'ansimagenta',
           'search': 'ansicyan', 'paper': 'ansiblue', 'read': 'ansiblue',
           'evidence': 'ansigreen', 'analysis': 'ansiyellow', 'thinking': 'ansiyellow',
-          'review': 'ansimagenta', 'idea': 'ansigreen', 'error': 'ansired',
+          'review': 'ansimagenta', 'idea': 'ansigreen', 'method': 'ansigreen', 'error': 'ansired',
           'gap': 'ansired', 'stopped': 'ansiyellow', 'saved': 'ansicyan'}
 COLORS.update(strategy='ansicyan', novelty='ansimagenta', budget='ansicyan', detail='ansicyan', gap='ansiyellow',
               concept='ansimagenta', design='ansicyan', retry='ansiyellow', recovered='ansigreen', context='ansicyan', problem='ansicyan', direction='ansicyan', history='ansicyan', update='ansicyan')
 TAG_LABELS = {'update': '本轮修改', 'direction': '方向讨论', 'problem': '问题讨论', 'history': '原始对话', 'system': '使用与设置', 'assistant': '研究讨论', 'skill': '分析方法',
     'search': '检索文献', 'strategy': '寻找方法', 'novelty': '对比研究动机',
     'paper': '论文', 'read': '阅读', 'analysis': '分析', 'thinking': '正在思考',
-    'review': '研究讨论', 'idea': '研究主张', 'concept': '研究构思', 'design': '技术参考', 'evidence': '原文依据', 'saved': '已保存',
+    'review': '研究讨论', 'idea': '研究主张', 'method': '技术方案', 'concept': '研究构思', 'design': '技术参考', 'evidence': '原文依据', 'saved': '已保存',
     'error': '这一步未完成', 'retry': '等待重试', 'recovered': '调用已恢复', 'context': '本步材料',
     'gap': '检索与阅读进展', 'budget': '预算', 'stopped': '已停止', 'detail': '完整分析'}
 BUDGET_KEYS = tuple(BUDGET_LABELS)
@@ -345,7 +345,7 @@ class Chat:
         finally:
             store.close()
         self.started, self.state = time.monotonic(), {
-            'chat': '答复中', 'score': '评分中', 'compare': '匿名比较中'}.get(mode, '研究中')
+            'chat': '答复中', 'method': '构思技术方案', 'score': '评分中', 'compare': '匿名比较中'}.get(mode, '研究中')
         self.step_started = self.started
         self.job = asyncio.create_task(self.work(mode, message))
         # Let process creation begin before the next prompt or /stop.
@@ -637,6 +637,37 @@ class Chat:
                 finally:
                     store.close()
             self.show('paper', f'已导入 {len(records)} 条论文记录')
+        elif command == '/confirm':
+            from .idea_archive import confirm_idea
+            from .method_workflow import prepare_input
+            if value and value.split(maxsplit=1)[0] != 'new':
+                raise ValueError('用 /confirm 保存当前 Idea。空白对话用 /confirm new 后接已有想法。')
+            with project_lock(self.project):
+                store = Store(self.project)
+                try:
+                    prepare_input(store, value, initialize=True)
+                    snapshot, saved = confirm_idea(store, self.cfg)
+                finally:
+                    store.close()
+            self.show('saved', f"已保存 Idea 第 {snapshot['version']} 版 · {saved}\n用 /method 继续构思技术方案。")
+        elif command == '/method':
+            from .method_view import history_text as method_history_text, method_markdown
+            from .method_workflow import current_method, pending_method, prepare_input
+            store = Store(self.project, readonly=True)
+            try:
+                row = current_method(store)
+                citations = Citations.from_store(store)
+                if value == 'history':
+                    self.show('system', citations.text(method_history_text(store), compact=True), full=True)
+                    return True
+                if value == 'detail' or (not value and row and not pending_method(store)):
+                    self.show('method', method_markdown(row, citations, detail=value == 'detail')
+                              if row else '还没有本版方案。完成 Idea 后用 /method 继续构思。', full=True)
+                    return True
+                prepare_input(store, value)
+            finally:
+                store.close()
+            await self.start('method', value)
         elif command == '/score':
             from .idea_score import current_score, score_markdown
             from .score_comparison import current_comparison, comparison_markdown, score_cases

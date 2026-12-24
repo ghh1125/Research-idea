@@ -265,6 +265,17 @@ def export_report(store: Store, output_dir: Path | None = None):
         "paper_cards": cards,
         "paper_card_files": {key: "papers/paper_" + digest(key)[:16] + ".md" for key in cards},
         "active_skills": store.get("active_skills", [])}
+    from .method_workflow import current_method
+    from .method_view import method_markdown
+    from .idea_archive import confirmed_idea, export_idea
+    if snapshot := confirmed_idea(store):
+        data['confirmed_idea'] = {'version': snapshot['version'], 'key': snapshot['key'],
+                                  'file': export_idea(snapshot, target).name}
+    method = current_method(store)
+    if method:
+        data['method'] = method
+        data['method_history'] = [item for item in store.get('method_history', [])
+                                  if item['key'] == method['key']]
     json_path = target / "report.json"
     json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     title = '研究方案' if data['status'] == 'completed' else '当前构思与方法草稿'
@@ -273,6 +284,8 @@ def export_report(store: Store, output_dir: Path | None = None):
     if (data['problem_checkpoint'] or {}).get('state') == 'discussing':
         title = '研究问题与讨论'
     lines = ["# Research-idea — " + title, "", store.get("topic", ""), ""]
+    if method and not data['research_brief']:
+        lines[0] = '# Research-idea — 从已有 Idea 构思技术方案'
     if demo:
         lines.extend(["> **合成演示：所有资料和候选仅用于验证软件流程。没有调用真实模型，没有完成科学实验，不构成创新或效果结论。**", ""])
 
@@ -302,8 +315,10 @@ def export_report(store: Store, output_dir: Path | None = None):
                 lines.extend('- ' + citations.paper(p['id']) for p in linked)
                 lines.append('')
             lines.extend([f"[查看详细推导、信息来源与论文对照]({candidate['id']}.md)", ""])
-    else:
+    elif not method:
         lines.extend([data['no_candidate_reason'] or "方案正在形成中，可从已保存的进度继续运行。", ""])
+    if method:
+        lines.extend([method_markdown(method, citations, detail=True), ''])
     lines.extend(["<details>", "<summary>详细分析与原文依据</summary>", "", f"项目状态：{data['status']}；模型任务调用：{data['calls_used']}", "", "以下保留文献分析、讨论版本和原文依据。", ""])
     if data['literature_landscape']:
         landscape = data['literature_landscape']

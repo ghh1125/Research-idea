@@ -289,8 +289,52 @@ MOTIVATION_REFERENCES = {
 }
 
 
+METHOD_REFERENCES = {
+    'method_scope': 'diagnosis.md', 'method_transfer': 'transfer.md',
+    'method_minimal': 'transfer.md', 'method_alternative': 'transfer.md',
+    'method_walk': 'walk.md', 'method_compare': 'walk.md',
+    'method_rebuild': 'transfer.md', 'method_verify': 'walk.md',
+    'method_write': 'story.md', 'method_assess': 'story.md',
+}
+
+
+METHOD_SKILL_ROLES = {
+    **dict.fromkeys(('paper-write', 'paper-writer', 'ccf-paper-writer', 'paper-story'), ('method_write',)),
+    **dict.fromkeys(('idea-evaluator', 'ccf-idea-reviewer', 'research-review'),
+                    ('method_compare', 'method_assess')),
+    **dict.fromkeys(('ccf-idea-optimizer', 'research-refine'),
+                    ('method_scope', 'method_alternative', 'method_rebuild')),
+}
+
+
+def method_guidance(skills, stage):
+    """Read only the relevant references. Keep the question-stage manifest stable."""
+    owner = 'research-idea-build-mechanism'
+    if stage in {'method_walk', 'method_verify', 'method_assess'}:
+        owner = 'research-idea-check-feasibility'
+    result = []
+    for item in skills:
+        if item['origin'] == 'builtin':
+            if item['name'] != owner:
+                continue
+            path = (Path(item['path']).parents[1] / 'research-idea-build-mechanism'
+                    / 'references' / METHOD_REFERENCES[stage])
+            content = path.read_text(encoding='utf-8')
+            result.append(dict(item, content=content, path=str(path), stages=[stage],
+                               sha256=hashlib.sha256(content.encode()).hexdigest()))
+        elif item['name'] in METHOD_SKILL_ROLES:
+            if stage in METHOD_SKILL_ROLES[item['name']]:
+                result.append(item)
+        elif stage in item['stages'] or 'develop' in item['stages'] or (
+                'review' in item['stages'] and stage in {'method_walk', 'method_compare', 'method_assess'}):
+            result.append(item)
+    return result
+
+
 def task_guidance(skills, stage, payload):
     """Load only the trusted built-in reference for this task; local skills stay intact."""
+    if stage in METHOD_REFERENCES:
+        return method_guidance(skills, stage)
     if stage == 'compare_ideas':
         # Both views are the same scorer. Keep the original skill manifest so
         # adding this optional view doesn't invalidate unrelated task IDs.

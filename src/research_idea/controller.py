@@ -272,6 +272,8 @@ class Controller:
             self.progress(f'[context] 本步输入 {len(prompt):,} 字符 · 包含研究要求、论文分析与原文依据')
         from .agent_budget import begin_attempt, finish_attempt, available
         role = stage_role(stage, self.active_group) or 'main'
+        if stage.startswith('method_') and not self.config.get('multi_agent', True):
+            role = 'main'
 
         def invoke():
             if self.stopping is not None and self.stopping.is_set():
@@ -897,7 +899,7 @@ class Controller:
                 payload.update(purpose='background_orientation', reading_question=question)
             if design:
                 payload.update(purpose='technical_design',
-                    reading_question=reading_question or candidate.get('design_followup_question') or paper.get('selection', {}).get('reading_question', ''),
+                    reading_question=question if requests else (reading_question or candidate.get('design_followup_question') or paper.get('selection', {}).get('reading_question', '')),
                     design_search_plan=candidate.get('design_search_plan', {}))
             if candidate.get('spec'):
                 payload['method_spec'] = candidate['spec']
@@ -915,6 +917,10 @@ class Controller:
                 and (e.get("extraction_stage") not in {'inspect_source', 'read_problem_source'}
                      or e.get("guidance_key") == self.guidance_keys[e['extraction_stage']])
                 and not (e["extraction_stage"] == stage and e.get("extraction_scope") == scope)]
+            if reading_context.get('method_anchor'):
+                # Additional design notes must not evict quotes from a confirmed idea.
+                retained = [e for e in self.store.rows("evidence") if e["paper_id"] == paper["id"]
+                            and not (e.get("extraction_stage") == stage and e.get("extraction_scope") == scope)]
             generated = make_evidence(paper, result["observations"], excerpt, source_spans=spans)
             for record in generated:
                 # Directed interpretations must not overwrite an identical
@@ -1011,6 +1017,7 @@ class Controller:
         papers = self.store.rows("papers")
         known_aliases = {alias for paper in papers for alias in paper.get('aliases', [paper['id']])}
         named = []
+        technical = bool((candidate or {}).get('reading_context', {}).get('method_anchor'))
         if phase == 'problem' and candidate and candidate.get('named_sources'):
             from .landscape import reference_papers
             references = {p['id']: p for p in reference_papers(self.store)}
@@ -1082,6 +1089,8 @@ class Controller:
                 payload['research_mode'] = research_mode(self.store.get('research_intent'))
             if phase == 'problem' and candidate:
                 reading_context = candidate.get('reading_context') or {}
+                if technical:
+                    payload['purpose'] = 'technical_design'
                 payload['constraints'] = self.config['constraints']
                 payload['research_intent'] = reading_context.get('research_intent', self.store.get('research_intent'))
                 if named:
@@ -1122,7 +1131,7 @@ class Controller:
             if paper['id'] in choices:
                 paper = dict(paper, selection={**paper['selection'], **choices[paper['id']],
                     'basis': 'model title/abstract screening; full-text question still to be read',
-                    'phase': phase})
+                    'phase': 'design' if technical else phase})
                 if candidate is None:
                     paper['selection'].update(discovery_plan_key=plan_key,
                         research_routes=[dict(route) for route in plan.get('research_routes', [])])

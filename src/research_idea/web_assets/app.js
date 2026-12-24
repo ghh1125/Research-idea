@@ -14,7 +14,7 @@ const storage = {
 };
 const modelName = id => ({'gpt-6-astra': 'GPT 6 astra', 'gpt-6.1-sol': 'GPT 6.1 sol', 'gpt-6.1-terra': 'GPT 6.1 terra', 'gpt-6-sol': 'GPT 6 sol', 'gpt-6-luna': 'GPT 6 luna'}[id] || id || '沿用配置');
 const effortName = id => ({'':'沿用配置',low:'轻量 · low',medium:'标准 · medium',high:'深入 · high',xhigh:'极高 · xhigh',max:'最高 · max',ultra:'超高 · ultra',minimal:'极简 · minimal',none:'关闭 · none'}[id] || id);
-const labels = {review:'课题组评议',start:'开始',search:'检索文献',paper:'找到论文',read:'阅读文献',analysis:'分析进展',skill:'研究方法',concept:'研究构思',direction:'方向讨论',problem:'问题讨论',idea:'研究主张',error:'这一步未完成',budget:'预算提醒',stopped:'已暂停',update:'本轮修改',detail:'详细分析',retry:'正在重试',recovered:'已恢复',gap:'文献获取情况',saved:'已保存',system:'研究设置'};
+const labels = {review:'课题组评议',start:'开始',search:'检索文献',paper:'找到论文',read:'阅读文献',analysis:'分析进展',skill:'研究方法',concept:'研究构思',direction:'方向讨论',problem:'问题讨论',idea:'研究主张',method:'技术方案',design:'技术构思',error:'这一步未完成',budget:'预算提醒',stopped:'已暂停',update:'本轮修改',detail:'详细分析',retry:'正在重试',recovered:'已恢复',gap:'文献获取情况',saved:'已保存',system:'研究设置'};
 
 function inline(text) {
   // Escape each source token once; never run replacements on generated HTML.
@@ -139,7 +139,9 @@ function title(value) {
 function statusLabel(p) {
   if (p.stopping) return '正在停止';
   if (p.external) return 'CLI 运行中';
-  if (p.busy) return ({chat:'正在讨论',score:'正在评阅 Idea',compare:'正在匿名比较各组原案'})[p.mode] || '研究进行中';
+  if (p.busy) return ({chat:'正在讨论',method:'技术构思中',score:'正在评阅 Idea',compare:'正在匿名比较各组原案'})[p.mode] || '研究进行中';
+  if (p.method?.pending) return '可恢复技术构思';
+  if (p.method?.revision) return '方案 · 第 '+p.method.revision+' 版';
   if (p.interrupted) return '可以恢复';
   if (p.pending_message) return '待重试';
   if (p.can_continue) return '等待讨论';
@@ -210,7 +212,7 @@ function renderSidebar() {
 
 const tags = {...labels, evidence:'原文依据', thinking:'处理进展', context:'本轮参考材料', command:'快捷操作', review:'复核意见'};
 const headingFor = tag => Object.hasOwn(tags,tag) ? tags[tag] : '研究进展';
-const isDialogEvent = e => !!e.role || ['direction','problem','idea'].includes(e.tag);
+const isDialogEvent = e => !!e.role || ['direction','problem','idea','method'].includes(e.tag);
 const isAlert = e => ['error','budget','stopped'].includes(e.tag);
 
 function groupsFor(p) {
@@ -233,6 +235,11 @@ function groupsFor(p) {
     else if (tag === 'idea' ? (p.brief || p.report) : p.problem) {
       entries.push({time:p.checkpoint_time,tag,current:true,text:tag === 'idea' ? p.report : p.problem});
     }
+  }
+  if (p.method?.card) {
+    const found=entries.findLast(e=>e.tag==='method' && e.text===p.method.card);
+    if (found) found.current=true;
+    else entries.push({time:p.method.time,tag:'method',current:true,text:p.method.card});
   }
   entries.sort((a,b) => String(a.time || '').localeCompare(String(b.time || '')));
   const groups = [];
@@ -267,6 +274,69 @@ function activityGroup(group, index) {
 function reviewButton(p) {
   return p.review_notes?.length ?
     `<button class="button secondary" data-review="-1">${icon('group')}<span>复核意见 · ${p.review_notes.length}</span></button>` : '';
+}
+function methodLabel(p) {
+  if (!p || p.demo) return '';
+  if (p.method?.pending) return '恢复技术构思';
+  if (p.method?.card) return '技术方案 · 第 '+p.method.revision+' 版';
+  if (p.can_design) return '继续构思技术方案';
+  return isNew(p) ? '我已有 Idea' : '';
+}
+function methodButton(p) {
+  const label=methodLabel(p);
+  return label ? '<button class="button secondary" data-method-open '+(p.busy ? 'disabled' : '')+'>'+esc(label)+'</button>' : '';
+}
+function methodPanel(p, draft='') {
+  const m=p.method, direct=!p.can_design && isNew(p);
+  const key=esc(p.idea_key || '');
+  const label=direct ? '已有的研究主张' : '想追问或调整哪一步？';
+  const preview=p.saved_idea || p.brief?.research_claim || '';
+  const context=p.confirmed_version ? '已保存 Idea · 第 '+p.confirmed_version+' 版' : '将确认并保存这版 Idea';
+  const previous=m?.card ? '<div class="prose">'+markdown(m.card)+'</div>'+
+    '<details><summary>算法、论文依据与质询记录</summary><div class="prose">'+markdown(m.detail)+'</div></details>'+
+    (m.history?'<details><summary>修订历史</summary><div class="prose">'+markdown(m.history)+'</div></details>':'') : '';
+  const seed=preview?'<details '+(!m?.card?'open':'')+'><summary>'+esc(context)+'</summary><div class="prose">'+markdown(preview)+'</div></details>':'';
+  const input=m?.pending || (!direct && !m?.card) ? '' :
+    '<label class="field-label">'+label+'<textarea rows="4" id="method-input" maxlength="31980" placeholder="'+
+    (direct?'粘贴你的 Idea，可同时写下研究条件。':'写下具体疑问，保留其他已经确认的设计。')+'">'+esc(direct?draft:'')+'</textarea></label>';
+  const hint=m?.pending ? '上次中断，恢复会沿用已完成的步骤。' :
+    m?.card ? '这里只修订方法。要改研究问题，请回主对话讨论。' :
+    '可只保存 Idea，随时回来继续。构思将沿用当前课题组、文献设置和预算，按需补读论文。';
+  const mode=m?.pending?'resume':m?.card?'edit':direct?'direct':'start';
+  const title=m?.pending?'恢复构思':m?.card?'提交意见并修订':p.confirmed_version?'开始构思技术方案':'确认并构思技术方案';
+  const save=p.confirmed_version?'':'<button class="button secondary" data-method-submit="'+(direct?'save-direct':'save')+'">只保存 Idea</button>';
+  return '<section class="method-panel" data-owner="'+esc(p.id)+'" data-key="'+key+'" data-revision="'+(Number(m?.revision)||0)+'">'+
+    previous+seed+'<p class="muted small">'+hint+'</p>'+input+'<div class="actions">'+save+
+    '<button class="button primary" data-method-submit="'+mode+'">'+title+'</button></div></section>';
+}
+function showMethod() {
+  const p=state.project;
+  if (!methodLabel(p) || p.busy) return;
+  openResult(p.method?.card?'技术方案与修订':'Idea → Method',methodPanel(p,$('composer').value));
+}
+async function submitMethod(button) {
+  const mode=button.dataset.methodSubmit, p=state.project, panel=button.closest('.method-panel');
+  if (state.busy || p?.busy) return;
+  if (!p || panel.dataset.owner!==p.id || panel.dataset.key!==(p.idea_key || '') ||
+      Number(panel.dataset.revision)!==(p.method?.revision || 0)) {
+    return notify('研究内容有更新，请重新打开技术方案。',true);
+  }
+  const text=$('method-input')?.value.trim() || '';
+  const direct=mode==='direct' || mode==='save-direct', save=mode.startsWith('save');
+  if ((direct || mode==='edit') && !text) return notify(direct?'请先写下已有的 Idea。':'请先写下想讨论的技术问题。',true);
+  const input=direct?'new '+text:mode==='edit'?text:'';
+  button.disabled=true;
+  try {
+    await action(save?'chat':'method',save?('/confirm '+input).trim():input);
+    if (direct && $('composer').value.trim()===text) {
+      $('composer').value=''; resizeComposer(); saveDraft(); updateControls();
+    }
+    if (!save) {
+      $('result-dialog').close();
+      if ($('library-dialog').open) $('library-dialog').close();
+      notify('正在按这版 Idea 构思，进展可在研讨日志查看。');
+    }
+  } finally { button.disabled=false; }
 }
 function scoreButton(p) {
   if (p.status !== 'completed' || !p.brief || (p.demo && !p.brief.score)) return '';
@@ -342,13 +412,15 @@ function ideaCard(p) {
       `<section><h3>${label}</h3><p>${inline(c[key])}</p></section>`).join('')}
     ${c.takeaway ? `<blockquote class="claim"><strong>核心猜想</strong>${inline(c.takeaway)}</blockquote>` : ''}
     ${judgmentPanel(b.assessment,b.title,'claim')}
-    <div class="actions"><button class="button secondary" data-full-report>${icon('doc')}查看完整报告</button>${scoreButton(p)}${comparisonButton(p)}${reviewButton(p)}</div></div>`;
+    <div class="actions"><button class="button secondary" data-full-report>${icon('doc')}查看完整报告</button>${methodButton(p)}${scoreButton(p)}${comparisonButton(p)}${reviewButton(p)}</div></div>`;
 }
 function messageCard(p, e, i) {
   const user = e.role === 'user';
   const label = user ? '你' : e.tag ? headingFor(e.tag) : 'Research Idea';
   let body;
-  if (e.current && e.tag === 'idea' && p.brief) {
+  if (e.current && e.tag === 'method') {
+    body='<div class="prose">'+markdown(e.text)+'</div>'+methodButton(p);
+  } else if (e.current && e.tag === 'idea' && p.brief) {
     body = ideaCard(p);
   } else if (e.current && e.tag !== 'idea' && p.discussion?.questions?.length) {
     body = discussionCard(p);
@@ -582,6 +654,7 @@ function reportText(p) {
 function renderReport(p) {
   const b = p.brief;
   const body = reportText(p);
+  if (!b && p.saved_idea) return '<div class="prose">'+markdown(p.saved_idea)+'</div>'+methodButton(p);
   if (!b && !body) return emptyPanel('doc','研究主张将在这里生成','讨论方向和问题后，可以在这里查看研究主张和论文依据。');
   const parts = [['background','背景'],['existing_methods','现有方法'],['problem','重要问题'],
     ['motivation','研究动机'],['why_priority','为什么优先研究这个问题'],['why_tractable','从哪里入手，为什么有希望']];
@@ -594,7 +667,7 @@ function renderReport(p) {
   </article>` : `<div class="prose report-prose">${markdown(body)}</div>`;
   return `<div class="panel-heading">
     <h2>${p.status === 'completed' ? '研究主张' : '当前讨论稿'}</h2>
-    <div class="actions report-tools">${scoreButton(p)}${comparisonButton(p)}${reviewButton(p)}
+    <div class="actions report-tools">${methodButton(p)}${scoreButton(p)}${comparisonButton(p)}${reviewButton(p)}
       ${b && body ? '<button class="button secondary" data-full-report>完整报告</button>' : ''}
       ${body ? '<button class="button secondary" data-download="report">'+icon('save')+'导出 Markdown</button>' : ''}
     </div></div>${argument}<button class="button secondary" data-tab="discussion">回到讨论</button>`;
@@ -624,6 +697,7 @@ function renderContent(force=false) {
   const discussion = state.tab==='discussion';
   const region = $('scroll-region'), content = $('content');
   const signature = JSON.stringify([viewKey,p.busy,p.status,p.stage,p.can_continue,p.checkpoint_time,
+    p.method?.time,p.method?.pending,p.confirmed_version,
     discussion ? [p.messages,p.events,p.discussion,p.brief,p.review_notes] :
     state.tab==='papers' ? [p.papers,p.evidence,p.literature_landscape] :
     state.tab==='report' ? [p.report,p.problem,p.brief,p.review_notes] : p.memory]);
@@ -717,6 +791,10 @@ function updateControls() {
   $('records-open').disabled = !p || state.busy || !state.connected;
   if (!p) return;
   $('composer-area').hidden=false;
+  const entry=$('method-open'), label=methodLabel(p);
+  entry.textContent=label;
+  entry.hidden=!label || p.busy;
+  entry.disabled=busy || !state.connected;
   $('composer-form').hidden=!!p.demo;
   $('composer-hints').hidden=!!p.demo;
   $('composer').placeholder = target ? '补充线索或纠正判断…' : p.busy ? '运行中也可以先写下想法，完成后再发送…' :
@@ -727,6 +805,7 @@ function updateControls() {
     p.status==='completed' ? '可以继续发消息修改研究主张。' :
     p.stage ? '发消息可补充意见，恢复研究后继续。' : '发送先讨论方向，确认后再开始文献调研。';
   if (next && draft && next[0]!=='retry') hint='有未发送的意见，发送或清空后再推进。';
+  if(!p.busy && p.method?.card && !draft) hint='点“技术方案”追问方法，主对话讨论研究问题。';
   if(target) hint=target==='auto'?'主研分派给相关组，下一次发言起生效。':'本阶段的后续讨论会收到这条意见。';
   if(target && [...draft].length>2000) hint='现场意见限 2000 字，请分次发送。';
   if(state.needRecipient && !draft.startsWith('/')) hint=p.busy&&!p.classroom?.mailbox?.targets?.length?
@@ -1275,6 +1354,8 @@ function bindEvents() {
     if(d.command) action('chat',d.command).catch(handleError);
     if(d.activity!==undefined) showActivity(Number(d.activity));
     if(d.review!==undefined) showReviews(Number(d.review));
+    if(d.methodOpen!==undefined) showMethod();
+    if(d.methodSubmit) submitMethod(b).catch(handleError);
     if(d.showScore!==undefined) showScore();
     if(d.showComparison!==undefined) showComparison();
     if(d.followup) useFollowup(d.followup);

@@ -7,6 +7,7 @@ import re
 import shutil
 
 from .problem_reviews import REVIEW_ROLES
+from .method_protocol import ROLES as METHOD_ROLES
 from .store import digest
 
 
@@ -30,6 +31,7 @@ ROLE_LABELS = {'main': '主研究者', 'brainstorm': '独立构思', **{
     'score': 'Idea 评分'}
 STAGE_ROLES = {stage: role for role, stage in ROLE_STAGES.items()}
 STAGE_ROLES['compare_ideas'] = 'score'
+STAGE_ROLES.update(METHOD_ROLES)
 MAX_GROUPS = 5
 # Local roles mirror the seven central roles. The original slot names
 # 'reader' and 'critic' still resolve to the same model overrides.
@@ -147,7 +149,7 @@ def parse_assignment(config, spec):
 
 def for_stage(config, stage, group=0):
     """Keep the original backend object for all unassigned tasks, including chat."""
-    if config['backend'] == 'demo':
+    if config['backend'] == 'demo' or (stage in METHOD_ROLES and not config.get('multi_agent', True)):
         return config
     role = stage_role(stage, group)
     assignments = config.get('agent_models', {})

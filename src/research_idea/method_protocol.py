@@ -1,0 +1,163 @@
+"""Structured calls for the optional method workspace. No experiment orchestration."""
+from __future__ import annotations
+
+
+def schemas(obj, array, string):
+    text = string()
+    ids = array(text)
+    request = obj(question=text, query=text, paper_ids=ids,
+                  relation=string(['shared_obstacle', 'information_access', 'closest_work']))
+    challenge = obj(premise=text, difficulty=text, cause=text, required_change=text,
+                    distinguishing_case=text, general_problem=text, adjacent_field=text,
+                    search_query=text)
+    transfer = obj(paper_id=text, evidence_ids=ids, original_operation=text,
+                   original_condition=text, shared_structure=text, adaptation=text)
+    signal = obj(name=text, origin=text, access=string(['observed', 'training_only', 'unavailable', 'upstream']))
+    step = obj(phase=string(['prepare', 'apply']), uses=ids, compute=text, result=text)
+    part = obj(challenge_id=text, input=text, operation=text, output=text, learning=text,
+               signals=array(signal), steps=array(step), effect=text, evidence_ids=ids)
+    route = obj(thesis=text, parts=array(part), assumption=text, loss_if_removed=text)
+    judgment = obj(challenge_id=text, replay=text, weak_link=text, question=text,
+                   correction=text, action=string(['keep', 'repair', 'rebuild']), evidence_ids=ids)
+    return {
+        'method_scope': obj(bottleneck=text, challenges=array(challenge),
+                            requests=array(request), revision_focus=text, revision_targets=ids,
+                            commitments=array(obj(source=text, requirement=text))),
+        'method_transfer': obj(transfers=array(transfer), implication=text),
+        'method_minimal': route, 'method_alternative': route,
+        'method_compare': obj(choice=string(['A', 'B', 'combine']), rationale=text,
+                              closest_response=text, difference=text, dispensable=text,
+                              evidence_ids=ids),
+        'method_walk': obj(findings=array(judgment), strongest_rival=text,
+                           discriminating_prediction=text, requests=array(request)),
+        'method_rebuild': obj(parts=array(part), change=text, assumption=text),
+        'method_verify': obj(findings=array(judgment), resolution=text),
+        'method_write': obj(thesis=text, transition=text, parts=array(part), connection=text,
+                            contribution=text, prediction=text, evidence_ids=ids,
+                            responses=array(obj(challenge_id=text, decision=string(['adopt', 'adapt', 'decline']),
+                                                reason=text)), changes=text),
+        'method_assess': obj(alignment=string(['aligned', 'different_goal']), fit=text, depth=text,
+                             feasibility=text, rival=text,
+                             strongest_assumption=text, next_decision=text,
+                             rating=string(['promising', 'revise', 'rethink'])),
+    }
+
+
+LABELS = {
+    'method_scope': '从研究动机推导技术难点',
+    'method_transfer': '比较跨领域技术的适用条件',
+    'method_minimal': '构思最简可行路线',
+    'method_alternative': '独立构思另一条路线',
+    'method_compare': '对照已有方法和两条路线',
+    'method_walk': '逐步推演并质询关键假设',
+    'method_rebuild': '重构受质询的技术步骤',
+    'method_verify': '复核新的操作能否解决原难点',
+    'method_write': '串起动机、挑战与技术方案',
+    'method_assess': '独立评阅技术贡献',
+}
+
+# Keep the seven existing seats, including their per-role settings. No new
+# mandatory agents or changes to the stages used for question discovery.
+ROLES = {'method_scope': 'value', 'method_alternative': 'brainstorm',
+         'method_transfer': 'prior', 'method_compare': 'alternative',
+         'method_walk': 'evidence', 'method_verify': 'evidence',
+         'method_rebuild': 'brainstorm', 'method_assess': 'score'}
+
+COMMON = """
+这是用户主动选择的技术构思。anchor 是本版研究目标、已有回应、问题、动机和约束，必须贯穿所有方案。
+不能为方便实现改题。feedback 是本轮方法意见，previous 是上版；保留仍成立的判断，优先修正受影响部分。
+只把 evidence 内提供的原文当论文依据，paper_index 是选文线索。evidence_ids 只填本次提供的 ID。
+新的构思允许大胆推断。用自己的话说明依赖的事实与猜想，不能把推演写成实测。正文不用内部编号。
+只返回指定结构。用通俗中文，围绕实质困难，跳过与当前技术无关的检查项。没有适用的引用可用空数组。
+"""
+
+REQUEST = """
+requests 每项提出一个能改变设计选择的具体问题。优先复用已读内容，有缺口才查。query 用简短英文检索词，
+paper_ids 最多两个现有 paper_index 的 ID，可留空。查询和现有论文至少给一种。相邻领域共用结构选
+shared_obstacle，追溯关键信息来源选 information_access，查最接近的具体机制选 closest_work。
+"""
+
+FLOW = """
+每个 part 给出真实的信息流。signals 只列外部输入，name 为短的唯一名字，origin 具体解释如何取得。
+access 分 observed（运行可见）、training_only（离线监督）、unavailable（不可取得）、upstream（上一个难点的输出，name 用其 C 编号）。
+steps 按顺序写。uses 只能引用本 part 已有信号名或之前的结果名。compute 说清算法和必要公式，出现符号就解释含义。
+result 是新结果的短名字。prepare 表示事先拟合或建索引，产出可复用参数或资料。apply 是实际使用，不可偷看离线标签。
+最后一个 apply 的结果用于输出。operation 用两三句说清主要操作，细节和公式只写在 steps，避免重复。
+即使不训练也要写清推断规则。遇到无法直接观察的量，区分能估计的部分、估计依据和无法分辨的情况。
+"""
+
+ROUTE = """
+每个 challenge_id 只写一个 part，按提供的顺序覆盖所有难点。可能由同一个操作解决多个困难，毋须堆模块。
+给出可复现的关键变换和下游用途。learning 交代参数、监督如何获得、如何训练或无需训练时的推断规则。
+操作必须解释信号从何而来，不能用“模型判断/学习/模拟”替代这个推断。effect 说明哪个行为会怎样变。
+thesis 用一句话交代核心原理。assumption 写最可能失效的前提，loss_if_removed 说明去掉核心操作会失去什么。
+"""
+
+TASKS = {
+    'method_scope': """
+premise 必须逐字摘取 anchor.problem、anchor.motivation 或 anchor.research_claim 中能引出难点的短句，不要改写。
+general_problem 写去掉领域术语后仍成立的技术难题，adjacent_field 给出研究相同结构的相邻领域，search_query 写该领域具体英文检索词。
+由原始动机倒推：现有最强回应正常发挥时还缺什么，为什么这个能力决定原目标？
+先找出最重要的一个或两个互补困难，再找技术。不要先选模块。对每个困难写出必要变化和能区分两种原因的情形。
+辨别信息不可见、表示丢失、目标奖励捷径、可用信息无法组合等原因。若有上一版，先说明修订影响哪一步；
+局部修订在 revision_targets 只列受影响的旧 challenge_id，系统会保留原挑战。改变输出接口时也纳入依赖它的环节。
+首轮、重新拆分困难、整体换路线用空数组。revision_focus 首轮可为空。最多两个阅读请求。已有充分资料时不必重复检索。
+commitments 记录后续要继续遵守的方法约束，每项 source 引用本轮 feedback_id 或上版 commitments 的 source。
+保留有效的旧约束，撤回或覆盖已纠正的条件。单轮问题不记为长期偏好。没有时给空数组。
+""" + REQUEST,
+    'method_transfer': """
+从已核对的论文正文中提炼最多三项可迁移的操作。每项只能绑定同一篇全文的 evidence_ids。
+对齐原方法的输入、假设、计算和当前任务的共性，说明迁移时哪一步必须改变，哪些只是直接复用。
+缺少能支撑操作的原文就不归因给该论文，transfers 可空。implication 点明这些技术怎样改变选路。
+""",
+    'method_minimal': """
+从已有最强方案出发，提出一个最小而充分的改动。优先复用真实可用的能力。解释它能改变原困难的哪个成因。
+""" + ROUTE + FLOW,
+    'method_alternative': """
+独立从另一种信息来源、结构、推断原理或学习信号切入。借鉴其他领域时说明迁移限制，保留用户研究目标。
+不假定需要训练，不为显得创新增加模块。提供原理上可辨别的路线。
+""" + ROUTE + FLOW,
+    'method_compare': """
+不根据文风、长度和复杂度选方案。匿名路线 A 与 B 共享同一目标。对照最接近的已有工作及它合理调优后的表现，
+比较关键操作、所需信息与预期能力。讲清独特增量与可删部分。优先选择足以解释变化的简单路线。
+只有各自解决不可互换的困难才 combine。证据不足以归因时直接比较最强朴素路线，避免声称文献空白。
+""",
+    'method_walk': """
+作为未参与设计的技术质询者，只有 anchor、可用资料和候选路线。沿推荐路线从原始输入独立走到输出。
+逐个 challenge_id 各给一项 finding。replay 写对外可核对的输入、具体操作、结果与下游用途。
+寻找同样可见输入但要求不同输出的情况，排查未来信息、隐性人工标签和走捷径的监督。
+weak_link 指出真正影响结论的步骤，correction 提出保住原目标的改法或维持理由。
+检查程序定位的 flow_issues 以及它查不到的语义错误。question 要追到最难操作如何获得信号、怎样具体计算。
+能成立用 keep，局部断点用 repair，原理不能支持目标用 rebuild。给出最强替代解释和能区分它的预测。
+仅当资料会改变修正时，允许至多一次新补读。不要为评审而凑问题。
+""" + REQUEST,
+    'method_rebuild': """
+只重做 challenges 指定的环节。按顺序逐一给出 parts。针对质询和补读，指出旧机制卡在哪一步，
+换掉实际操作、信息来源或监督方式。允许推翻整条路线。保持其余环节的输入输出约定，交代改动与仍依赖的假设。
+""" + FLOW,
+    'method_verify': """
+只复核重构环节。逐个 challenge_id 写 finding，按原 question 从实际输入重新走一遍。检查新方案是否还在
+用同一份不可见信息，是否只是把难点转交给另一个模型。有效用 keep，仍有问题用 repair 或 rebuild 并给出具体改法。
+resolution 说明这轮追问改变了哪个设计决定，避免重复第一轮的质询。
+""",
+    'method_write': """
+只展开 challenges 列出的部分。preserved_parts 会原样保留，整篇的过渡、接口与贡献仍需覆盖全部难点。
+每条回应对应各 challenge 的最新质询。若有 realign，先按原始研究目标纠正偏离，保留有用的做法。
+形成完整的当前方法。沿 anchor 的问题与动机写一段 transition，自然引出难点。thesis 一句说明核心思路。
+每个 challenge_id 只写一个 part，与上文难点一一对应。写清 input、operation、output、learning、effect。
+最困难的信息如何可靠获得必须展开，训练与使用阶段分开。connection 说清前一步如何使后一步成为可能，
+若只有一个技术点则说明它如何作用于原目标。contribution 要与最接近的已有机制比较，prediction 给一个
+有区分力的可观察后果。不要编造实验结果或输出实验计划。每条质询对应一个 response，采纳、调整或有理由地
+保留原设计，修订写回具体操作。changes 说明本次实际改动和原因。读者只读过渡、核心操作和贡献也能复述
+同一个研究故事。卡片主要文字以约 400 到 600 个汉字为宜，细节放在各 part 中，不复述内部评审过程。
+""" + FLOW,
+    'method_assess': """
+将设计实际得到的对象和使用时点与 anchor 原目标比较。只有替换了研究目标、回避了核心难题才用 different_goal，
+fit 要指出怎样回到原问题。技术不够好、证据尚少或存在风险仍用 aligned，另在 rating 评价。
+只评独立拿到的最终方法。fit 说明解决的是原问题的哪一部分，depth 指出实质变化及其来源，
+feasibility 检查实际可见输入与必要的假设。rival 说最强简单替代或其他收益来源。指出影响最大的
+一个假设与下一项设计决定。依据机制给定性意见，不预测录用，不把没有实验当失败，不按模块数量加分。
+""",
+}
+
+INSTRUCTIONS = {name: COMMON + task for name, task in TASKS.items()}

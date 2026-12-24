@@ -272,6 +272,10 @@ SCHEMAS['reconsider_problems'] = obj(pool=PROBLEM_POOL,
     changes=array(obj(previous_ids=STRINGS, current_ids=STRINGS, reason=STR, evidence_ids=STRINGS)))
 
 
+from .method_protocol import schemas as method_schemas
+SCHEMAS.update(method_schemas(obj, array, string))
+
+
 def task_schema(stage, payload):
     if stage == 'panel_brainstorm' and len(payload.get('defenses', [])) >= 2:
         return obj(**SCHEMAS[stage]['properties'], joint_seed=array(JOINT_SEED))

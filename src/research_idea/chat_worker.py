@@ -347,8 +347,30 @@ def research(project, *, continue_problem=False):
                 from .presentation import idea_card_markdown
                 brief = store.get('research_brief')
                 event('idea', idea_card_markdown(brief, Citations.from_store(store)) if brief else idea_text(project))
-                links = '/report 查看详细论证' + (' · /score 查看评分' if store.get('idea_score') else '')
+                links = '/method 继续构思技术方案 · /report 查看详细论证' + (' · /score 查看评分' if store.get('idea_score') else '')
                 event('saved', f"{links}\n完整报告  {report.resolve().as_uri()}")
+        finally:
+            store.close()
+
+
+def method(project, message=''):
+    from .method_view import method_markdown
+    from .method_workflow import develop_method, prepare_input
+    with project_lock(project):
+        store = Store(project)
+        try:
+            prepare_input(store, message)
+            cfg = load_config(project)
+            store.interrupt_running_tasks()
+            controller = Controller(store, make_backend(cfg, project), cfg,
+                                    progress=lambda note: progress(note, 'design'))
+            try:
+                result = develop_method(controller, message)
+            finally:
+                controller.checkpoint_time()
+            export_report(store)
+            event('method', method_markdown(result, Citations.from_store(store)))
+            event('saved', '/method detail 查看推演和依据 · /method 加意见修订 · /method history 查看改动')
         finally:
             store.close()
 
@@ -389,6 +411,8 @@ def main():
         project = Path(request['project']).resolve()
         if request['mode'] == 'chat':
             chat_turn(project, request['message'])
+        elif request['mode'] == 'method':
+            method(project, request.get('message', ''))
         elif request['mode'] == 'score':
             score(project)
         elif request['mode'] == 'compare':
@@ -399,10 +423,13 @@ def main():
             raise ValueError('Unknown worker mode')
         return 0
     except KeyboardInterrupt:
-        event('stopped', '已停止；研究检查点已保留，可用 /run 继续。')
+        event('stopped', '已停止，用 /method 继续技术构思。' if request.get('mode') == 'method'
+              else '已停止；研究检查点已保留，可用 /run 继续。')
         return 130
     except BudgetExhausted:
-        if request.get('mode') in {'score', 'compare'}:
+        if request.get('mode') == 'method':
+            event('budget', '技术构思进度已保存。调整 /budget 后用 /method 恢复。')
+        elif request.get('mode') in {'score', 'compare'}:
             command = '/score compare' if request['mode'] == 'compare' else '/score run'
             event('budget', f'研究主张已保存。用 /budget 调整预算后，可用 {command} 继续评分。')
         else:
